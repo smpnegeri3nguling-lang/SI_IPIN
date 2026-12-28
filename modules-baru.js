@@ -4629,7 +4629,8 @@
  * 0. SINKRONISASI 2 ARAH PENUH (ADMIN <-> PROFIL):
  *    - Membaca & menulis format key resmi Modul Admin Guru, Tendik, dan Siswa sekaligus
  *    - Sinkron penuh 42 field Siswa (Identitas, Alamat, Kesehatan, Pendidikan, Ayah, Ibu, Wali, Kegemaran, Prestasi)
- *    - Sinkron penuh Pegawai (tmtPangkatTerakhir, tmtSkBerkalaTerakhir, nested pasangan, orangTua.ayah/ibu, anak, 7 array riwayat)
+ *    - Pilihan dropdown Hobi (27 opsi) & Cita-Cita (37 opsi) Siswa sesuai Lembar Buku Induk Siswa
+ *    - Sinkron penuh Pegawai (No. Karis/Karsu, tmtPangkatTerakhir, tmtSkBerkalaTerakhir, nested pasangan, orangTua.ayah/ibu, anak, riwayat lengkap)
  * 1. SINKRON TEMA GLOBAL:
  *    - Otomatis mengikuti Tema Terang (Original) & Tema Ramadhan dari Beranda Admin
  * 2. PROFIL ADMIN:
@@ -4642,9 +4643,11 @@
  *      (b) Persetujuan Admin (Bukti dukung opsional, bisa > 1 foto)
  *          * Setujui -> terapkan ke dokumen asli & hapus otomatis pengajuan + bukti
  *          * Tolak   -> wajib isi keterangan penolakan
- * 3. PROFIL GURU & KEPALA SEKOLAH (10 Tab lengkap + Riwayat Kepangkatan & Riwayat Gaji Berkala + BUP 60 Thn)
- * 4. PROFIL TENDIK (10 Tab lengkap + Riwayat Kepangkatan & Riwayat Gaji Berkala + Tugas Sebagai + BUP 58 Thn)
- * 5. PROFIL SISWA (7 Tab lengkap sesuai Template 2 Sheet — TANPA KPS/KIP/PIP/KKS/Bank)
+ * 3. PROFIL GURU & KEPALA SEKOLAH (13 Tab: Identitas + Karis/Karsu, Kepegawaian, Pendidikan, Kepangkatan,
+ *    Gaji Berkala, Jabatan + MK Otomatis, Mutasi, Angka Kredit/PAK + Simulasi Kenaikan Pangkat & Jabatan BKN,
+ *    Prestasi, Penghargaan, Hasil Karya, Diklat, Keluarga + BUP 60 Thn)
+ * 4. PROFIL TENDIK (12 Tab lengkap termasuk Kepangkatan, Gaji Berkala, Jabatan + MK Otomatis, Mutasi + Tugas Sebagai + BUP 58 Thn)
+ * 5. PROFIL SISWA (7 Tab lengkap sesuai Template 2 Sheet + Dropdown Hobi & Cita-Cita — TANPA KPS/KIP/PIP/KKS/Bank)
  * 6. FITUR UI & EKSPOR:
  *    - Kartu persegi cantik Usia Real-time & BUP di dekat foto profil
  *    - 1 Tombol Unduh dropdown (pilih PDF atau Excel)
@@ -4720,58 +4723,9 @@
   const MAP_PANGKAT_PPPK = {};
   GOLONGAN_PPPK.forEach(x => { MAP_PANGKAT_PPPK[x.gol] = x.pangkat; });
 
-  const SET_PANGKAT_PNS = new Set(GOLONGAN_PNS.map(x => x.pangkat));
+  const GOLONGAN_PNS_OPTS = GOLONGAN_PNS.map(x => x.gol);
 
-  function deteksiSkemaStatus(statusVal) {
-    const s = String(statusVal == null ? '' : statusVal).trim();
-    if (!s) return '';
-    if (/pppk|p3k/i.test(s)) return 'PPPK';
-    if (/pns/i.test(s)) return 'PNS';
-    return '';
-  }
-
-  function resolveGolruPns(val) {
-    const raw = String(val == null ? '' : val).trim();
-    if (!raw) return null;
-    if (MAP_PANGKAT_PNS[raw]) return { gol: raw, pangkat: MAP_PANGKAT_PNS[raw] };
-    // Dukung format lama tanpa garis miring seperti "IIIa" atau "III a"
-    const m = raw.match(/^(I{1,3}|IV)\s*\/?\s*([a-eA-E])$/i);
-    if (m) {
-      const normalized = `${m[1].toUpperCase()}/${m[2].toLowerCase()}`;
-      if (MAP_PANGKAT_PNS[normalized]) return { gol: normalized, pangkat: MAP_PANGKAT_PNS[normalized] };
-    }
-    return null;
-  }
-
-  function bangunOpsiGolruHtml(selectedVal, mode, includePangkatLabel) {
-    const val = String(selectedVal == null ? '' : selectedVal).trim();
-    const pnsOpts = GOLONGAN_PNS.map(g => {
-      const lbl = includePangkatLabel ? `${g.gol} — ${g.pangkat}` : g.gol;
-      return `<option value="${escHtml(g.gol)}" ${val === g.gol ? 'selected' : ''}>${escHtml(lbl)}</option>`;
-    }).join('');
-    const pppkOpts = GOLONGAN_PPPK.map(g => {
-      const lbl = includePangkatLabel ? `${g.gol} (PPPK)` : g.gol;
-      return `<option value="${escHtml(g.gol)}" ${val === g.gol ? 'selected' : ''}>${escHtml(lbl)}</option>`;
-    }).join('');
-
-    let exists = false;
-    if (mode === 'PNS') exists = Boolean(MAP_PANGKAT_PNS[val]);
-    else if (mode === 'PPPK') exists = Boolean(MAP_PANGKAT_PPPK[val]);
-    else exists = Boolean(MAP_PANGKAT_PNS[val] || MAP_PANGKAT_PPPK[val]);
-
-    const customOpt = (val && !exists)
-      ? `<option value="${escHtml(val)}" selected>${escHtml(val)}</option>`
-      : '';
-
-    if (mode === 'PNS') return customOpt + pnsOpts;
-    if (mode === 'PPPK') return customOpt + pppkOpts;
-    if (mode === 'PPPK_FIRST') {
-      return `${customOpt}<optgroup label="Golongan Ruang PPPK (I - XVII)">${pppkOpts}</optgroup><optgroup label="Golongan Ruang PNS (I/a - IV/e)">${pnsOpts}</optgroup>`;
-    }
-    return `${customOpt}<optgroup label="Golongan Ruang PNS (I/a - IV/e)">${pnsOpts}</optgroup><optgroup label="Golongan Ruang PPPK (I - XVII)">${pppkOpts}</optgroup>`;
-  }
-
-  // Daftar pilihan Hobi & Cita-Cita sesuai Lembar Buku Induk Siswa (Pilih Salah Satu)
+  // Daftar Hobi & Cita-Cita Siswa sesuai Lembar Buku Induk Siswa (Excel)
   const HOBI_SISWA_OPTS = [
     'Belanja', 'Berkemah', 'Berlari', 'Bermain bola', 'Bermain Bola tenis',
     'Bermain boneka', 'Bermain Bulu Tangkis', 'Bermain Gitar', 'Bermain Musik',
@@ -4792,6 +4746,72 @@
     'Translator', 'Vlogger', 'Wartawan', 'Wiraswasta',
     'Lainnya'
   ];
+
+  // Referensi Resmi BKN — PermenPANRB No. 1 Tahun 2023 & PerBKN No. 3 Tahun 2023 (Angka Kredit Guru)
+  const PERIODE_PAK_OPTS = ['TB1', 'TB2', 'TB3', 'TB4', 'Tahunan'];
+  const PREDIKAT_PAK_OPTS = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang', 'Sangat Kurang'];
+  const PAK_PREDIKAT_FAKTOR = {
+    'Sangat Baik': 1.50,
+    'Baik': 1.00,
+    'Cukup': 0.75,
+    'Kurang': 0.50,
+    'Sangat Kurang': 0.25
+  };
+  const PAK_PERIODE_FAKTOR = {
+    'TB1': 0.25,
+    'TB2': 0.25,
+    'TB3': 0.25,
+    'TB4': 0.25,
+    'Tahunan': 1.0
+  };
+  const PAK_PERIODE_URUTAN = { TB1: 1, TB2: 2, TB3: 3, TB4: 4, Tahunan: 5 };
+  const PAK_GURU_GOL_MAP = {
+    'III/a': {
+      jabatan: 'Guru Ahli Pertama', koef: 12.5,
+      kpTargetGol: 'III/b', kpTargetKum: 50, kpTargetInt: 50,
+      kjTargetJab: 'Guru Ahli Muda (III/c)', kjTargetKum: 100, kjTargetInt: 100
+    },
+    'III/b': {
+      jabatan: 'Guru Ahli Pertama', koef: 12.5,
+      kpTargetGol: 'III/c', kpTargetKum: 100, kpTargetInt: 50,
+      kjTargetJab: 'Guru Ahli Muda (III/c)', kjTargetKum: 100, kjTargetInt: 50
+    },
+    'III/c': {
+      jabatan: 'Guru Ahli Muda', koef: 25,
+      kpTargetGol: 'III/d', kpTargetKum: 100, kpTargetInt: 100,
+      kjTargetJab: 'Guru Ahli Madya (IV/a)', kjTargetKum: 200, kjTargetInt: 200
+    },
+    'III/d': {
+      jabatan: 'Guru Ahli Muda', koef: 25,
+      kpTargetGol: 'IV/a', kpTargetKum: 200, kpTargetInt: 100,
+      kjTargetJab: 'Guru Ahli Madya (IV/a)', kjTargetKum: 200, kjTargetInt: 100
+    },
+    'IV/a': {
+      jabatan: 'Guru Ahli Madya', koef: 37.5,
+      kpTargetGol: 'IV/b', kpTargetKum: 150, kpTargetInt: 150,
+      kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 450
+    },
+    'IV/b': {
+      jabatan: 'Guru Ahli Madya', koef: 37.5,
+      kpTargetGol: 'IV/c', kpTargetKum: 300, kpTargetInt: 150,
+      kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 300
+    },
+    'IV/c': {
+      jabatan: 'Guru Ahli Madya', koef: 37.5,
+      kpTargetGol: 'IV/d', kpTargetKum: 450, kpTargetInt: 150,
+      kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 150
+    },
+    'IV/d': {
+      jabatan: 'Guru Ahli Utama', koef: 50,
+      kpTargetGol: 'IV/e', kpTargetKum: 200, kpTargetInt: 200,
+      kjTargetJab: '', kjTargetKum: 0, kjTargetInt: 0
+    },
+    'IV/e': {
+      jabatan: 'Guru Ahli Utama', koef: 50,
+      kpTargetGol: '', kpTargetKum: 0, kpTargetInt: 0,
+      kjTargetJab: '', kjTargetKum: 0, kjTargetInt: 0
+    }
+  };
 
   // Field Dapodik Siswa yang dilarang ditampilkan/dicetak/diunduh (Poin I: KPS, KIP, PIP, KKS, Bank/Rekening)
   const SISWA_FORBIDDEN_FIELDS = new Set([
@@ -4850,8 +4870,8 @@
       kepegawaianFields.push({ key: 'tugasSebagai', label: 'Tugas Sebagai', type: 'text', col: 4 });
     }
     kepegawaianFields.push(
-      { key: 'golru', label: 'Golongan Ruang (Golru)', type: 'golruSelect', col: 4 },
-      { key: 'pangkat', label: 'Pangkat', type: 'text', col: 4, autoPnsHint: true },
+      { key: 'pangkat', label: 'Pangkat', type: 'text', col: 4 },
+      { key: 'golru', label: 'Golru', type: 'text', col: 4 },
       { key: 'tmtPangkat', label: 'TMT Pangkat Terakhir', type: 'date', col: 4 },
       { key: 'tmtCapeg', label: 'TMT Capeg', type: 'date', col: 4 },
       { key: 'tmtSkBerkala', label: 'TMT SK Berkala Terakhir', type: 'date', col: 4 },
@@ -4873,17 +4893,18 @@
       { key: 'bupTahun', label: 'BUP (Tahun)', type: 'text', col: 3, readonlyAuto: true }
     );
 
-    return [
+    let noTab = 1;
+    const tabs = [
       {
-        id: 'identitas', icon: 'fa-id-card', label: '1. Identitas & Alamat',
+        id: 'identitas', icon: 'fa-id-card', label: `${noTab++}. Identitas & Alamat`,
         type: 'fields', fields: identitasFields
       },
       {
-        id: 'kepegawaian', icon: isTendik ? 'fa-user-cog' : 'fa-user-tie', label: '2. Kepegawaian & Penggajian',
+        id: 'kepegawaian', icon: isTendik ? 'fa-user-cog' : 'fa-user-tie', label: `${noTab++}. Kepegawaian & Penggajian`,
         type: 'fields', fields: kepegawaianFields
       },
       {
-        id: 'riwayatPendidikan', icon: 'fa-graduation-cap', label: '3. Riwayat Pendidikan',
+        id: 'riwayatPendidikan', icon: 'fa-graduation-cap', label: `${noTab++}. Riwayat Pendidikan`,
         type: 'array', arrayKey: 'riwayatPendidikan', sheetName: 'Riwayat_Pendidikan',
         columns: [
           { key: 'tingkat', label: 'Tingkat Pendidikan', type: 'select', options: TINGKAT_PENDIDIKAN_OPTS },
@@ -4899,16 +4920,18 @@
         ]
       },
       {
-        id: 'riwayatPekerjaan', icon: 'fa-briefcase', label: '4. Riwayat Kepangkatan',
+        id: 'riwayatPekerjaan', icon: 'fa-briefcase', label: `${noTab++}. Riwayat Kepangkatan`,
         type: 'array', arrayKey: 'riwayatPekerjaan', sheetName: 'Riwayat_Kepangkatan',
         isPekerjaan: true,
         columns: [
-          { key: 'skema', label: 'Skema', type: 'select', options: ['PNS', 'PPPK', 'Lainnya'] },
-          { key: 'golongan', label: 'Gol', type: 'golruSelect' },
+          { key: 'skema', label: 'Skema', type: 'select', options: ['PNS', 'PPPK', 'THL', 'Lainnya'] },
+          { key: 'golongan', label: 'Gol / Ruang', type: 'text' },
           { key: 'pangkat', label: 'Pangkat', type: 'text' },
           { key: 'tmtMulai', label: 'TMT Gol Mulai', type: 'date' },
           { key: 'tmtSelesai', label: 'TMT Gol Selesai', type: 'date' },
           { key: 'gajiPokok', label: 'Gaji Pokok', type: 'text' },
+          { key: 'mkTahun', label: 'MK (Thn)', type: 'number', minWidth: 82 },
+          { key: 'mkBulan', label: 'MK (Bln)', type: 'number', minWidth: 82 },
           { key: 'pejabat', label: 'Pejabat yang Mengangkat', type: 'text' },
           { key: 'noSk', label: 'No SK', type: 'text' },
           { key: 'tglSk', label: 'Tanggal SK', type: 'date' },
@@ -4917,18 +4940,71 @@
         ]
       },
       {
-        id: 'riwayatGajiBerkala', icon: 'fa-money-bill-wave', label: '5. Riwayat Gaji Berkala',
+        id: 'riwayatGajiBerkala', icon: 'fa-money-bill-wave', label: `${noTab++}. Riwayat Gaji Berkala`,
         type: 'array', arrayKey: 'riwayatGajiBerkala', sheetName: 'Riwayat_Gaji_Berkala',
+        isBerkala: true,
         columns: [
-          { key: 'golongan', label: 'Gol', type: 'golruSelect' },
+          { key: 'skema', label: 'Skema', type: 'select', options: ['PNS', 'PPPK', 'THL', 'Lainnya'] },
+          { key: 'golongan', label: 'Gol / Ruang', type: 'text' },
           { key: 'noSk', label: 'No SK', type: 'text' },
           { key: 'tglSk', label: 'Tgl SK', type: 'date' },
           { key: 'tmtSk', label: 'TMT SK', type: 'date' },
-          { key: 'gajiPokok', label: 'Gaji Pokok', type: 'text' }
+          { key: 'gajiPokok', label: 'Gaji Pokok', type: 'text' },
+          { key: 'mkTahun', label: 'MK (Thn)', type: 'number', minWidth: 82 },
+          { key: 'mkBulan', label: 'MK (Bln)', type: 'number', minWidth: 82 }
         ]
       },
       {
-        id: 'riwayatPrestasi', icon: 'fa-trophy', label: '6. Riwayat Prestasi',
+        id: 'riwayatJabatan', icon: 'fa-sitemap', label: `${noTab++}. Riwayat Jabatan`,
+        type: 'array', arrayKey: 'riwayatJabatan', sheetName: 'Riwayat_Jabatan',
+        isJabatan: true,
+        columns: [
+          { key: 'jabatan', label: 'Jabatan', type: 'text', minWidth: 165 },
+          { key: 'tmtJabatan', label: 'TMT Jabatan', type: 'date' },
+          { key: 'tglSk', label: 'Tanggal SK', type: 'date' },
+          { key: 'noSk', label: 'No SK', type: 'text' },
+          { key: 'mkTahun', label: 'MK Jabatan (Thn)', type: 'text', readonlyAuto: true, minWidth: 96 },
+          { key: 'mkBulan', label: 'MK Jabatan (Bln)', type: 'text', readonlyAuto: true, minWidth: 96 }
+        ]
+      },
+      {
+        id: 'riwayatMutasi', icon: 'fa-exchange-alt', label: `${noTab++}. Riwayat Mutasi`,
+        type: 'array', arrayKey: 'riwayatMutasi', sheetName: 'Riwayat_Mutasi',
+        columns: [
+          { key: 'unitKerjaAsal', label: 'Unit Kerja Asal', type: 'text', minWidth: 155 },
+          { key: 'unitKerjaBaru', label: 'Unit Kerja Baru', type: 'text', minWidth: 155 },
+          { key: 'tmtMutasi', label: 'TMT Mutasi', type: 'date' },
+          { key: 'tglSk', label: 'Tgl SK', type: 'date' },
+          { key: 'noSk', label: 'No SK', type: 'text' },
+          { key: 'pejabat', label: 'Pejabat Penandatangan SK', type: 'text', minWidth: 155 },
+          { key: 'keterangan', label: 'Keterangan', type: 'text' }
+        ]
+      }
+    ];
+
+    if (!isTendik) {
+      tabs.push({
+        id: 'riwayatPak', icon: 'fa-calculator', label: `${noTab++}. Riwayat Angka Kredit (PAK)`,
+        type: 'array', arrayKey: 'riwayatPak', sheetName: 'Riwayat_PAK',
+        isPak: true,
+        columns: [
+          { key: 'golongan', label: 'Golongan (PNS)', type: 'select', options: GOLONGAN_PNS_OPTS, minWidth: 118 },
+          { key: 'jabatan', label: 'Jabatan Guru', type: 'text', readonlyAuto: true, minWidth: 150 },
+          { key: 'tahunPak', label: 'Tahun PAK', type: 'text', minWidth: 92 },
+          { key: 'periodePak', label: 'Periode PAK', type: 'select', options: PERIODE_PAK_OPTS, minWidth: 110 },
+          { key: 'predikat', label: 'Predikat', type: 'select', options: PREDIKAT_PAK_OPTS, minWidth: 125 },
+          { key: 'nilaiPak', label: 'Nilai PAK', type: 'text', readonlyAuto: true, minWidth: 95 },
+          { key: 'totalKumulatif', label: 'Total Kumulatif PAK', type: 'text', minWidth: 118 },
+          { key: 'tglPak', label: 'Tgl PAK', type: 'date' },
+          { key: 'noSkPak', label: 'No SK PAK', type: 'text' },
+          { key: 'keterangan', label: 'Keterangan', type: 'text' }
+        ]
+      });
+    }
+
+    tabs.push(
+      {
+        id: 'riwayatPrestasi', icon: 'fa-trophy', label: `${noTab++}. Riwayat Prestasi`,
         type: 'array', arrayKey: 'riwayatPrestasi', sheetName: 'Riwayat_Prestasi',
         columns: [
           { key: 'tahun', label: 'Tahun', type: 'text' },
@@ -4942,7 +5018,7 @@
         ]
       },
       {
-        id: 'riwayatPenghargaan', icon: 'fa-award', label: '7. Riwayat Penghargaan',
+        id: 'riwayatPenghargaan', icon: 'fa-award', label: `${noTab++}. Riwayat Penghargaan`,
         type: 'array', arrayKey: 'riwayatPenghargaan', sheetName: 'Riwayat_Penghargaan',
         columns: [
           { key: 'tahun', label: 'Tahun', type: 'text' },
@@ -4956,7 +5032,7 @@
         ]
       },
       {
-        id: 'riwayatHasilKarya', icon: 'fa-book-open', label: '8. Riwayat Hasil Karya',
+        id: 'riwayatHasilKarya', icon: 'fa-book-open', label: `${noTab++}. Riwayat Hasil Karya`,
         type: 'array', arrayKey: 'riwayatHasilKarya', sheetName: 'Riwayat_Hasil_Karya',
         columns: [
           { key: 'nama', label: 'Nama Hasil Karya', type: 'text' },
@@ -4966,7 +5042,7 @@
         ]
       },
       {
-        id: 'riwayatDiklat', icon: 'fa-certificate', label: '9. Riwayat Diklat & Bimtek',
+        id: 'riwayatDiklat', icon: 'fa-certificate', label: `${noTab++}. Riwayat Diklat & Bimtek`,
         type: 'array', arrayKey: 'riwayatDiklat', sheetName: 'Riwayat_Diklat',
         columns: [
           { key: 'nama', label: 'Nama Diklat/Seminar/Workshop/Bimtek', type: 'text' },
@@ -4979,7 +5055,7 @@
         ]
       },
       {
-        id: 'keluarga', icon: 'fa-users', label: '10. Data Keluarga',
+        id: 'keluarga', icon: 'fa-users', label: `${noTab++}. Data Keluarga`,
         type: 'mixed',
         fields: [
           { key: '_sep_pasangan', label: 'Data Suami / Istri', type: 'section' },
@@ -5020,7 +5096,8 @@
           { key: 'petugasPengadilan', label: 'Petugas Pengadilan Khusus (aa)', type: 'text' }
         ]
       }
-    ];
+    );
+    return tabs;
   }
 
   const SCHEMA_GURU = buatSchemaPegawai(false);
@@ -5189,7 +5266,8 @@
     activeRequest: null,
     adminRequests: [],
     adminFilterRole: 'all',
-    adminActiveTab: 'pengaturan'
+    adminActiveTab: 'pengaturan',
+    pakSimMode: 'kumulatif'
   };
 
   // ==========================================================================
@@ -5391,6 +5469,380 @@
     totalBulan += Math.max(0, numInt(mkCpnsThn)) * 12 + Math.max(0, numInt(mkCpnsBln));
     if (totalBulan < 0) totalBulan = 0;
     return { tahun: Math.floor(totalBulan / 12), bulan: totalBulan % 12 };
+  }
+
+  function hitungSelisihTahunBulan(tglAwal, tglAkhir) {
+    const d1 = parseTanggal(tglAwal);
+    const d2 = (tglAkhir instanceof Date) ? tglAkhir : parseTanggal(tglAkhir);
+    if (!d1 || !d2) return null;
+    let totalBulan = (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
+    if (d2.getDate() < d1.getDate()) totalBulan -= 1;
+    if (totalBulan < 0) totalBulan = 0;
+    return {
+      tahun: Math.floor(totalBulan / 12),
+      bulan: totalBulan % 12,
+      totalBulan
+    };
+  }
+
+  function hitungUlangMkRiwayatJabatan(list) {
+    if (!Array.isArray(list)) return [];
+    let prevTmt = null;
+    list.forEach((row, idx) => {
+      if (!row || typeof row !== 'object') return;
+      const curTmt = parseTanggal(row.tmtJabatan);
+      if (!curTmt) {
+        row.mkTahun = '';
+        row.mkBulan = '';
+        return;
+      }
+      if (idx === 0 || !prevTmt) {
+        row.mkTahun = '0';
+        row.mkBulan = '0';
+      } else {
+        const diff = hitungSelisihTahunBulan(prevTmt, curTmt);
+        row.mkTahun = diff ? String(diff.tahun) : '0';
+        row.mkBulan = diff ? String(diff.bulan) : '0';
+      }
+      prevTmt = curTmt;
+    });
+    return list;
+  }
+
+  function hitungRingkasanMkJabatan(list) {
+    const valid = (Array.isArray(list) ? list : [])
+      .map(r => ({ jabatan: str(r && r.jabatan), tmt: parseTanggal(r && r.tmtJabatan), tmtRaw: str(r && r.tmtJabatan) }))
+      .filter(x => x.tmt);
+    if (!valid.length) return null;
+    const now = new Date();
+    const first = valid[0];
+    const last = valid[valid.length - 1];
+    return {
+      jabatanTerakhir: last.jabatan || '-',
+      tmtTerakhir: formatTglIndo(last.tmtRaw),
+      tmtPertama: formatTglIndo(first.tmtRaw),
+      mkAktif: hitungSelisihTahunBulan(last.tmt, now),
+      mkTotal: hitungSelisihTahunBulan(first.tmt, now)
+    };
+  }
+
+  function parseAngkaPak(val) {
+    const s = str(val).replace(/\s+/g, '').replace(',', '.');
+    if (!s) return NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function formatAngkaPak(num) {
+    if (!Number.isFinite(num)) return '';
+    const rounded = Math.round(num * 1000) / 1000;
+    return String(rounded);
+  }
+
+  function getInfoPakGolongan(gol) {
+    const g = str(gol);
+    return PAK_GURU_GOL_MAP[g] || null;
+  }
+
+  function hitungNilaiPakOtomatis(gol, periode, predikat) {
+    const info = getInfoPakGolongan(gol);
+    if (!info) return '';
+    const fPred = PAK_PREDIKAT_FAKTOR[str(predikat)];
+    const fPer = PAK_PERIODE_FAKTOR[str(periode)];
+    if (!fPred || !fPer) return '';
+    return formatAngkaPak(info.koef * fPred * fPer);
+  }
+
+  function formatDurasiBulan(totalBulan) {
+    const b = Math.max(0, Math.ceil(totalBulan));
+    if (b === 0) return 'Memenuhi syarat';
+    const thn = Math.floor(b / 12);
+    const bln = b % 12;
+    if (thn > 0 && bln > 0) return `${thn} Thn ${bln} Bln`;
+    if (thn > 0) return `${thn} Tahun`;
+    return `${bln} Bulan`;
+  }
+
+  function ambilBarisPakTerakhir(riwayatPak) {
+    const list = Array.isArray(riwayatPak) ? riwayatPak : [];
+    if (!list.length) return null;
+    const kandidat = list.map((row, idx) => {
+      const thn = parseInt(str(row.tahunPak), 10);
+      const perOrd = PAK_PERIODE_URUTAN[str(row.periodePak)] || 0;
+      const kum = parseAngkaPak(row.totalKumulatif);
+      const hasGol = Boolean(getInfoPakGolongan(row.golongan));
+      return {
+        row, idx,
+        thn: Number.isFinite(thn) ? thn : 0,
+        perOrd,
+        kum: Number.isFinite(kum) ? kum : NaN,
+        hasGol
+      };
+    }).filter(x => x.hasGol || Number.isFinite(x.kum) || x.thn > 0);
+    if (!kandidat.length) return null;
+    kandidat.sort((a, b) => {
+      if (a.hasGol !== b.hasGol) return a.hasGol ? -1 : 1;
+      if (b.thn !== a.thn) return b.thn - a.thn;
+      if (b.perOrd !== a.perOrd) return b.perOrd - a.perOrd;
+      return b.idx - a.idx;
+    });
+    return kandidat[0];
+  }
+
+  function hitungSimulasiPakBkn(riwayatPak, mode) {
+    const picked = ambilBarisPakTerakhir(riwayatPak);
+    if (!picked) return null;
+    const gol = str(picked.row.golongan);
+    const info = getInfoPakGolongan(gol);
+    if (!info) return { error: `Golongan "${gol || '-'}" belum masuk jenjang Fungsional Guru PNS (III/a s.d. IV/e).` };
+
+    const isIntegrasi = mode === 'integrasi';
+    const kumulatif = Number.isFinite(picked.kum) ? picked.kum : 0;
+    const tahunDasar = picked.thn > 1990 ? picked.thn : new Date().getFullYear();
+    const targetKp = isIntegrasi ? info.kpTargetInt : info.kpTargetKum;
+    const targetKj = isIntegrasi ? info.kjTargetInt : info.kjTargetKum;
+
+    const buatSkenario = (targetAk) => {
+      if (!targetAk || targetAk <= 0) return null;
+      const kurang = Math.max(0, Math.round((targetAk - kumulatif) * 1000) / 1000);
+      const persen = Math.min(100, Math.max(0, Math.round((kumulatif / targetAk) * 100)));
+      const daftarPred = ['Sangat Baik', 'Baik', 'Cukup'].map(pred => {
+        const akPerTahun = info.koef * PAK_PREDIKAT_FAKTOR[pred];
+        const butuhTahun = kurang <= 0 ? 0 : (kurang / akPerTahun);
+        const butuhBulan = kurang <= 0 ? 0 : Math.ceil(butuhTahun * 12);
+        const estimasiTahun = kurang <= 0 ? tahunDasar : (tahunDasar + Math.ceil(butuhTahun));
+        return {
+          predikat: pred,
+          persenKoef: Math.round(PAK_PREDIKAT_FAKTOR[pred] * 100),
+          akPerTahun: formatAngkaPak(akPerTahun),
+          butuhBulan,
+          durasiTeks: formatDurasiBulan(butuhBulan),
+          estimasiTahun: kurang <= 0 ? `Siap (${tahunDasar})` : String(estimasiTahun)
+        };
+      });
+      return { targetAk, kurang, persen, memenuhi: kurang <= 0, skenario: daftarPred };
+    };
+
+    const simKp = buatSkenario(targetKp);
+    const simKj = buatSkenario(targetKj);
+
+    // Proyeksi tahunan 5 tahun ke depan (atau s.d. maksimal 8 tahun untuk melihat pencapaian)
+    const maxTarget = Math.max(targetKp || 0, targetKj || 0);
+    let jumlahTahun = 5;
+    if (maxTarget > kumulatif && info.koef > 0) {
+      const estBaik = Math.ceil((maxTarget - kumulatif) / info.koef);
+      jumlahTahun = Math.min(8, Math.max(5, estBaik));
+    }
+    const proyeksi = [];
+    for (let y = 1; y <= jumlahTahun; y++) {
+      const thn = tahunDasar + y;
+      const sb = Math.round((kumulatif + info.koef * 1.5 * y) * 1000) / 1000;
+      const bk = Math.round((kumulatif + info.koef * 1.0 * y) * 1000) / 1000;
+      const ck = Math.round((kumulatif + info.koef * 0.75 * y) * 1000) / 1000;
+      proyeksi.push({ tahun: thn, sangatBaik: sb, baik: bk, cukup: ck });
+    }
+
+    return {
+      golongan: gol,
+      jabatan: info.jabatan,
+      koef: info.koef,
+      tahunDasar,
+      periodeDasar: str(picked.row.periodePak) || 'Tahunan',
+      kumulatif,
+      mode: isIntegrasi ? 'integrasi' : 'kumulatif',
+      kpTargetGol: info.kpTargetGol,
+      kjTargetJab: info.kjTargetJab,
+      simKp,
+      simKj,
+      proyeksi
+    };
+  }
+
+  function renderPanelRingkasanJabatan(list) {
+    const info = hitungRingkasanMkJabatan(list);
+    if (!info) {
+      return `
+        <div id="pp-jab-summary-container" class="pp-jab-summary mt-3">
+          <i class="fas fa-info-circle text-primary me-1"></i>
+          Isi <strong>TMT Jabatan</strong> secara berurutan (dari jabatan terlama ke terbaru). Kolom <strong>MK Jabatan (Thn/Bln)</strong> otomatis menghitung selisih masa kerja dari TMT riwayat jabatan sebelumnya.
+        </div>
+      `;
+    }
+    const aktifTxt = info.mkAktif ? `${info.mkAktif.tahun} Thn ${info.mkAktif.bulan} Bln` : '-';
+    const totalTxt = info.mkTotal ? `${info.mkTotal.tahun} Thn ${info.mkTotal.bulan} Bln` : '-';
+    return `
+      <div id="pp-jab-summary-container" class="pp-jab-summary mt-3">
+        <div class="row g-2 align-items-center">
+          <div class="col-12 col-md-4">
+            <div class="small text-muted">Jabatan Terakhir (${escHtml(info.tmtTerakhir)})</div>
+            <div class="fw-bold text-dark">${escHtml(info.jabatanTerakhir)}</div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="small text-muted">MK Jabatan Aktif (s.d. Hari Ini)</div>
+            <div class="fw-bold text-primary">${escHtml(aktifTxt)}</div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="small text-muted">Total MK Jabatan (sejak ${escHtml(info.tmtPertama)})</div>
+            <div class="fw-bold text-success">${escHtml(totalTxt)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderPanelSimulasiPak(riwayatPak) {
+    const sim = hitungSimulasiPakBkn(riwayatPak, state.pakSimMode);
+    if (!sim) {
+      return `
+        <div id="pp-pak-sim-container" class="pp-pak-sim-box mt-3">
+          <div class="d-flex align-items-center gap-2 fw-bold text-primary mb-1">
+            <i class="fas fa-chart-line"></i> Simulasi Kenaikan Pangkat &amp; Kenaikan Jabatan (Perhitungan BKN)
+          </div>
+          <div class="small text-muted">
+            Tambahkan minimal 1 data <strong>Riwayat PAK</strong> (Golongan PNS, Tahun PAK, dan Total Kumulatif PAK) untuk menampilkan simulasi kenaikan pangkat dan kenaikan jabatan berdasarkan PermenPANRB No. 1/2023 &amp; PerBKN No. 3/2023.
+          </div>
+        </div>
+      `;
+    }
+    if (sim.error) {
+      return `
+        <div id="pp-pak-sim-container" class="pp-pak-sim-box mt-3">
+          <div class="d-flex align-items-center gap-2 fw-bold text-warning mb-1">
+            <i class="fas fa-exclamation-triangle"></i> Simulasi Kenaikan Pangkat &amp; Jabatan (BKN)
+          </div>
+          <div class="small text-muted">${escHtml(sim.error)}</div>
+        </div>
+      `;
+    }
+
+    const renderKartuTarget = (judul, subTarget, data, warna) => {
+      if (!data) {
+        return `
+          <div class="col-12 col-lg-6">
+            <div class="pp-pak-card h-100">
+              <div class="fw-bold text-dark mb-1"><i class="fas fa-crown text-warning me-1"></i> ${escHtml(judul)}</div>
+              <div class="small text-success fw-semibold">Sudah berada pada jenjang/pangkat puncak (${escHtml(sim.jabatan)} / ${escHtml(sim.golongan)}).</div>
+            </div>
+          </div>
+        `;
+      }
+      const badgeStatus = data.memenuhi
+        ? '<span class="badge bg-success rounded-pill">AK Memenuhi Syarat</span>'
+        : `<span class="badge bg-${warna} rounded-pill">Kurang ${escHtml(formatAngkaPak(data.kurang))} AK</span>`;
+      return `
+        <div class="col-12 col-lg-6">
+          <div class="pp-pak-card h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <div class="fw-bold text-dark">${escHtml(judul)}</div>
+                <div class="small text-muted">Target: <strong>${escHtml(subTarget)}</strong> (${escHtml(formatAngkaPak(data.targetAk))} AK)</div>
+              </div>
+              ${badgeStatus}
+            </div>
+            <div class="progress mb-2" style="height:10px; border-radius:999px;">
+              <div class="progress-bar bg-${data.memenuhi ? 'success' : warna}" style="width:${data.persen}%"></div>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mb-2">
+              <span>AK Saat Ini: <strong class="text-dark">${escHtml(formatAngkaPak(sim.kumulatif))}</strong></span>
+              <span><strong>${data.persen}%</strong> dari ${escHtml(formatAngkaPak(data.targetAk))} AK</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered mb-0" style="font-size:0.72rem;">
+                <thead class="table-light text-center">
+                  <tr>
+                    <th>Predikat Kinerja</th>
+                    <th>AK / Thn</th>
+                    <th>Estimasi Durasi</th>
+                    <th>Perkiraan Tahun</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${data.skenario.map(s => `
+                    <tr>
+                      <td class="fw-semibold">${escHtml(s.predikat)} <span class="text-muted">(${s.persenKoef}%)</span></td>
+                      <td class="text-center">${escHtml(s.akPerTahun)}</td>
+                      <td class="text-center">${escHtml(s.durasiTeks)}</td>
+                      <td class="text-center fw-bold text-${data.memenuhi ? 'success' : warna}">${escHtml(s.estimasiTahun)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    const badgeCapaian = (val) => {
+      const tags = [];
+      if (sim.simKp && val >= sim.simKp.targetAk) tags.push('<span class="badge bg-primary ms-1" style="font-size:0.62rem;">KP ✓</span>');
+      if (sim.simKj && val >= sim.simKj.targetAk) tags.push('<span class="badge bg-success ms-1" style="font-size:0.62rem;">KJ ✓</span>');
+      return `${escHtml(formatAngkaPak(val))}${tags.join('')}`;
+    };
+
+    return `
+      <div id="pp-pak-sim-container" class="pp-pak-sim-box mt-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <div class="fw-bold text-dark" style="font-size:0.92rem;">
+              <i class="fas fa-chart-line text-primary me-1"></i> Simulasi Kenaikan Pangkat &amp; Kenaikan Jabatan (BKN)
+            </div>
+            <div class="small text-muted">
+              Dasar PAK Terakhir: <strong>Tahun ${escHtml(String(sim.tahunDasar))} (${escHtml(sim.periodeDasar)})</strong> &bull;
+              Gol. <strong>${escHtml(sim.golongan)}</strong> (${escHtml(sim.jabatan)}) &bull;
+              Koefisien <strong>${escHtml(formatAngkaPak(sim.koef))}/thn</strong> &bull;
+              Total Kumulatif: <strong class="text-primary">${escHtml(formatAngkaPak(sim.kumulatif))} AK</strong>
+            </div>
+          </div>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Mode Simulasi PAK">
+            <button type="button" class="btn ${sim.mode === 'kumulatif' ? 'btn-primary' : 'btn-outline-primary'}" onclick="ubahModeSimulasiPakProfil('kumulatif')">
+              Kumulatif Jenjang
+            </button>
+            <button type="button" class="btn ${sim.mode === 'integrasi' ? 'btn-primary' : 'btn-outline-primary'}" onclick="ubahModeSimulasiPakProfil('integrasi')">
+              AK Integrasi (Mulai 0)
+            </button>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          ${renderKartuTarget('Simulasi Kenaikan Pangkat (KP)', `Golongan ${sim.kpTargetGol || '-'}`, sim.simKp, 'primary')}
+          ${renderKartuTarget('Simulasi Kenaikan Jabatan (KJ)', sim.kjTargetJab || 'Jenjang Tertinggi', sim.simKj, 'success')}
+        </div>
+
+        <div class="pp-pak-card">
+          <div class="fw-bold small text-dark mb-2">
+            <i class="fas fa-table text-secondary me-1"></i> Proyeksi Akumulasi Angka Kredit Tahunan
+            <span class="text-muted fw-normal">(KP ✓ = Memenuhi AK Kenaikan Pangkat, KJ ✓ = Memenuhi AK Kenaikan Jabatan)</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered text-center align-middle mb-0" style="font-size:0.74rem;">
+              <thead class="table-light">
+                <tr>
+                  <th>Tahun</th>
+                  <th>Predikat Sangat Baik (150%)</th>
+                  <th>Predikat Baik (100%)</th>
+                  <th>Predikat Cukup (75%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sim.proyeksi.map(p => `
+                  <tr>
+                    <td class="fw-bold">${p.tahun}</td>
+                    <td>${badgeCapaian(p.sangatBaik)}</td>
+                    <td>${badgeCapaian(p.baik)}</td>
+                    <td>${badgeCapaian(p.cukup)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="mt-2 text-muted" style="font-size:0.7rem;">
+            <i class="fas fa-info-circle me-1"></i>
+            Acuan: PermenPANRB No. 1/2023 &amp; PerBKN No. 3/2023. Catatan: Kenaikan Jabatan juga mensyaratkan kelulusan Uji Kompetensi &amp; ketersediaan formasi; Kenaikan Pangkat minimal 2 tahun dalam pangkat terakhir.
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   function mulaiTickerUsiaRealTime() {
@@ -5679,10 +6131,8 @@
       d.status = str(pickFirst(raw, ['status', 'statusKepegawaian', 'kepegawaian']));
       d.jabatan = str(pickFirst(raw, ['jabatan', 'Jabatan']));
       d.tugasSebagai = str(pickFirst(raw, ['tugasSebagai', 'tugas_sebagai', 'Tugas Sebagai', 'jenisTendik']));
-      const rawGolru = str(pickFirst(raw, ['golru', 'golongan', 'gol', 'pangkatGolongan', 'Golru']));
-      const pnsGolruMatch = resolveGolruPns(rawGolru);
-      d.golru = pnsGolruMatch ? pnsGolruMatch.gol : rawGolru;
-      d.pangkat = str(pickFirst(raw, ['pangkat', 'Pangkat'])) || (pnsGolruMatch ? pnsGolruMatch.pangkat : '');
+      d.pangkat = str(pickFirst(raw, ['pangkat', 'Pangkat']));
+      d.golru = str(pickFirst(raw, ['golru', 'golongan', 'gol', 'pangkatGolongan', 'Golru']));
       d.tmtPangkat = toInputDateValue(pickFirst(raw, ['tmtPangkatTerakhir', 'tmtPangkat', 'tmtGolongan', 'tmt_pangkat']));
       d.tmtCapeg = toInputDateValue(pickFirst(raw, ['tmtCapeg', 'tmt_capeg', 'tmtCpns', 'tmtAwal']));
       d.tmtSkBerkala = toInputDateValue(pickFirst(raw, ['tmtSkBerkalaTerakhir', 'tmtSkBerkala', 'tmtBerkala', 'tmtKgb']));
@@ -5758,22 +6208,24 @@
       }));
 
       d.riwayatPekerjaan = pickFirstArray(raw, ['riwayatPekerjaan', 'riwayatKepangkatan', 'riwayatPangkat']).map(r => {
-        const rawGol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
-        const pnsMatch = resolveGolruPns(rawGol);
-        const gol = pnsMatch ? pnsMatch.gol : rawGol;
+        const gol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
         let skema = str(pickFirst(r, ['kategori', 'skema', 'jenis']));
         if (!skema) {
-          if (pnsMatch) skema = 'PNS';
+          if (MAP_PANGKAT_PNS[gol]) skema = 'PNS';
           else if (MAP_PANGKAT_PPPK[gol]) skema = 'PPPK';
-          else skema = gol ? 'Lainnya' : '';
+          else skema = gol ? 'THL' : '';
         }
+        let pangkat = str(pickFirst(r, ['pangkat']));
+        if (skema === 'PNS' && !pangkat && MAP_PANGKAT_PNS[gol]) pangkat = MAP_PANGKAT_PNS[gol];
         return {
           skema,
           golongan: gol,
-          pangkat: str(pickFirst(r, ['pangkat'])) || (skema === 'PNS' && pnsMatch ? pnsMatch.pangkat : ''),
+          pangkat,
           tmtMulai: toInputDateValue(pickFirst(r, ['tmtMulai', 'tmtGolMulai', 'tmt'])),
           tmtSelesai: toInputDateValue(pickFirst(r, ['tmtSelesai', 'tmtGolSelesai'])),
           gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok'])),
+          mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+          mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln'])),
           pejabat: str(pickFirst(r, ['pejabatMengangkat', 'pejabat', 'pejabatPengangkat'])),
           noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
           tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
@@ -5783,16 +6235,67 @@
       });
 
       d.riwayatGajiBerkala = pickFirstArray(raw, ['riwayatGajiBerkala', 'riwayatKgb', 'gajiBerkala', 'kgb']).map(r => {
-        const rawGol = str(pickFirst(r, ['golongan', 'gol', 'golru']));
-        const pnsMatch = resolveGolruPns(rawGol);
+        const gol = str(pickFirst(r, ['golongan', 'gol', 'golru']));
+        let skema = str(pickFirst(r, ['skema', 'kategori', 'status']));
+        if (!skema) {
+          if (MAP_PANGKAT_PNS[gol]) skema = 'PNS';
+          else if (MAP_PANGKAT_PPPK[gol]) skema = 'PPPK';
+          else if (gol) skema = 'THL';
+          else skema = ['PNS', 'PPPK', 'THL'].includes(d.status) ? d.status : '';
+        }
         return {
-          golongan: pnsMatch ? pnsMatch.gol : rawGol,
+          skema,
+          golongan: gol,
           noSk: str(pickFirst(r, ['noSk', 'nomorSk', 'no_sk'])),
           tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk', 'tgl_sk'])),
           tmtSk: toInputDateValue(pickFirst(r, ['tmtSk', 'tmt', 'tmtBerkala', 'tmt_sk'])),
-          gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok', 'gaji_pokok']))
+          gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok', 'gaji_pokok'])),
+          mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+          mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln']))
         };
       });
+
+      d.riwayatJabatan = pickFirstArray(raw, ['riwayatJabatan', 'jabatanRiwayat']).map(r => ({
+        jabatan: str(pickFirst(r, ['jabatan', 'namaJabatan'])),
+        tmtJabatan: toInputDateValue(pickFirst(r, ['tmtJabatan', 'tmt'])),
+        tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'mkJabatanTahun'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'mkJabatanBulan']))
+      }));
+      hitungUlangMkRiwayatJabatan(d.riwayatJabatan);
+
+      d.riwayatMutasi = pickFirstArray(raw, ['riwayatMutasi', 'mutasiRiwayat']).map(r => ({
+        unitKerjaAsal: str(pickFirst(r, ['unitKerjaAsal', 'unitAsal', 'asal'])),
+        unitKerjaBaru: str(pickFirst(r, ['unitKerjaBaru', 'unitBaru', 'tujuan'])),
+        tmtMutasi: toInputDateValue(pickFirst(r, ['tmtMutasi', 'tmt'])),
+        tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        pejabat: str(pickFirst(r, ['pejabat', 'pejabatPenandatangan', 'pejabatSk'])),
+        keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+      }));
+
+      if (roleKey !== 'tendik') {
+        d.riwayatPak = pickFirstArray(raw, ['riwayatPak', 'riwayatAngkaKredit', 'pak']).map(r => {
+          const gol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
+          const infoGol = getInfoPakGolongan(gol);
+          const periodePak = str(pickFirst(r, ['periodePak', 'periode']));
+          const predikat = str(pickFirst(r, ['predikat', 'predikatKinerja']));
+          const nilaiOtomatis = hitungNilaiPakOtomatis(gol, periodePak, predikat);
+          return {
+            golongan: gol,
+            jabatan: infoGol ? infoGol.jabatan : str(pickFirst(r, ['jabatan', 'jabatanGuru'])),
+            tahunPak: str(pickFirst(r, ['tahunPak', 'tahun'])),
+            periodePak,
+            predikat,
+            nilaiPak: nilaiOtomatis || str(pickFirst(r, ['nilaiPak', 'angkaKredit', 'nilai'])),
+            totalKumulatif: str(pickFirst(r, ['totalKumulatif', 'kumulatifPak', 'totalKumulatifPak'])),
+            tglPak: toInputDateValue(pickFirst(r, ['tglPak', 'tanggalPak'])),
+            noSkPak: str(pickFirst(r, ['noSkPak', 'noSk', 'nomorSkPak'])),
+            keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+          };
+        });
+      }
 
       d.riwayatPrestasi = pickFirstArray(raw, ['riwayatPrestasi', 'prestasi']).map(r => ({
         tahun: str(pickFirst(r, ['tahun'])),
@@ -6094,13 +6597,13 @@
   // 3. INJEKSI STYLE MODERN (TERANG & SINKRON TEMA RAMADHAN + KARTU PERSEGI)
   // ==========================================================================
   function injectStylesProfil() {
-    ['style-profil-pro-v1', 'style-profil-pro-v2'].forEach(id => {
+    ['style-profil-pro-v1', 'style-profil-pro-v2', 'style-profil-pro-v21', 'style-profil-pro-v22'].forEach(id => {
       const old = document.getElementById(id);
       if (old) old.remove();
     });
-    if (document.getElementById('style-profil-pro-v21')) return;
+    if (document.getElementById('style-profil-pro-v23')) return;
     const st = document.createElement('style');
-    st.id = 'style-profil-pro-v21';
+    st.id = 'style-profil-pro-v23';
     st.textContent = `
       .pp-hero {
         position: relative;
@@ -6339,6 +6842,33 @@
         max-width: 100%; max-height: 80vh; border-radius: 14px;
         box-shadow: 0 20px 50px rgba(0,0,0,0.45);
       }
+
+      /* Ringkasan MK Jabatan & Simulasi PAK BKN */
+      .pp-jab-summary {
+        background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+        border: 1px solid #bfdbfe;
+        border-radius: 14px;
+        padding: 12px 15px;
+        font-size: 0.8rem;
+      }
+      .pp-pak-sim-box {
+        background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+        border: 1.5px solid #93c5fd;
+        border-radius: 16px;
+        padding: 15px 16px;
+      }
+      .pp-pak-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 13px;
+        padding: 12px 14px;
+        box-shadow: 0 3px 10px rgba(15,23,42,0.04);
+      }
+      body.siipin-theme-ramadhan .pp-jab-summary,
+      body.siipin-theme-ramadhan .pp-pak-sim-box {
+        background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%);
+        border-color: #6ee7b7;
+      }
     `;
     document.head.appendChild(st);
   }
@@ -6560,22 +7090,11 @@
           const isReadOnly = locked || Boolean(f.readonlyAuto);
           const disAttr = isReadOnly ? 'disabled' : '';
           let inputHtml = '';
-          if (f.type === 'golruSelect') {
-            const skemaPeg = deteksiSkemaStatus(src.status);
-            const golMode = skemaPeg === 'PNS' ? 'PNS' : (skemaPeg === 'PPPK' ? 'PPPK' : 'ALL');
-            const pnsNorm = resolveGolruPns(val);
-            const valForOpt = pnsNorm ? pnsNorm.gol : val;
-            inputHtml = `
-              <select id="pp-inp-${f.key}" class="form-select form-select-sm rounded-3" ${disAttr} onchange="ubahDraftFieldProfil('${f.key}', this.value)">
-                <option value="">-- Pilih Golongan Ruang --</option>
-                ${bangunOpsiGolruHtml(valForOpt, golMode, true)}
-              </select>
-            `;
-          } else if (f.type === 'select') {
+          if (f.type === 'select') {
             const opts = (f.options || []).slice();
             if (val && !opts.includes(val)) opts.unshift(val);
             inputHtml = `
-              <select id="pp-inp-${f.key}" class="form-select form-select-sm rounded-3" ${disAttr} onchange="ubahDraftFieldProfil('${f.key}', this.value)">
+              <select class="form-select form-select-sm rounded-3" ${disAttr} onchange="ubahDraftFieldProfil('${f.key}', this.value)">
                 <option value="">-- Pilih ${escHtml(f.label)} --</option>
                 ${opts.map(o => `<option value="${escHtml(o)}" ${val === o ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}
               </select>
@@ -6592,7 +7111,6 @@
                 ${escHtml(f.label)}
                 ${locked ? '<span class="badge bg-secondary-subtle text-secondary ms-1" style="font-size:0.62rem;"><i class="fas fa-lock me-1"></i>Terkunci</span>' : ''}
                 ${f.readonlyAuto ? '<span class="badge bg-info-subtle text-primary ms-1" style="font-size:0.62rem;">Otomatis</span>' : ''}
-                ${f.autoPnsHint && (deteksiSkemaStatus(src.status) === 'PNS' || resolveGolruPns(src.golru)) ? '<span class="badge bg-info-subtle text-primary ms-1" style="font-size:0.62rem;">Otomatis PNS</span>' : ''}
               </label>
               ${inputHtml}
             </div>
@@ -6635,7 +7153,9 @@
                         return `<td style="min-width:95px;">${escHtml(dt)}</td>`;
                       }
 
-                      // Khusus Riwayat Kepangkatan: Skema PNS/PPPK & Golongan Ruang selalu dropdown + otomatis isi Pangkat PNS
+                      const colW = c.minWidth || 120;
+
+                      // Khusus Riwayat Kepangkatan: PNS (dropdown + pangkat otomatis), PPPK (dropdown + pangkat bebas), THL (bebas isi)
                       if (tab.isPekerjaan && c.key === 'skema') {
                         return `<td style="min-width:105px;">
                           <select class="form-select form-select-sm" onchange="ubahSkemaPekerjaanProfil(${rIdx}, this.value)">
@@ -6646,40 +7166,72 @@
                       }
                       if (tab.isPekerjaan && c.key === 'golongan') {
                         const skema = str(row.skema);
-                        const golMode = skema === 'PNS' ? 'PNS' : (skema === 'PPPK' ? 'PPPK' : 'ALL');
-                        const pnsNorm = resolveGolruPns(cv);
-                        const valForOpt = pnsNorm ? pnsNorm.gol : cv;
-                        return `<td style="min-width:145px;">
-                          <select class="form-select form-select-sm" onchange="ubahGolPekerjaanProfil(${rIdx}, this.value)">
-                            <option value="">- Pilih Gol -</option>
-                            ${bangunOpsiGolruHtml(valForOpt, golMode, false)}
+                        if (skema === 'PNS' || skema === 'PPPK') {
+                          const golOpts = skema === 'PPPK' ? GOLONGAN_PPPK : GOLONGAN_PNS;
+                          const optList = golOpts.map(g => g.gol);
+                          if (cv && !optList.includes(cv)) optList.unshift(cv);
+                          return `<td style="min-width:125px;">
+                            <select class="form-select form-select-sm" onchange="ubahGolPekerjaanProfil(${rIdx}, this.value)">
+                              <option value="">- Pilih Gol -</option>
+                              ${optList.map(g => `<option value="${escHtml(g)}" ${cv === g ? 'selected' : ''}>${escHtml(g)}</option>`).join('')}
+                            </select>
+                          </td>`;
+                        }
+                      }
+
+                      // Khusus Riwayat Gaji Berkala: Skema PNS/PPPK pakai dropdown Golongan, THL bebas isi
+                      if (tab.isBerkala && c.key === 'skema') {
+                        return `<td style="min-width:105px;">
+                          <select class="form-select form-select-sm" onchange="ubahSkemaBerkalaProfil(${rIdx}, this.value)">
+                            <option value="">- Pilih -</option>
+                            ${c.options.map(o => `<option value="${escHtml(o)}" ${cv === o ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}
                           </select>
                         </td>`;
                       }
-                      if (c.type === 'golruSelect') {
-                        const skemaPeg = deteksiSkemaStatus(src.status);
-                        const golMode = skemaPeg === 'PPPK' ? 'PPPK_FIRST' : 'ALL';
-                        const pnsNorm = resolveGolruPns(cv);
-                        const valForOpt = pnsNorm ? pnsNorm.gol : cv;
-                        return `<td style="min-width:145px;">
-                          <select class="form-select form-select-sm" onchange="ubahBarisArrayProfil('${tab.arrayKey}', ${rIdx}, '${c.key}', this.value)">
-                            <option value="">- Pilih Gol -</option>
-                            ${bangunOpsiGolruHtml(valForOpt, golMode, false)}
+                      if (tab.isBerkala && c.key === 'golongan') {
+                        const skema = str(row.skema);
+                        if (skema === 'PNS' || skema === 'PPPK') {
+                          const golOpts = skema === 'PPPK' ? GOLONGAN_PPPK : GOLONGAN_PNS;
+                          const optList = golOpts.map(g => g.gol);
+                          if (cv && !optList.includes(cv)) optList.unshift(cv);
+                          return `<td style="min-width:125px;">
+                            <select class="form-select form-select-sm" onchange="ubahBarisArrayProfil('riwayatGajiBerkala', ${rIdx}, 'golongan', this.value)">
+                              <option value="">- Pilih Gol -</option>
+                              ${optList.map(g => `<option value="${escHtml(g)}" ${cv === g ? 'selected' : ''}>${escHtml(g)}</option>`).join('')}
+                            </select>
+                          </td>`;
+                        }
+                      }
+
+                      // Khusus Riwayat PAK Guru: golongan, periodePak, predikat otomatis isi jabatan & nilaiPak + update simulasi
+                      if (tab.isPak && (c.key === 'golongan' || c.key === 'periodePak' || c.key === 'predikat')) {
+                        const opts = (c.options || []).slice();
+                        if (cv && !opts.includes(cv)) opts.unshift(cv);
+                        return `<td style="min-width:${colW}px;">
+                          <select class="form-select form-select-sm" onchange="ubahFieldPakOtomatisProfil(${rIdx}, '${c.key}', this.value)">
+                            <option value="">- Pilih -</option>
+                            ${opts.map(o => `<option value="${escHtml(o)}" ${cv === o ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}
                           </select>
+                        </td>`;
+                      }
+
+                      if (c.readonlyAuto) {
+                        return `<td style="min-width:${colW}px;">
+                          <input id="pp-arr-${tab.arrayKey}-${rIdx}-${c.key}" type="text" class="form-control form-control-sm bg-light fw-semibold" value="${escHtml(cv)}" readonly placeholder="Otomatis">
                         </td>`;
                       }
 
                       if (c.type === 'select') {
                         const opts = (c.options || []).slice();
                         if (cv && !opts.includes(cv)) opts.unshift(cv);
-                        return `<td style="min-width:130px;">
+                        return `<td style="min-width:${Math.max(colW, 130)}px;">
                           <select class="form-select form-select-sm" onchange="ubahBarisArrayProfil('${tab.arrayKey}', ${rIdx}, '${c.key}', this.value)">
                             <option value="">- Pilih -</option>
                             ${opts.map(o => `<option value="${escHtml(o)}" ${cv === o ? 'selected' : ''}>${escHtml(o)}</option>`).join('')}
                           </select>
                         </td>`;
                       }
-                      return `<td style="min-width:120px;">
+                      return `<td style="min-width:${colW}px;">
                         <input type="${c.type || 'text'}" class="form-control form-control-sm" value="${escHtml(c.type === 'date' ? toInputDateValue(cv) : cv)}"
                                oninput="ubahBarisArrayProfil('${tab.arrayKey}', ${rIdx}, '${c.key}', this.value)">
                       </td>`;
@@ -6696,6 +7248,8 @@
               </tbody>
             </table>
           </div>
+          ${tab.isJabatan ? renderPanelRingkasanJabatan(list) : ''}
+          ${tab.isPak ? renderPanelSimulasiPak(list) : ''}
         </div>
       `;
     }
@@ -7262,49 +7816,8 @@
     if (isFieldLockedDirect(key)) return;
     state.draftDoc[key] = value;
 
-    // Recalculate otomatis Golongan Ruang -> Pangkat PNS, MK Keseluruhan & BUP
+    // Recalculate otomatis MK Keseluruhan & BUP (sinkron juga ke input DOM)
     if (state.user && state.user.roleKey !== 'siswa') {
-      if (key === 'status') {
-        const curGol = str(state.draftDoc.golru);
-        const pnsMatch = resolveGolruPns(curGol);
-        const skemaBaru = deteksiSkemaStatus(value);
-        if (skemaBaru === 'PNS') {
-          if (pnsMatch) {
-            state.draftDoc.golru = pnsMatch.gol;
-            state.draftDoc.pangkat = pnsMatch.pangkat;
-          } else if (MAP_PANGKAT_PPPK[curGol]) {
-            state.draftDoc.golru = '';
-            state.draftDoc.pangkat = '';
-          }
-        } else if (skemaBaru === 'PPPK') {
-          if (pnsMatch) {
-            state.draftDoc.golru = '';
-            if (SET_PANGKAT_PNS.has(str(state.draftDoc.pangkat))) state.draftDoc.pangkat = '';
-          }
-        }
-        const page = getPageProfilEl();
-        if (page) renderHalamanProfilUser(page);
-        return;
-      }
-      if (key === 'golru') {
-        const pnsMatch = resolveGolruPns(value);
-        if (pnsMatch) {
-          state.draftDoc.golru = pnsMatch.gol;
-          state.draftDoc.pangkat = pnsMatch.pangkat;
-          const elPangkat = document.getElementById('pp-inp-pangkat');
-          if (elPangkat) elPangkat.value = state.draftDoc.pangkat;
-        } else if (MAP_PANGKAT_PPPK[value]) {
-          if (SET_PANGKAT_PNS.has(str(state.draftDoc.pangkat))) {
-            state.draftDoc.pangkat = '';
-            const elPangkat = document.getElementById('pp-inp-pangkat');
-            if (elPangkat) elPangkat.value = '';
-          }
-        } else if (!value && deteksiSkemaStatus(state.draftDoc.status) === 'PNS') {
-          state.draftDoc.pangkat = '';
-          const elPangkat = document.getElementById('pp-inp-pangkat');
-          if (elPangkat) elPangkat.value = '';
-        }
-      }
       if (key === 'tmtCapeg' || key === 'mkCpnsTahun' || key === 'mkCpnsBulan') {
         const mk = hitungMasaKerjaKeseluruhan(state.draftDoc.tmtCapeg, state.draftDoc.mkCpnsTahun, state.draftDoc.mkCpnsBulan);
         state.draftDoc.mkKeseluruhanTahun = String(mk.tahun);
@@ -7337,9 +7850,39 @@
     const tab = schema.find(t => t.arrayKey === arrayKey);
     const objBaru = {};
     if (tab && tab.columns) tab.columns.forEach(c => { objBaru[c.key] = ''; });
+    if (arrayKey === 'riwayatPekerjaan' || arrayKey === 'riwayatGajiBerkala') {
+      const stPeg = str(state.draftDoc.status);
+      if (['PNS', 'PPPK', 'THL', 'Lainnya'].includes(stPeg)) objBaru.skema = stPeg;
+    }
+    if (arrayKey === 'riwayatPak') {
+      const golDefault = str(state.draftDoc.golru);
+      if (getInfoPakGolongan(golDefault)) {
+        objBaru.golongan = golDefault;
+        objBaru.jabatan = getInfoPakGolongan(golDefault).jabatan;
+      }
+      objBaru.tahunPak = String(new Date().getFullYear());
+      objBaru.periodePak = 'Tahunan';
+    }
     state.draftDoc[arrayKey].push(objBaru);
+    if (arrayKey === 'riwayatJabatan') hitungUlangMkRiwayatJabatan(state.draftDoc.riwayatJabatan);
     const page = getPageProfilEl();
     if (page) renderHalamanProfilUser(page);
+  }
+
+  function refreshPanelRingkasanJabatanLive() {
+    const el = document.getElementById('pp-jab-summary-container');
+    if (el) {
+      const src = state.isEditMode ? state.draftDoc : state.originalDoc;
+      el.outerHTML = renderPanelRingkasanJabatan(src.riwayatJabatan);
+    }
+  }
+
+  function refreshPanelSimulasiPakLive() {
+    const el = document.getElementById('pp-pak-sim-container');
+    if (el) {
+      const src = state.isEditMode ? state.draftDoc : state.originalDoc;
+      el.outerHTML = renderPanelSimulasiPak(src.riwayatPak);
+    }
   }
 
   function ubahBarisArrayProfil(arrayKey, idx, colKey, val) {
@@ -7350,6 +7893,19 @@
       const page = getPageProfilEl();
       if (page) renderHalamanProfilUser(page);
       return;
+    }
+    if (arrayKey === 'riwayatJabatan' && (colKey === 'tmtJabatan' || colKey === 'jabatan')) {
+      hitungUlangMkRiwayatJabatan(state.draftDoc.riwayatJabatan);
+      state.draftDoc.riwayatJabatan.forEach((r, i) => {
+        const elThn = document.getElementById(`pp-arr-riwayatJabatan-${i}-mkTahun`);
+        const elBln = document.getElementById(`pp-arr-riwayatJabatan-${i}-mkBulan`);
+        if (elThn) elThn.value = str(r.mkTahun);
+        if (elBln) elBln.value = str(r.mkBulan);
+      });
+      refreshPanelRingkasanJabatanLive();
+    }
+    if (arrayKey === 'riwayatPak' && (colKey === 'totalKumulatif' || colKey === 'tahunPak')) {
+      refreshPanelSimulasiPakLive();
     }
     updateTombolHitungPerubahan();
   }
@@ -7366,26 +7922,43 @@
   function ubahGolPekerjaanProfil(idx, golVal) {
     if (!Array.isArray(state.draftDoc.riwayatPekerjaan) || !state.draftDoc.riwayatPekerjaan[idx]) return;
     const row = state.draftDoc.riwayatPekerjaan[idx];
-    const pnsMatch = resolveGolruPns(golVal);
-    if (pnsMatch) {
-      row.golongan = pnsMatch.gol;
-      if (!row.skema) row.skema = 'PNS';
-      row.pangkat = pnsMatch.pangkat;
-    } else if (MAP_PANGKAT_PPPK[golVal]) {
-      row.golongan = golVal;
-      if (!row.skema) row.skema = 'PPPK';
-      if (SET_PANGKAT_PNS.has(str(row.pangkat))) row.pangkat = '';
-    } else {
-      row.golongan = golVal;
-      if (!golVal && row.skema === 'PNS') row.pangkat = '';
+    row.golongan = golVal;
+    // Pangkat terisi otomatis KHUSUS PNS; untuk PPPK & THL bebas isi
+    if (row.skema === 'PNS') {
+      row.pangkat = MAP_PANGKAT_PNS[golVal] || '';
     }
     const page = getPageProfilEl();
     if (page) renderHalamanProfilUser(page);
   }
 
+  function ubahSkemaBerkalaProfil(idx, skemaVal) {
+    if (!Array.isArray(state.draftDoc.riwayatGajiBerkala) || !state.draftDoc.riwayatGajiBerkala[idx]) return;
+    state.draftDoc.riwayatGajiBerkala[idx].skema = skemaVal;
+    state.draftDoc.riwayatGajiBerkala[idx].golongan = '';
+    const page = getPageProfilEl();
+    if (page) renderHalamanProfilUser(page);
+  }
+
+  function ubahFieldPakOtomatisProfil(idx, colKey, val) {
+    if (!Array.isArray(state.draftDoc.riwayatPak) || !state.draftDoc.riwayatPak[idx]) return;
+    const row = state.draftDoc.riwayatPak[idx];
+    row[colKey] = val;
+    const infoGol = getInfoPakGolongan(row.golongan);
+    row.jabatan = infoGol ? infoGol.jabatan : '';
+    row.nilaiPak = hitungNilaiPakOtomatis(row.golongan, row.periodePak, row.predikat);
+    const page = getPageProfilEl();
+    if (page) renderHalamanProfilUser(page);
+  }
+
+  function ubahModeSimulasiPakProfil(mode) {
+    state.pakSimMode = (mode === 'integrasi') ? 'integrasi' : 'kumulatif';
+    refreshPanelSimulasiPakLive();
+  }
+
   function hapusBarisArrayProfil(arrayKey, idx) {
     if (!Array.isArray(state.draftDoc[arrayKey])) return;
     state.draftDoc[arrayKey].splice(idx, 1);
+    if (arrayKey === 'riwayatJabatan') hitungUlangMkRiwayatJabatan(state.draftDoc.riwayatJabatan);
     const page = getPageProfilEl();
     if (page) renderHalamanProfilUser(page);
   }
@@ -7586,19 +8159,28 @@
       });
     }
 
+    if ('noKarisKarsu' in out) {
+      out.noKarisKarsu = str(out.noKarisKarsu);
+      out.karisKarsu = out.noKarisKarsu;
+    }
+
     if (Array.isArray(out.riwayatPekerjaan)) {
       out.riwayatPekerjaan = out.riwayatPekerjaan.map(r => {
         const kat = str(r.kategori || r.skema);
         const pjb = str(r.pejabatMengangkat || r.pejabat);
         const tSk = str(r.tanggalSk || r.tglSk);
+        const gol = str(r.golongan);
+        const pkt = (kat === 'PNS' && !str(r.pangkat) && MAP_PANGKAT_PNS[gol]) ? MAP_PANGKAT_PNS[gol] : str(r.pangkat);
         return {
           kategori: kat,
           skema: kat,
-          golongan: str(r.golongan),
-          pangkat: str(r.pangkat),
+          golongan: gol,
+          pangkat: pkt,
           tmtMulai: str(r.tmtMulai),
           tmtSelesai: str(r.tmtSelesai),
           gajiPokok: str(r.gajiPokok),
+          mkTahun: str(r.mkTahun),
+          mkBulan: str(r.mkBulan),
           pejabatMengangkat: pjb,
           pejabat: pjb,
           noSk: str(r.noSk),
@@ -7616,13 +8198,73 @@
         const tSk = str(r.tanggalSk || r.tglSk);
         const tmt = str(r.tmtSk || r.tmt);
         return {
+          skema: str(r.skema || r.kategori),
           golongan: gol,
           gol: gol,
           noSk: str(r.noSk),
           tanggalSk: tSk,
           tglSk: tSk,
           tmtSk: tmt,
-          gajiPokok: str(r.gajiPokok)
+          gajiPokok: str(r.gajiPokok),
+          mkTahun: str(r.mkTahun),
+          mkBulan: str(r.mkBulan)
+        };
+      });
+    }
+
+    if (Array.isArray(out.riwayatJabatan)) {
+      const jabList = out.riwayatJabatan.map(r => {
+        const tSk = str(r.tanggalSk || r.tglSk);
+        return {
+          jabatan: str(r.jabatan),
+          tmtJabatan: str(r.tmtJabatan),
+          tanggalSk: tSk,
+          tglSk: tSk,
+          noSk: str(r.noSk),
+          mkTahun: str(r.mkTahun),
+          mkBulan: str(r.mkBulan)
+        };
+      });
+      hitungUlangMkRiwayatJabatan(jabList);
+      out.riwayatJabatan = jabList;
+    }
+
+    if (Array.isArray(out.riwayatMutasi)) {
+      out.riwayatMutasi = out.riwayatMutasi.map(r => {
+        const tSk = str(r.tanggalSk || r.tglSk);
+        return {
+          unitKerjaAsal: str(r.unitKerjaAsal),
+          unitKerjaBaru: str(r.unitKerjaBaru),
+          tmtMutasi: str(r.tmtMutasi),
+          tanggalSk: tSk,
+          tglSk: tSk,
+          noSk: str(r.noSk),
+          pejabat: str(r.pejabat),
+          keterangan: str(r.keterangan)
+        };
+      });
+    }
+
+    if (Array.isArray(out.riwayatPak)) {
+      out.riwayatPak = out.riwayatPak.map(r => {
+        const gol = str(r.golongan);
+        const infoGol = getInfoPakGolongan(gol);
+        const periodePak = str(r.periodePak);
+        const predikat = str(r.predikat);
+        const nilaiOtomatis = hitungNilaiPakOtomatis(gol, periodePak, predikat);
+        const tPak = str(r.tanggalPak || r.tglPak);
+        return {
+          golongan: gol,
+          jabatan: infoGol ? infoGol.jabatan : str(r.jabatan),
+          tahunPak: str(r.tahunPak),
+          periodePak,
+          predikat,
+          nilaiPak: nilaiOtomatis || str(r.nilaiPak),
+          totalKumulatif: str(r.totalKumulatif),
+          tanggalPak: tPak,
+          tglPak: tPak,
+          noSkPak: str(r.noSkPak),
+          keterangan: str(r.keterangan)
         };
       });
     }
@@ -8145,6 +8787,24 @@
             part += `<tr><td colspan="${tab.columns.length + 1}" style="text-align:center;color:#64748b;">Tidak ada data</td></tr>`;
           }
           part += '</tbody></table>';
+          if (tab.isJabatan) {
+            const jInfo = hitungRingkasanMkJabatan(arr);
+            if (jInfo) {
+              part += `<div style="font-size:9px;color:#334155;margin:-3px 0 6px;"><strong>Ringkasan MK Jabatan:</strong> Aktif (${escHtml(jInfo.jabatanTerakhir)}): ${jInfo.mkAktif ? `${jInfo.mkAktif.tahun} Thn ${jInfo.mkAktif.bulan} Bln` : '-'} &bull; Total sejak ${escHtml(jInfo.tmtPertama)}: ${jInfo.mkTotal ? `${jInfo.mkTotal.tahun} Thn ${jInfo.mkTotal.bulan} Bln` : '-'}</div>`;
+            }
+          }
+          if (tab.isPak) {
+            const simPrint = hitungSimulasiPakBkn(arr, state.pakSimMode);
+            if (simPrint && !simPrint.error) {
+              const kpTxt = simPrint.simKp
+                ? `Ke Gol. ${simPrint.kpTargetGol} (Target ${formatAngkaPak(simPrint.simKp.targetAk)} AK, ${simPrint.simKp.memenuhi ? 'Memenuhi' : `Kurang ${formatAngkaPak(simPrint.simKp.kurang)} AK`} | Baik: ${simPrint.simKp.skenario[1].estimasiTahun})`
+                : 'Pangkat Puncak';
+              const kjTxt = simPrint.simKj
+                ? `Ke ${simPrint.kjTargetJab} (Target ${formatAngkaPak(simPrint.simKj.targetAk)} AK, ${simPrint.simKj.memenuhi ? 'Memenuhi' : `Kurang ${formatAngkaPak(simPrint.simKj.kurang)} AK`} | Baik: ${simPrint.simKj.skenario[1].estimasiTahun})`
+                : 'Jenjang Puncak';
+              part += `<div style="font-size:9px;background:#f8fafc;border:1px solid #cbd5e1;padding:4px 7px;margin:-3px 0 6px;"><strong>Simulasi BKN (${simPrint.mode === 'integrasi' ? 'AK Integrasi' : 'Kumulatif Jenjang'}, Dasar ${escHtml(String(simPrint.tahunDasar))} — ${escHtml(formatAngkaPak(simPrint.kumulatif))} AK):</strong><br>&bull; Kenaikan Pangkat: ${escHtml(kpTxt)}<br>&bull; Kenaikan Jabatan: ${escHtml(kjTxt)}</div>`;
+            }
+          }
         }
         return part;
       }).join('');
@@ -8417,6 +9077,20 @@
             return (c.type === 'date' && v) ? formatTglIndo(v) : (v || '-');
           })));
         });
+        if (tab.isPak) {
+          const simXl = hitungSimulasiPakBkn(arr, state.pakSimMode);
+          if (simXl && !simXl.error) {
+            arrAoa.push([]);
+            arrAoa.push([`SIMULASI KENAIKAN PANGKAT & JABATAN BKN (${simXl.mode === 'integrasi' ? 'MODE AK INTEGRASI' : 'MODE KUMULATIF JENJANG'})`]);
+            arrAoa.push(['Dasar PAK Terakhir', `Tahun ${simXl.tahunDasar} (${simXl.periodeDasar})`, 'Golongan / Jabatan', `${simXl.golongan} — ${simXl.jabatan}`, 'Total Kumulatif', formatAngkaPak(simXl.kumulatif)]);
+            if (simXl.simKp) {
+              arrAoa.push(['Kenaikan Pangkat', `Target Gol ${simXl.kpTargetGol}: ${formatAngkaPak(simXl.simKp.targetAk)} AK`, 'Kekurangan AK', formatAngkaPak(simXl.simKp.kurang), 'Estimasi (Baik)', simXl.simKp.skenario[1].estimasiTahun]);
+            }
+            if (simXl.simKj) {
+              arrAoa.push(['Kenaikan Jabatan', `Target ${simXl.kjTargetJab}: ${formatAngkaPak(simXl.simKj.targetAk)} AK`, 'Kekurangan AK', formatAngkaPak(simXl.simKj.kurang), 'Estimasi (Baik)', simXl.simKj.skenario[1].estimasiTahun]);
+            }
+          }
+        }
         const wsArr = XLSX.utils.aoa_to_sheet(arrAoa);
         wsArr['!cols'] = [{ wch: 5 }].concat(tab.columns.map(() => ({ wch: 22 })));
         extraSheets.push({ name: (tab.sheetName || tab.id).slice(0, 31), ws: wsArr });
@@ -8497,6 +9171,9 @@
   global.ubahBarisArrayProfil = ubahBarisArrayProfil;
   global.ubahSkemaPekerjaanProfil = ubahSkemaPekerjaanProfil;
   global.ubahGolPekerjaanProfil = ubahGolPekerjaanProfil;
+  global.ubahSkemaBerkalaProfil = ubahSkemaBerkalaProfil;
+  global.ubahFieldPakOtomatisProfil = ubahFieldPakOtomatisProfil;
+  global.ubahModeSimulasiPakProfil = ubahModeSimulasiPakProfil;
   global.hapusBarisArrayProfil = hapusBarisArrayProfil;
   global.handleEditFotoProfil = handleEditFotoProfil;
   global.handleUploadBuktiDukungProfil = handleUploadBuktiDukungProfil;
@@ -8526,38 +9203,59 @@
 
 })(window);
 
-
-
 /**
  * ============================================================================
- * SI IPIN - MODUL MANAJEMEN DATA GURU PRO (CLOUD FIRESTORE)
- * Fitur Lengkap:
- * - Tabel Modern (13 Kolom) + Kartu Statistik + Filter/Pencarian DataTables
- * - Modal Form 9 Tab Scrollable (tanpa placeholder contoh):
- *   1. Identitas & Alamat (+ NPWP, NUPTK, No. Seri Karpeg)
- *   2. Kepegawaian & Penggajian (TMT SK Berkala, Tahun Sertifikasi, Masa Kerja Realtime & BUP 60 Thn)
- *   3. Riwayat Pendidikan (Dinamis)
- *   4. Riwayat Pekerjaan (Dinamis + Golongan PNS/PPPK Otomatis & Lainnya)
- *   5. Riwayat Prestasi (Dinamis)
- *   6. Riwayat Penghargaan (Dinamis)
- *   7. Riwayat Hasil Karya (Dinamis + Tanggal Publikasi Kondisional)
- *   8. Riwayat Diklat, Seminar, Workshop atau Bimtek (Dinamis)
- *   9. Data Keluarga (Suami/Istri + Orang Tua Pegawai + Data Anak Dinamis + NIK Anak)
- * - Lihat Profil Lengkap Elegan + Cetak Profil (A4 Landscape)
- * - Template Excel 8 Sheet (Pilihan Kosongan / Terisi Data Guru)
- * - Impor Excel Cerdas (Update otomatis jika Kode Guru, NIP, dan NIK sama)
- * - Hapus Permanen dari Aplikasi & Cloud Firestore (termasuk akun login)
+ * SI IPIN - MODUL DATA GURU SINKRON PRO v3.5
+ * ----------------------------------------------------------------------------
+ * PEMBARUAN v3.5 (PERBAIKAN ANTI-BENTROK MODAL, FORM EDIT & TOMBOL SIMPAN):
+ *    - Seluruh ID elemen di dalam #modalGuruPro menggunakan prefiks unik 'gp-'
+ *      dan dibaca/ditulis secara scoped (qGuru / qaGuru / getValGuru / setValGuru)
+ *      sehingga 100% bebas bentrok dengan modal lama di halaman utama.
+ *    - Form #formGuruPro menggunakan 'novalidate' + validasi JavaScript terarah
+ *      agar tombol 'Simpan Semua & Tutup' & 'Simpan Tab Ini' selalu aktif dari
+ *      tab mana pun (Tab 1 s.d. Tab 13) dengan proteksi anti klik-ganda (isSavingGuru).
+ *    - Saat Edit Data Guru, dokumen terbaru diambil langsung dari Cloud Firestore
+ *      (dengan fallback cache lokal) dan nilai dropdown/angka/tanggal dinormalisasi
+ *      otomatis agar seluruh kolom tampil lengkap sesuai Modul Profil Pro v2.3.
+ *
+ * PEMBARUAN v3.4 (SELARAS 100% DENGAN modul-profil-pro-v2.3.js):
+ *    - Penyelarasan penuh 13 Tab Form, Lihat Profil, Cetak A4, PDF, & Excel:
+ *      * Tab 13 Data Anak diselaraskan ke 12 kolom resmi Profil
+ *        (Nama, NIK, Tempat Lahir, Tgl Lahir, Status Anak, Dari Istri/Suami Ke,
+ *         Jenis Kelamin, Tunjangan [Dapat/Tidak], Status Kawin, Status Bekerja,
+ *         Status Sekolah/Kuliah, Petugas Pengadilan Khusus (aa))
+ *      * Perhitungan BUP 60 Thn identik Modul Profil (bulan lahir + 60 thn +
+ *        sisa waktu hingga TMT Pensiun tgl 1 bulan berikutnya)
+ *      * Perhitungan MK Jabatan (Tab 6) identik Modul Profil + Panel Ringkasan
+ *        MK Jabatan (Jabatan Terakhir, MK Aktif s.d. Hari Ini, Total MK Jabatan)
+ *        tampil live di Form Edit, Modal Lihat Profil, & Cetak/PDF
+ *      * MK Keseluruhan selalu dihitung real-time saat TMT Capeg / MK CPNS ada
+ *      * Usia Real-time menampilkan Tahun, Bulan, & Hari (Thn Bln Hr)
+ *      * Tab 4 (Kepangkatan) & Tab 5 (Gaji Berkala) adaptif untuk THL/Lainnya
+ *        (input golongan bebas, tidak memaksa dropdown PNS)
+ *      * Tab 11 (Hasil Karya): Tanggal Publikasi otomatis kosong/nonaktif saat
+ *        status "Belum Dipublikasikan"
+ *    - Full Dual-Read & Dual-Write Firestore (Flat + Root Nested pasangan /
+ *      orangTua / anak + Wrapper keluarga + semua alias tanggal & pejabat)
+ *    - Template Excel 12 Sheet (Kosongan & Terisi) + Impor Pintar v3.4:
+ *      * Seluruh 12 sheet & header 100% selaras Modul Profil (60 kolom Utama,
+ *        MK Jabatan, Jabatan/Nilai PAK, 16 kolom Data Anak) + backward-compatible
+ *        membaca file Excel versi lama (v3.3)
+ *      * Kolom ID/Nomor otomatis diformat teks '@' agar NIP/NIK tidak rusak
+ *    - Modal Lihat Profil, Cetak A4, Unduh PDF (Anti Halaman Kosong), & Unduh
+ *      Excel 12 Sheet Per Guru menampilkan seluruh kolom 13 tab tanpa terpotong
  * ============================================================================
  */
 (function (global) {
   'use strict';
 
+  // ==========================================================================
+  // 1. KONSTANTA & REFERENSI RESMI (IDENTIK DENGAN MODUL PROFIL PRO v2.3)
+  // ==========================================================================
   const NAMA_BULAN = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
-
-  const STATUS_STANDAR = ['PNS', 'PPPK', 'THL'];
 
   const TINGKAT_PENDIDIKAN_OPTS = [
     'SD', 'MI', 'SMP', 'MTs', 'SMA', 'SMK', 'MA',
@@ -8567,6 +9265,16 @@
   const TINGKAT_PRESTASI_OPTS = [
     'Sekolah', 'Kecamatan', 'Kabupaten', 'Provinsi', 'Nasional', 'Internasional', 'Lainnya'
   ];
+
+  const STATUS_KEPEGAWAIAN_OPTS = ['PNS', 'PPPK', 'THL', 'Lainnya'];
+  const AGAMA_OPTS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+  const JK_OPTS = ['Laki-laki', 'Perempuan'];
+  const STATUS_ANAK_OPTS = ['Anak Kandung (ak)', 'Anak Tiri (at)', 'Anak Angkat (aa)'];
+  const TUNJANGAN_ANAK_OPTS = ['Dapat', 'Tidak'];
+  const STATUS_KAWIN_ANAK_OPTS = ['Belum Kawin', 'Sudah Kawin'];
+  const STATUS_BEKERJA_ANAK_OPTS = ['Belum Bekerja', 'Sudah Bekerja'];
+  const STATUS_SEKOLAH_ANAK_OPTS = ['Masih Sekolah/Kuliah', 'Tidak Sekolah/Kuliah'];
+  const STATUS_PUBLIKASI_OPTS = ['Sudah Dipublikasikan', 'Belum Dipublikasikan'];
 
   const GOLONGAN_PNS = [
     { gol: 'I/a', pangkat: 'Juru Muda' },
@@ -8589,24 +9297,9 @@
   ];
 
   const GOLONGAN_PPPK = [
-    { gol: 'I', pangkat: 'Golongan I' },
-    { gol: 'II', pangkat: 'Golongan II' },
-    { gol: 'III', pangkat: 'Golongan III' },
-    { gol: 'IV', pangkat: 'Golongan IV' },
-    { gol: 'V', pangkat: 'Golongan V' },
-    { gol: 'VI', pangkat: 'Golongan VI' },
-    { gol: 'VII', pangkat: 'Golongan VII' },
-    { gol: 'VIII', pangkat: 'Golongan VIII' },
-    { gol: 'IX', pangkat: 'Golongan IX' },
-    { gol: 'X', pangkat: 'Golongan X' },
-    { gol: 'XI', pangkat: 'Golongan XI' },
-    { gol: 'XII', pangkat: 'Golongan XII' },
-    { gol: 'XIII', pangkat: 'Golongan XIII' },
-    { gol: 'XIV', pangkat: 'Golongan XIV' },
-    { gol: 'XV', pangkat: 'Golongan XV' },
-    { gol: 'XVI', pangkat: 'Golongan XVI' },
-    { gol: 'XVII', pangkat: 'Golongan XVII' }
-  ];
+    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII',
+    'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII'
+  ].map(g => ({ gol: g, pangkat: `Golongan ${g}` }));
 
   const MAP_PANGKAT_PNS = {};
   GOLONGAN_PNS.forEach(x => { MAP_PANGKAT_PNS[x.gol] = x.pangkat; });
@@ -8614,38 +9307,176 @@
   const MAP_PANGKAT_PPPK = {};
   GOLONGAN_PPPK.forEach(x => { MAP_PANGKAT_PPPK[x.gol] = x.pangkat; });
 
-  let guruCache = [];
-  let guruById = {};
-  let importedParsedData = [];
-  let importedPresentSheets = {};
-  let uiInitialized = false;
+  const GOLONGAN_PNS_OPTS = GOLONGAN_PNS.map(x => x.gol);
+
+  // Referensi Resmi BKN — PermenPANRB No. 1/2023 & PerBKN No. 3/2023 (Angka Kredit Guru)
+  const PERIODE_PAK_OPTS = ['TB1', 'TB2', 'TB3', 'TB4', 'Tahunan'];
+  const PREDIKAT_PAK_OPTS = ['Sangat Baik', 'Baik', 'Cukup', 'Kurang', 'Sangat Kurang'];
+  const PAK_PREDIKAT_FAKTOR = {
+    'Sangat Baik': 1.50,
+    'Baik': 1.00,
+    'Cukup': 0.75,
+    'Kurang': 0.50,
+    'Sangat Kurang': 0.25
+  };
+  const PAK_PERIODE_FAKTOR = {
+    'TB1': 0.25, 'TB2': 0.25, 'TB3': 0.25, 'TB4': 0.25, 'Tahunan': 1.0
+  };
+  const PAK_PERIODE_URUTAN = { TB1: 1, TB2: 2, TB3: 3, TB4: 4, Tahunan: 5 };
+  const PAK_GURU_GOL_MAP = {
+    'III/a': { jabatan: 'Guru Ahli Pertama', koef: 12.5, kpTargetGol: 'III/b', kpTargetKum: 50, kpTargetInt: 50, kjTargetJab: 'Guru Ahli Muda (III/c)', kjTargetKum: 100, kjTargetInt: 100 },
+    'III/b': { jabatan: 'Guru Ahli Pertama', koef: 12.5, kpTargetGol: 'III/c', kpTargetKum: 100, kpTargetInt: 50, kjTargetJab: 'Guru Ahli Muda (III/c)', kjTargetKum: 100, kjTargetInt: 50 },
+    'III/c': { jabatan: 'Guru Ahli Muda', koef: 25, kpTargetGol: 'III/d', kpTargetKum: 100, kpTargetInt: 100, kjTargetJab: 'Guru Ahli Madya (IV/a)', kjTargetKum: 200, kjTargetInt: 200 },
+    'III/d': { jabatan: 'Guru Ahli Muda', koef: 25, kpTargetGol: 'IV/a', kpTargetKum: 200, kpTargetInt: 100, kjTargetJab: 'Guru Ahli Madya (IV/a)', kjTargetKum: 200, kjTargetInt: 100 },
+    'IV/a':  { jabatan: 'Guru Ahli Madya', koef: 37.5, kpTargetGol: 'IV/b', kpTargetKum: 150, kpTargetInt: 150, kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 450 },
+    'IV/b':  { jabatan: 'Guru Ahli Madya', koef: 37.5, kpTargetGol: 'IV/c', kpTargetKum: 300, kpTargetInt: 150, kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 300 },
+    'IV/c':  { jabatan: 'Guru Ahli Madya', koef: 37.5, kpTargetGol: 'IV/d', kpTargetKum: 450, kpTargetInt: 150, kjTargetJab: 'Guru Ahli Utama (IV/d)', kjTargetKum: 450, kjTargetInt: 150 },
+    'IV/d':  { jabatan: 'Guru Ahli Utama', koef: 50, kpTargetGol: 'IV/e', kpTargetKum: 200, kpTargetInt: 200, kjTargetJab: '', kjTargetKum: 0, kjTargetInt: 0 },
+    'IV/e':  { jabatan: 'Guru Ahli Utama', koef: 50, kpTargetGol: '', kpTargetKum: 0, kpTargetInt: 0, kjTargetJab: '', kjTargetKum: 0, kjTargetInt: 0 }
+  };
+
+  let dataGuruList = [];
+  let dtGuru = null;
+  let imporPreviewList = [];
+  let currentProfilDocId = '';
+  let profilPakSimMode = 'kumulatif';
 
   // ==========================================================================
-  // 1. HELPER UMUM, FORMATTER & PERHITUNGAN OTOMATIS
+  // 2. UTILITAS DASAR & HELPER KALKULASI (IDENTIK MODUL PROFIL PRO v2.3)
   // ==========================================================================
   function getDB() {
+    if (global.db) return global.db;
     if (global.SIIPIN_DB) return global.SIIPIN_DB;
-    if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
-      return firebase.firestore();
+    if (global.firebase && typeof global.firebase.firestore === 'function') {
+      return global.firebase.firestore();
     }
-    return null;
+    throw new Error('Koneksi Firebase Firestore belum tersedia.');
   }
 
   function getCol() {
-    return global.SIIPIN_COL || { GURU: 'guru', AKUN: 'akun' };
+    const colName = (global.SIIPIN_COL && global.SIIPIN_COL.GURU) || 'guru';
+    return getDB().collection(colName);
   }
 
   function str(v) {
-    return (v === undefined || v === null) ? '' : String(v).trim();
+    if (v === null || v === undefined) return '';
+    return String(v).trim();
+  }
+
+
+  let isSavingGuru = false;
+
+  function getModalGuruEl() {
+    return document.getElementById('modalGuruPro');
+  }
+
+  function qGuru(selector) {
+    const modal = getModalGuruEl();
+    return modal ? modal.querySelector(selector) : null;
+  }
+
+  function qaGuru(selector) {
+    const modal = getModalGuruEl();
+    return modal ? Array.from(modal.querySelectorAll(selector)) : [];
+  }
+
+  function getValGuru(id) {
+    const el = qGuru(`#${id}`);
+    return el ? str(el.value) : '';
+  }
+
+  function cleanDigitStr(v) {
+    const s = str(v);
+    if (!s) return '';
+    const m = s.match(/\d+/);
+    return m ? m[0] : '';
+  }
+
+  function setValGuru(id, val) {
+    const el = qGuru(`#${id}`);
+    if (!el) return;
+    const v = str(val);
+
+    if (el.tagName === 'SELECT') {
+      // Hapus opsi custom sementara dari edit sebelumnya
+      Array.from(el.options).forEach(o => {
+        if (o.dataset && o.dataset.customOpt === '1') o.remove();
+      });
+
+      if (!v) {
+        el.value = '';
+        return;
+      }
+
+      // Normalisasi alias umum untuk status hidup orang tua & agama
+      const low = v.toLowerCase();
+      let candidate = v;
+      if (id === 'gp-statusAyah' || id === 'gp-statusIbu') {
+        if (low.includes('meninggal') || low.includes('almarhum') || low.includes('wafat')) candidate = 'Meninggal';
+        else if (low.includes('hidup')) candidate = 'Masih Hidup';
+      } else if (id === 'gp-agama' && low === 'budha') {
+        candidate = 'Buddha';
+      }
+
+      const opts = Array.from(el.options);
+      const exact = opts.find(o => o.value === candidate);
+      if (exact) {
+        el.value = exact.value;
+        return;
+      }
+      const ci = opts.find(o => o.value.toLowerCase() === candidate.toLowerCase() || o.text.toLowerCase() === candidate.toLowerCase());
+      if (ci) {
+        el.value = ci.value;
+        return;
+      }
+      // Fallback: sisipkan opsi agar data Firestore tetap tampil & tidak kosong
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      opt.dataset.customOpt = '1';
+      el.appendChild(opt);
+      el.value = v;
+      return;
+    }
+
+    if (el.type === 'number') {
+      el.value = cleanDigitStr(v);
+      return;
+    }
+
+    if (el.type === 'date') {
+      el.value = toInputDateValue(v);
+      return;
+    }
+
+    el.value = v;
   }
 
   function normId(v) {
-    const s = str(v).replace(/\s+/g, '').toLowerCase();
-    return (!s || s === '-') ? '' : s;
+    return str(v).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   }
 
   function normHeader(v) {
-    return str(v).toLowerCase().replace(/\s+/g, ' ');
+    return str(v).toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function normJk(v) {
+    const s = str(v).toUpperCase();
+    if (!s) return '';
+    if (s === 'L' || s.startsWith('LAKI')) return 'Laki-laki';
+    if (s === 'P' || s.startsWith('PEREM')) return 'Perempuan';
+    return str(v);
+  }
+
+  function normTunjanganAnak(v) {
+    const s = str(v).toLowerCase();
+    if (!s) return '';
+    if (s === 'dapat' || s.includes('mendapat') || s === 'ya' || s === 'true') {
+      if (s.includes('tidak')) return 'Tidak';
+      return 'Dapat';
+    }
+    if (s === 'tidak' || s.includes('tidak') || s === 'no' || s === 'false') return 'Tidak';
+    return str(v);
   }
 
   function escHtml(text) {
@@ -8658,62 +9489,134 @@
   }
 
   function numInt(v) {
-    const n = parseInt(String(v || '').replace(/[^\d-]/g, ''), 10);
+    const n = parseInt(String(v ?? '').replace(/[^0-9-]/g, ''), 10);
     return isNaN(n) ? 0 : n;
   }
 
-  function formatTanggalIndo(iso) {
-    const s = str(iso);
-    if (!s) return '-';
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (!m) return s;
-    const bln = NAMA_BULAN[parseInt(m[2], 10) - 1];
-    return bln ? `${parseInt(m[3], 10)} ${bln} ${m[1]}` : s;
+  function pickFirst(obj, keys) {
+    if (!obj || typeof obj !== 'object') return '';
+    for (const k of keys) {
+      if (obj[k] !== undefined && obj[k] !== null && str(obj[k]) !== '') {
+        return obj[k];
+      }
+    }
+    return '';
+  }
+
+  function parseArrayAman(val) {
+    if (Array.isArray(val)) return val;
+    if (typeof val === 'string' && val.trim().startsWith('[')) {
+      try {
+        const parsed = JSON.parse(val);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  function pickFirstArray(obj, keys) {
+    if (!obj || typeof obj !== 'object') return [];
+    for (const k of keys) {
+      const arr = parseArrayAman(obj[k]);
+      if (arr.length > 0) return arr;
+    }
+    for (const k of keys) {
+      if (Array.isArray(obj[k])) return obj[k];
+    }
+    return [];
+  }
+
+  const BULAN_MAP_ID = {
+    januari: 0, jan: 0, februari: 1, pebruari: 1, feb: 1, maret: 2, mar: 2,
+    april: 3, apr: 3, mei: 4, may: 4, juni: 5, jun: 5, juli: 6, jul: 6,
+    agustus: 7, agu: 7, agt: 7, aug: 7, september: 8, sep: 8, sept: 8,
+    oktober: 9, okt: 9, oct: 9, november: 10, nopember: 10, nov: 10,
+    desember: 11, des: 11, dec: 11
+  };
+
+  function parseTanggal(val) {
+    if (!val) return null;
+    if (typeof val === 'object' && typeof val.toDate === 'function') {
+      const d = val.toDate();
+      return isNaN(d.getTime()) ? null : d;
+    }
+    if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+    if (typeof val === 'number' && val > 20000 && val < 90000) {
+      const utcDays = Math.floor(val - 25569);
+      const dt = new Date(utcDays * 86400 * 1000);
+      return isNaN(dt.getTime()) ? null : new Date(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate());
+    }
+    const s = str(val);
+    if (!s) return null;
+    let m = s.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
+    if (m) return new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+    if (m) return new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+    m = s.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})$/);
+    if (m && BULAN_MAP_ID[m[2].toLowerCase()] !== undefined) {
+      return new Date(parseInt(m[3], 10), BULAN_MAP_ID[m[2].toLowerCase()], parseInt(m[1], 10));
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  
+  function toInputDateValue(val) {
+    const d = parseTanggal(val);
+    if (!d) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function parseExcelDate(val) {
+    if (val === null || val === undefined || val === '') return '';
+    const iso = toInputDateValue(val);
+    return iso || str(val);
+  }
+
+  function formatTanggalIndo(val) {
+    const d = parseTanggal(val);
+    if (!d) return str(val) || '-';
+    return `${d.getDate()} ${NAMA_BULAN[d.getMonth()]} ${d.getFullYear()}`;
   }
 
   function formatRupiah(val) {
     const s = str(val);
     if (!s) return '-';
-    const angka = parseInt(s.replace(/[^\d]/g, ''), 10);
-    if (isNaN(angka)) return s;
+    const angka = parseInt(s.replace(/[^0-9]/g, ''), 10);
+    if (isNaN(angka) || angka <= 0) return s;
     return 'Rp ' + angka.toLocaleString('id-ID');
   }
 
-  function parseExcelDate(val) {
-    if (!val && val !== 0) return '';
-    if (val instanceof Date && !isNaN(val.getTime())) {
-      const y = val.getFullYear();
-      const m = String(val.getMonth() + 1).padStart(2, '0');
-      const d = String(val.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+  function hitungUsiaRealtime(tglLahir) {
+    const lahir = parseTanggal(tglLahir);
+    if (!lahir) return { tahun: 0, bulan: 0, hari: 0, teks: '-' };
+    const now = new Date();
+    if (lahir > now) return { tahun: 0, bulan: 0, hari: 0, teks: '-' };
+
+    let tahun = now.getFullYear() - lahir.getFullYear();
+    let bulan = now.getMonth() - lahir.getMonth();
+    let hari = now.getDate() - lahir.getDate();
+
+    if (hari < 0) {
+      bulan--;
+      hari += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
     }
-    if (typeof val === 'number' && val > 20000 && val < 80000) {
-      const utcDays = Math.floor(val - 25569);
-      const dt = new Date(utcDays * 86400 * 1000);
-      const y = dt.getUTCFullYear();
-      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-      const d = String(dt.getUTCDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    if (bulan < 0) {
+      tahun--;
+      bulan += 12;
     }
-    const s = str(val);
-    if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) {
-      const p = s.slice(0, 10).split('-');
-      return `${p[0]}-${p[1].padStart(2, '0')}-${p[2].padStart(2, '0')}`;
-    }
-    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (dmy) {
-      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-    }
-    return s;
+    return {
+      tahun, bulan, hari,
+      teks: `${tahun} Thn ${bulan} Bln ${hari} Hr`,
+      lengkap: `${tahun} Tahun ${bulan} Bulan ${hari} Hari`
+    };
   }
 
-  // Hitung Masa Kerja Keseluruhan REALTIME: (Hari Ini - TMT Capeg) + Masa Kerja CPNS
   function hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln) {
     let totalBulan = 0;
-    const s = str(tmtCapeg);
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) {
-      const capeg = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    const capeg = parseTanggal(tmtCapeg);
+    if (capeg) {
       const now = new Date();
       let diffBulan = (now.getFullYear() - capeg.getFullYear()) * 12 + (now.getMonth() - capeg.getMonth());
       if (now.getDate() < capeg.getDate()) diffBulan -= 1;
@@ -8721,177 +9624,410 @@
     }
     totalBulan += Math.max(0, numInt(mkCpnsThn)) * 12 + Math.max(0, numInt(mkCpnsBln));
     if (totalBulan < 0) totalBulan = 0;
+    return { tahun: Math.floor(totalBulan / 12), bulan: totalBulan % 12 };
+  }
+
+  // Identik 100% dengan hitungBUPPegawai(tglRaw, 'guru') di modul-profil-pro-v2.3.js
+  function hitungBUPGuru(tglLahir) {
+    const lahir = parseTanggal(tglLahir);
+    if (!lahir) return { bulan: '', tahun: '', tampil: '-', sisaTeks: '' };
+
+    const bupYear = lahir.getFullYear() + 60;
+    const bupMonthIdx = lahir.getMonth();
+    const bupMonthName = NAMA_BULAN[bupMonthIdx] || '';
+
+    // TMT Pensiun tanggal 1 bulan berikutnya setelah ulang tahun BUP 60 tahun
+    const tmtPensiun = new Date(bupYear, bupMonthIdx + 1, 1);
+    const now = new Date();
+    let sisaTeks = 'Sudah Mencapai BUP';
+    if (tmtPensiun > now) {
+      let diffBln = (tmtPensiun.getFullYear() - now.getFullYear()) * 12 + (tmtPensiun.getMonth() - now.getMonth());
+      if (now.getDate() > 1) diffBln = Math.max(0, diffBln - 1);
+      const sThn = Math.floor(diffBln / 12);
+      const sBln = diffBln % 12;
+      const parts = [];
+      if (sThn > 0) parts.push(`${sThn} Thn`);
+      if (sBln > 0) parts.push(`${sBln} Bln`);
+      sisaTeks = parts.length ? `${parts.join(' ')} lagi` : 'Kurang dari 1 Bln';
+    }
+
+    return {
+      batas: 60,
+      bulan: bupMonthName,
+      tahun: String(bupYear),
+      tampil: `${bupMonthName} ${bupYear}`,
+      sisaTeks
+    };
+  }
+
+  function hitungSelisihTahunBulan(tglAwal, tglAkhir) {
+    const d1 = parseTanggal(tglAwal);
+    const d2 = (tglAkhir instanceof Date) ? tglAkhir : parseTanggal(tglAkhir);
+    if (!d1 || !d2) return null;
+    let totalBulan = (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
+    if (d2.getDate() < d1.getDate()) totalBulan -= 1;
+    if (totalBulan < 0) totalBulan = 0;
     return {
       tahun: Math.floor(totalBulan / 12),
-      bulan: totalBulan % 12
+      bulan: totalBulan % 12,
+      totalBulan
     };
   }
 
-  // Hitung Batas Usia Pensiun (BUP) Guru = 60 Tahun (Bulan, Tahun)
-  function hitungBUPGuru(tglLahir) {
-    const s = str(tglLahir);
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (!m) return { bulan: '', tahun: '' };
-    const thn = parseInt(m[1], 10);
-    const blnIdx = parseInt(m[2], 10) - 1;
-    if (blnIdx < 0 || blnIdx > 11) return { bulan: '', tahun: '' };
+  // Identik 100% dengan hitungUlangMkRiwayatJabatan di modul-profil-pro-v2.3.js
+  function hitungUlangMkRiwayatJabatan(list) {
+    if (!Array.isArray(list)) return [];
+    let prevTmt = null;
+    list.forEach((row, idx) => {
+      if (!row || typeof row !== 'object') return;
+      const curTmt = parseTanggal(row.tmtJabatan);
+      if (!curTmt) {
+        row.mkTahun = '';
+        row.mkBulan = '';
+        return;
+      }
+      if (idx === 0 || !prevTmt) {
+        row.mkTahun = '0';
+        row.mkBulan = '0';
+      } else {
+        const diff = hitungSelisihTahunBulan(prevTmt, curTmt);
+        row.mkTahun = diff ? String(diff.tahun) : '0';
+        row.mkBulan = diff ? String(diff.bulan) : '0';
+      }
+      prevTmt = curTmt;
+    });
+    return list;
+  }
+
+  // Identik 100% dengan hitungRingkasanMkJabatan di modul-profil-pro-v2.3.js
+  function hitungRingkasanMkJabatan(list) {
+    const valid = (Array.isArray(list) ? list : [])
+      .map(r => ({ jabatan: str(r && r.jabatan), tmt: parseTanggal(r && r.tmtJabatan), tmtRaw: str(r && r.tmtJabatan) }))
+      .filter(x => x.tmt);
+    if (!valid.length) return null;
+    const now = new Date();
+    const first = valid[0];
+    const last = valid[valid.length - 1];
     return {
-      bulan: NAMA_BULAN[blnIdx],
-      tahun: String(thn + 60)
+      jabatanTerakhir: last.jabatan || '-',
+      tmtTerakhir: formatTanggalIndo(last.tmtRaw),
+      tmtPertama: formatTanggalIndo(first.tmtRaw),
+      mkAktif: hitungSelisihTahunBulan(last.tmt, now),
+      mkTotal: hitungSelisihTahunBulan(first.tmt, now)
     };
   }
 
-  function inferKategoriGolongan(gol, kategori) {
+  function renderPanelRingkasanJabatanGuru(list, containerId) {
+    const cid = containerId || 'guru-ringkasan-mk-jabatan';
+    const ring = hitungRingkasanMkJabatan(list);
+    if (!ring) {
+      return `
+        <div id="${cid}" class="guru-jab-summary-box">
+          <div class="small text-muted">
+            <i class="fas fa-info-circle text-primary me-1"></i>
+            Isi <strong>TMT Jabatan</strong> secara berurutan (jabatan pertama hingga terbaru). MK Jabatan baris pertama bernilai <strong>0 Thn 0 Bln</strong>, baris berikutnya dihitung otomatis dari selisih TMT sebelumnya, dan <strong>MK Jabatan Aktif</strong> dihitung otomatis sampai hari ini.
+          </div>
+        </div>
+      `;
+    }
+    const aktifTxt = ring.mkAktif ? `${ring.mkAktif.tahun} Thn ${ring.mkAktif.bulan} Bln` : '-';
+    const totalTxt = ring.mkTotal ? `${ring.mkTotal.tahun} Thn ${ring.mkTotal.bulan} Bln` : '-';
+    return `
+      <div id="${cid}" class="guru-jab-summary-box">
+        <div class="row g-2 align-items-center">
+          <div class="col-12 col-md-4">
+            <div class="small text-muted text-uppercase fw-bold" style="font-size:0.68rem;">Jabatan Terakhir</div>
+            <div class="fw-bold text-dark">${escHtml(ring.jabatanTerakhir)}</div>
+            <div class="small text-muted">TMT: ${escHtml(ring.tmtTerakhir)}</div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="small text-muted text-uppercase fw-bold" style="font-size:0.68rem;">MK Jabatan Aktif (s.d. Hari Ini)</div>
+            <div class="fw-bold text-primary fs-6">${escHtml(aktifTxt)}</div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="small text-muted text-uppercase fw-bold" style="font-size:0.68rem;">Total MK Jabatan (Sejak ${escHtml(ring.tmtPertama)})</div>
+            <div class="fw-bold text-success fs-6">${escHtml(totalTxt)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function parseAngkaPak(val) {
+    const s = str(val).replace(/\s+/g, '').replace(',', '.');
+    if (!s) return NaN;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function formatAngkaPak(num) {
+    if (!Number.isFinite(num)) return '';
+    const rounded = Math.round(num * 1000) / 1000;
+    return String(rounded);
+  }
+
+  function getInfoPakGolongan(gol) {
+    return PAK_GURU_GOL_MAP[str(gol)] || null;
+  }
+
+  function formatDurasiBulan(totalBulan) {
+    const b = Math.max(0, Math.ceil(totalBulan));
+    if (b === 0) return 'Memenuhi syarat';
+    const thn = Math.floor(b / 12);
+    const bln = b % 12;
+    if (thn > 0 && bln > 0) return `${thn} Thn ${bln} Bln`;
+    if (thn > 0) return `${thn} Tahun`;
+    return `${bln} Bulan`;
+  }
+
+  function hitungNilaiPakBaris(golongan, periodePak, predikat) {
+    const info = getInfoPakGolongan(golongan);
+    if (!info) return { jabatan: '', nilai: '' };
+    const fPred = PAK_PREDIKAT_FAKTOR[str(predikat)] || 0;
+    const fPer = PAK_PERIODE_FAKTOR[str(periodePak)] || 0;
+    if (!fPred || !fPer) return { jabatan: info.jabatan, nilai: '' };
+    return { jabatan: info.jabatan, nilai: formatAngkaPak(info.koef * fPred * fPer) };
+  }
+
+  function ambilBarisPakTerakhir(riwayatPak) {
+    const list = Array.isArray(riwayatPak) ? riwayatPak : [];
+    if (!list.length) return null;
+    const kandidat = list.map((row, idx) => {
+      const thn = parseInt(str(row.tahunPak), 10);
+      const perOrd = PAK_PERIODE_URUTAN[str(row.periodePak)] || 0;
+      const kum = parseAngkaPak(row.totalKumulatif);
+      const hasGol = Boolean(getInfoPakGolongan(row.golongan));
+      return {
+        row, idx,
+        thn: Number.isFinite(thn) ? thn : 0,
+        perOrd,
+        kum: Number.isFinite(kum) ? kum : NaN,
+        hasGol
+      };
+    }).filter(x => x.hasGol || Number.isFinite(x.kum) || x.thn > 0);
+    if (!kandidat.length) return null;
+    kandidat.sort((a, b) => {
+      if (a.hasGol !== b.hasGol) return a.hasGol ? -1 : 1;
+      if (b.thn !== a.thn) return b.thn - a.thn;
+      if (b.perOrd !== a.perOrd) return b.perOrd - a.perOrd;
+      return b.idx - a.idx;
+    });
+    return kandidat[0];
+  }
+
+  function hitungSimulasiPakBkn(riwayatPak, mode) {
+    const picked = ambilBarisPakTerakhir(riwayatPak);
+    if (!picked) return null;
+    const gol = str(picked.row.golongan);
+    const info = getInfoPakGolongan(gol);
+    if (!info) {
+      return { error: `Golongan "${gol || '-'}" belum masuk jenjang Fungsional Guru PNS (III/a s.d. IV/e).` };
+    }
+
+    const isIntegrasi = mode === 'integrasi';
+    const kumulatif = Number.isFinite(picked.kum) ? picked.kum : 0;
+    const tahunDasar = picked.thn > 1990 ? picked.thn : new Date().getFullYear();
+    const targetKp = isIntegrasi ? info.kpTargetInt : info.kpTargetKum;
+    const targetKj = isIntegrasi ? info.kjTargetInt : info.kjTargetKum;
+
+    const buatSkenario = (targetAk) => {
+      if (!targetAk || targetAk <= 0) return null;
+      const kurang = Math.max(0, Math.round((targetAk - kumulatif) * 1000) / 1000);
+      const persen = Math.min(100, Math.max(0, Math.round((kumulatif / targetAk) * 100)));
+      const daftarPred = ['Sangat Baik', 'Baik', 'Cukup'].map(pred => {
+        const akPerTahun = info.koef * PAK_PREDIKAT_FAKTOR[pred];
+        const butuhTahun = kurang <= 0 ? 0 : (kurang / akPerTahun);
+        const butuhBulan = kurang <= 0 ? 0 : Math.ceil(butuhTahun * 12);
+        const estimasiTahun = kurang <= 0 ? tahunDasar : (tahunDasar + Math.ceil(butuhTahun));
+        return {
+          predikat: pred,
+          persenKoef: Math.round(PAK_PREDIKAT_FAKTOR[pred] * 100),
+          akPerTahun: formatAngkaPak(akPerTahun),
+          butuhBulan,
+          durasiTeks: formatDurasiBulan(butuhBulan),
+          estimasiTahun: kurang <= 0 ? `Siap (${tahunDasar})` : String(estimasiTahun)
+        };
+      });
+      return { targetAk, kurang, persen, memenuhi: kurang <= 0, skenario: daftarPred };
+    };
+
+    const simKp = buatSkenario(targetKp);
+    const simKj = buatSkenario(targetKj);
+
+    const maxTarget = Math.max(targetKp || 0, targetKj || 0);
+    let jumlahTahun = 5;
+    if (maxTarget > kumulatif && info.koef > 0) {
+      const estBaik = Math.ceil((maxTarget - kumulatif) / info.koef);
+      jumlahTahun = Math.min(8, Math.max(5, estBaik));
+    }
+    const proyeksi = [];
+    for (let y = 1; y <= jumlahTahun; y++) {
+      const thn = tahunDasar + y;
+      const sb = Math.round((kumulatif + info.koef * 1.5 * y) * 1000) / 1000;
+      const bk = Math.round((kumulatif + info.koef * 1.0 * y) * 1000) / 1000;
+      const ck = Math.round((kumulatif + info.koef * 0.75 * y) * 1000) / 1000;
+      proyeksi.push({ tahun: thn, sangatBaik: sb, baik: bk, cukup: ck });
+    }
+
+    return {
+      golongan: gol,
+      jabatan: info.jabatan,
+      koef: info.koef,
+      tahunDasar,
+      periodeDasar: str(picked.row.periodePak) || 'Tahunan',
+      kumulatif,
+      mode: isIntegrasi ? 'integrasi' : 'kumulatif',
+      kpTargetGol: info.kpTargetGol,
+      kjTargetJab: info.kjTargetJab,
+      simKp,
+      simKj,
+      proyeksi
+    };
+  }
+
+  function inferKategoriGolongan(gol, kategori, fallbackStatus) {
     const k = str(kategori).toUpperCase();
-    if (k === 'PNS' || k === 'PPPK') return k;
+    if (k === 'PNS' || k === 'PPPK' || k === 'THL') return k;
     if (k === 'LAINNYA') return 'Lainnya';
     const g = str(gol);
-    if (!g) return 'PNS';
     if (MAP_PANGKAT_PNS[g]) return 'PNS';
     if (MAP_PANGKAT_PPPK[g]) return 'PPPK';
-    return 'Lainnya';
+    if (g) return 'THL';
+    const st = str(fallbackStatus).toUpperCase();
+    if (['PNS', 'PPPK', 'THL'].includes(st)) return st;
+    return 'PNS';
+  }
+
+  function getPangkatDariGol(skema, gol) {
+    const g = str(gol);
+    if (skema === 'PNS' && MAP_PANGKAT_PNS[g]) return MAP_PANGKAT_PNS[g];
+    if (skema === 'PPPK' && MAP_PANGKAT_PPPK[g]) return MAP_PANGKAT_PPPK[g];
+    if (skema !== 'THL' && skema !== 'Lainnya') {
+      if (MAP_PANGKAT_PNS[g]) return MAP_PANGKAT_PNS[g];
+      if (MAP_PANGKAT_PPPK[g]) return MAP_PANGKAT_PPPK[g];
+    }
+    return '';
   }
 
   function showModalById(id) {
     const el = document.getElementById(id);
-    if (!el) return;
-    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-      bootstrap.Modal.getOrCreateInstance(el).show();
-    } else if (typeof $ !== 'undefined' && $.fn.modal) {
-      $(el).modal('show');
-    }
+    if (!el || !global.bootstrap) return;
+    global.bootstrap.Modal.getOrCreateInstance(el).show();
   }
 
   function hideModalById(id) {
     const el = document.getElementById(id);
-    if (!el) return;
-    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-      const inst = bootstrap.Modal.getInstance(el);
-      if (inst) inst.hide();
-    } else if (typeof $ !== 'undefined' && $.fn.modal) {
-      $(el).modal('hide');
-    }
+    if (!el || !global.bootstrap) return;
+    const inst = global.bootstrap.Modal.getInstance(el);
+    if (inst) inst.hide();
   }
 
   function getInitials(nama) {
     const parts = str(nama).split(/\s+/).filter(Boolean);
     if (!parts.length) return 'GR';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
   function safeImgSrc(v) {
     const s = str(v);
-    if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    if (!s) return '';
+    if (s.startsWith('data:image/') || s.startsWith('https://') || s.startsWith('http://')) return s;
     return '';
   }
 
   function renderAvatarContent(foto, nama) {
     const src = safeImgSrc(foto);
     if (src) {
-      return `<img src="${escHtml(src)}" alt="${escHtml(nama || 'Foto Profil')}">`;
+      return `<img src="${escHtml(src)}" alt="${escHtml(nama || 'Foto Guru')}">`;
     }
-    return escHtml(getInitials(nama));
+    return `<span>${escHtml(getInitials(nama))}</span>`;
   }
 
   function compressImageTo3x4DataUrl(file, targetW = 300, targetH = 400, quality = 0.78) {
     return new Promise((resolve, reject) => {
-      const isImgType = file && file.type && file.type.startsWith('image/');
-      const isImgExt = file && /\.(jpe?g|png|webp)$/i.test(file.name || '');
-      if (!file || (!isImgType && !isImgExt)) {
-        return reject(new Error('File harus berupa gambar (JPG/PNG/WEBP).'));
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        return reject(new Error('Ukuran gambar maksimal 5 MB.'));
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        return reject(new Error('File harus berupa gambar (JPG/PNG/WebP).'));
       }
       const reader = new FileReader();
-      reader.onload = function (ev) {
+      reader.onerror = () => reject(new Error('Gagal membaca file foto.'));
+      reader.onload = ev => {
         const img = new Image();
-        img.onload = function () {
-          if (!img.width || !img.height) {
-            return reject(new Error('Dimensi gambar tidak valid.'));
-          }
-          const targetRatio = targetW / targetH;
-          const srcRatio = img.width / img.height;
-          let sx = 0, sy = 0, sw = img.width, sh = img.height;
-
-          if (srcRatio > targetRatio) {
-            sw = img.height * targetRatio;
-            sx = (img.width - sw) / 2;
-          } else if (srcRatio < targetRatio) {
-            sh = img.width / targetRatio;
-            sy = (img.height - sh) * 0.15;
-          }
-
+        img.onerror = () => reject(new Error('Gambar tidak valid atau rusak.'));
+        img.onload = () => {
           const canvas = document.createElement('canvas');
           canvas.width = targetW;
           canvas.height = targetH;
           const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, targetW, targetH);
-          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-          let dataUrl = canvas.toDataURL('image/jpeg', quality);
-          if (dataUrl.length > 180000) {
-            dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+          const srcRatio = img.width / img.height;
+          const dstRatio = targetW / targetH;
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (srcRatio > dstRatio) {
+            sw = img.height * dstRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / dstRatio;
+            sy = Math.max(0, (img.height - sh) * 0.18);
           }
-          resolve(dataUrl);
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+          resolve(canvas.toDataURL('image/jpeg', quality));
         };
-        img.onerror = () => reject(new Error('Gagal membaca file gambar.'));
         img.src = ev.target.result;
       };
-      reader.onerror = () => reject(new Error('Gagal memuat file gambar.'));
       reader.readAsDataURL(file);
     });
   }
 
   function setFotoPreviewGuru(fotoVal) {
+    const hid = qGuru('#gp-foto-data');
+    const box = qGuru('#gp-foto-preview');
+    const info = qGuru('#gp-foto-info');
     const src = safeImgSrc(fotoVal);
-    const hidden = document.getElementById('guru-foto-data');
-    const preview = document.getElementById('guru-foto-preview');
-    const btnHapus = document.getElementById('btn-guru-hapus-foto');
-    const inpFile = document.getElementById('guru-foto-input');
-
-    if (hidden) hidden.value = src;
-    if (inpFile && !src) inpFile.value = '';
-    if (preview) {
-      preview.innerHTML = src
-        ? `<img src="${escHtml(src)}" alt="Preview Foto Guru">`
-        : '<i class="fas fa-user fa-2x text-secondary opacity-50"></i>';
+    if (hid) hid.value = src;
+    if (box) {
+      if (src) {
+        box.innerHTML = `<img src="${escHtml(src)}" alt="Preview Foto 3x4">`;
+        if (info) info.textContent = 'Foto 3x4 siap disimpan.';
+      } else {
+        box.innerHTML = `<div class="text-center text-muted small px-2"><i class="fas fa-user fa-2x mb-1 d-block opacity-50"></i>3x4</div>`;
+        if (info) info.textContent = 'Belum ada foto. Pilih JPG/PNG, otomatis crop 3x4 & kompres.';
+      }
     }
-    if (btnHapus) btnHapus.classList.toggle('d-none', !src);
   }
 
   function renderStatusBadge(status) {
-    const s = str(status) || '-';
+    const s = str(status);
     const up = s.toUpperCase();
-    let cls = 'guru-badge-other';
-    if (up === 'PNS') cls = 'guru-badge-pns';
-    else if (up === 'PPPK') cls = 'guru-badge-pppk';
-    else if (up === 'THL') cls = 'guru-badge-thl';
-    return `<span class="guru-badge ${cls}">${escHtml(s)}</span>`;
+    if (!s) return '<span class="guru-badge guru-badge-other">-</span>';
+    if (up.includes('PNS') && !up.includes('CPNS')) return `<span class="guru-badge guru-badge-pns">${escHtml(s)}</span>`;
+    if (up.includes('PPPK') || up.includes('P3K')) return `<span class="guru-badge guru-badge-pppk">${escHtml(s)}</span>`;
+    if (up.includes('THL') || up.includes('HONOR') || up.includes('GTT')) return `<span class="guru-badge guru-badge-thl">${escHtml(s)}</span>`;
+    return `<span class="guru-badge guru-badge-other">${escHtml(s)}</span>`;
   }
 
   function susunAlamatLengkap(d) {
-    const bagian = [];
-    if (str(d.dusun)) bagian.push('Dusun ' + str(d.dusun));
-    const rtRw = [str(d.rt) ? 'RT ' + str(d.rt) : '', str(d.rw) ? 'RW ' + str(d.rw) : ''].filter(Boolean).join('/');
-    if (rtRw) bagian.push(rtRw);
-    if (str(d.desa)) bagian.push('Desa ' + str(d.desa));
-    if (str(d.kecamatan)) bagian.push('Kec. ' + str(d.kecamatan));
-    if (str(d.kabupaten)) bagian.push('Kab. ' + str(d.kabupaten));
-    return bagian.length ? bagian.join(', ') : '-';
+    const parts = [];
+    if (str(d.dusun)) parts.push(`Dsn. ${str(d.dusun)}`);
+    if (str(d.rt) || str(d.rw)) parts.push(`RT ${str(d.rt) || '-'} / RW ${str(d.rw) || '-'}`);
+    if (str(d.desa)) parts.push(`Desa/Kel. ${str(d.desa)}`);
+    if (str(d.kecamatan)) parts.push(`Kec. ${str(d.kecamatan)}`);
+    if (str(d.kabupaten)) parts.push(str(d.kabupaten));
+    return parts.length ? parts.join(', ') : (str(d.alamat) || '-');
   }
 
-  function buildSelectOptions(optionsList, selectedVal) {
+  function buildSelectOptions(optionsList, selectedVal, placeholder = '-- Pilih --') {
     const sel = str(selectedVal);
+    let html = `<option value="">${escHtml(placeholder)}</option>`;
     let found = false;
-    let html = '<option value="">-- Pilih --</option>';
     optionsList.forEach(opt => {
-      const isSel = opt === sel;
+      const val = typeof opt === 'string' ? opt : opt.value;
+      const lbl = typeof opt === 'string' ? opt : opt.label;
+      const isSel = val === sel;
       if (isSel) found = true;
-      html += `<option value="${escHtml(opt)}" ${isSel ? 'selected' : ''}>${escHtml(opt)}</option>`;
+      html += `<option value="${escHtml(val)}" ${isSel ? 'selected' : ''}>${escHtml(lbl)}</option>`;
     });
     if (sel && !found) {
       html += `<option value="${escHtml(sel)}" selected>${escHtml(sel)}</option>`;
@@ -8899,179 +10035,939 @@
     return html;
   }
 
-  function buildGolonganOptions(kategori, selectedGol) {
-    const sel = str(selectedGol);
-    const list = kategori === 'PPPK' ? GOLONGAN_PPPK : GOLONGAN_PNS;
-    let found = false;
-    let html = '<option value="">-- Pilih Golongan --</option>';
-    list.forEach(item => {
-      const isSel = item.gol === sel;
-      if (isSel) found = true;
-      const label = kategori === 'PPPK' ? `Golongan ${item.gol}` : `${item.gol} - ${item.pangkat}`;
-      html += `<option value="${escHtml(item.gol)}" ${isSel ? 'selected' : ''}>${escHtml(label)}</option>`;
-    });
-    if (sel && !found) {
-      html += `<option value="${escHtml(sel)}" selected>${escHtml(sel)}</option>`;
+  function renderGolonganControlHtml(skema, selectedGol) {
+    if (skema === 'PNS') {
+      const list = GOLONGAN_PNS.map(x => ({ value: x.gol, label: `${x.gol} - ${x.pangkat}` }));
+      return `<select class="form-select form-select-sm f-golongan">${buildSelectOptions(list, selectedGol, '-- Pilih Gol/Ruang --')}</select>`;
     }
-    return html;
-  }
-
-  // Pencocokan guru eksisting saat Impor Excel
-  function cariGuruEksisting(incoming, existingList) {
-    const k = normId(incoming.kodeGuru || incoming.kode);
-    const n = normId(incoming.nip);
-    const nik = normId(incoming.nik);
-
-    if (!k && !n && !nik) return null;
-
-    // 1. Prioritas utama: Kode Guru, NIP, dan NIK ketiga-tiganya cocok persis
-    if (k && n && nik) {
-      const exact3 = existingList.find(g =>
-        normId(g.kodeGuru || g.kode) === k &&
-        normId(g.nip) === n &&
-        normId(g.nik) === nik
-      );
-      if (exact3) return { doc: exact3, alasan: 'Kode Guru, NIP & NIK sama' };
+    if (skema === 'PPPK') {
+      const list = GOLONGAN_PPPK.map(x => ({ value: x.gol, label: `${x.gol} (${x.pangkat})` }));
+      return `<select class="form-select form-select-sm f-golongan">${buildSelectOptions(list, selectedGol, '-- Pilih Golongan PPPK --')}</select>`;
     }
-
-    // 2. NIP & NIK sama (termasuk bila Kode Guru berubah atau kosong)
-    if (n && nik) {
-      const matchNipNik = existingList.find(g =>
-        normId(g.nip) === n && normId(g.nik) === nik
-      );
-      if (matchNipNik) return { doc: matchNipNik, alasan: 'NIP & NIK sama' };
-    }
-
-    // 3. Kode Guru & NIK sama (kasus guru non-ASN / THL tanpa NIP)
-    if (k && nik) {
-      const matchKodeNik = existingList.find(g =>
-        normId(g.kodeGuru || g.kode) === k && normId(g.nik) === nik
-      );
-      if (matchKodeNik) return { doc: matchKodeNik, alasan: 'Kode Guru & NIK sama' };
-    }
-
-    // 4. Kode Guru & NIP sama
-    if (k && n) {
-      const matchKodeNip = existingList.find(g =>
-        normId(g.kodeGuru || g.kode) === k && normId(g.nip) === n
-      );
-      if (matchKodeNip) return { doc: matchKodeNip, alasan: 'Kode Guru & NIP sama' };
-    }
-
-    // 5. NIP unik sama
-    if (n) {
-      const matchNip = existingList.find(g => normId(g.nip) === n);
-      if (matchNip) return { doc: matchNip, alasan: 'NIP sama' };
-    }
-
-    // 6. NIK unik sama
-    if (nik) {
-      const matchNik = existingList.find(g => normId(g.nik) === nik);
-      if (matchNik) return { doc: matchNik, alasan: 'NIK sama' };
-    }
-
-    // 7. Kode Guru sama (hanya jika NIP/NIK tidak bentrok dengan guru lain)
-    if (k) {
-      const matchKode = existingList.find(g => {
-        if (normId(g.kodeGuru || g.kode) !== k) return false;
-        const gNip = normId(g.nip);
-        const gNik = normId(g.nik);
-        const nipConflict = n && gNip && n !== gNip;
-        const nikConflict = nik && gNik && nik !== gNik;
-        return !nipConflict && !nikConflict;
-      });
-      if (matchKode) return { doc: matchKode, alasan: 'Kode Guru sama' };
-    }
-
-    return null;
-  }
-
-  function buildGuruLookupMaps(rowsList) {
-    const byAll = {};
-    const byNip = {};
-    const byNik = {};
-    const byKode = {};
-    const byNama = {};
-
-    rowsList.forEach(item => {
-      const k = normId(item.kodeGuru || item.kode);
-      const n = normId(item.nip);
-      const nik = normId(item.nik);
-      const nm = str(item.nama).toLowerCase();
-
-      if (k && n && nik) byAll[`${k}|${n}|${nik}`] = item;
-      if (n) byNip[n] = item;
-      if (nik) byNik[nik] = item;
-      if (k) byKode[k] = item;
-      if (nm) byNama[nm] = item;
-    });
-
-    return { byAll, byNip, byNik, byKode, byNama };
-  }
-
-  function pushToMatchedGuru(maps, rowKode, rowNip, rowNik, rowNama, fieldName, objData) {
-    const k = normId(rowKode);
-    const n = normId(rowNip);
-    const nik = normId(rowNik);
-    const nm = str(rowNama).toLowerCase();
-
-    let target = null;
-    if (k && n && nik && maps.byAll[`${k}|${n}|${nik}`]) {
-      target = maps.byAll[`${k}|${n}|${nik}`];
-    } else if (n && maps.byNip[n]) {
-      target = maps.byNip[n];
-    } else if (nik && maps.byNik[nik]) {
-      target = maps.byNik[nik];
-    } else if (k && maps.byKode[k]) {
-      target = maps.byKode[k];
-    } else if (nm && maps.byNama[nm]) {
-      target = maps.byNama[nm];
-    }
-
-    if (target) {
-      if (!Array.isArray(target[fieldName])) target[fieldName] = [];
-      target[fieldName].push(objData);
-    }
+    return `<input type="text" class="form-control form-control-sm f-golongan" value="${escHtml(selectedGol)}" placeholder="Gol/Ruang (opsional)">`;
   }
 
   // ==========================================================================
-  // 2. INJEKSI CSS MODERN, TAMPILAN HALAMAN & 3 MODAL ELEGAN (SCROLL FIX!)
+  // 3. NORMALISASI DATA 2 ARAH (100% SINKRON DENGAN MODUL PROFIL PRO v2.3)
+  // ==========================================================================
+  function normalisasiDocGuru(rawDoc, docId) {
+    const raw = rawDoc || {};
+    const kel = (raw.keluarga && typeof raw.keluarga === 'object') ? raw.keluarga : {};
+    const pasRoot = (raw.pasangan && typeof raw.pasangan === 'object') ? raw.pasangan : {};
+    const pasKel = (kel.pasangan && typeof kel.pasangan === 'object') ? kel.pasangan : {};
+    const ortuRoot = (raw.orangTua && typeof raw.orangTua === 'object') ? raw.orangTua : {};
+    const ortuKel = (kel.orangTua && typeof kel.orangTua === 'object') ? kel.orangTua : {};
+    const ayahRoot = (ortuRoot.ayah && typeof ortuRoot.ayah === 'object')
+      ? ortuRoot.ayah
+      : ((raw.ayah && typeof raw.ayah === 'object') ? raw.ayah : {});
+    const ayahKel = (ortuKel.ayah && typeof ortuKel.ayah === 'object') ? ortuKel.ayah : {};
+    const ibuRoot = (ortuRoot.ibu && typeof ortuRoot.ibu === 'object')
+      ? ortuRoot.ibu
+      : ((raw.ibu && typeof raw.ibu === 'object') ? raw.ibu : {});
+    const ibuKel = (ortuKel.ibu && typeof ortuKel.ibu === 'object') ? ortuKel.ibu : {};
+
+    const status = str(pickFirst(raw, ['status', 'statusKepegawaian', 'kepegawaian']));
+    const tmtPangkat = toInputDateValue(pickFirst(raw, ['tmtPangkatTerakhir', 'tmtPangkat', 'tmtGolongan', 'tmt_pangkat']));
+    const tmtSkBerkala = toInputDateValue(pickFirst(raw, ['tmtSkBerkalaTerakhir', 'tmtSkBerkala', 'tmtBerkala', 'tmtKgb']));
+    const tanggalLahir = toInputDateValue(pickFirst(raw, ['tanggalLahir', 'tglLahir']));
+    const tmtCapeg = toInputDateValue(pickFirst(raw, ['tmtCapeg', 'tmt_capeg', 'tmtCpns', 'tmtAwal']));
+    const mkCpnsTahun = str(pickFirst(raw, ['mkCpnsTahun']));
+    const mkCpnsBulan = str(pickFirst(raw, ['mkCpnsBulan']));
+
+    // Identik Modul Profil: selalu hitung ulang real-time jika tmtCapeg / mkCpns terisi
+    let mkKeseluruhanTahun = str(pickFirst(raw, ['mkKeseluruhanTahun']));
+    let mkKeseluruhanBulan = str(pickFirst(raw, ['mkKeseluruhanBulan']));
+    if (tmtCapeg || mkCpnsTahun || mkCpnsBulan) {
+      const mkAuto = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsTahun, mkCpnsBulan);
+      mkKeseluruhanTahun = String(mkAuto.tahun);
+      mkKeseluruhanBulan = String(mkAuto.bulan);
+    }
+
+    const bupAuto = hitungBUPGuru(tanggalLahir);
+
+    const riwayatPendidikan = pickFirstArray(raw, ['riwayatPendidikan', 'pendidikanRiwayat', 'pendidikan']).map(r => ({
+      tingkat: str(pickFirst(r, ['tingkat', 'jenjang', 'tingkatPendidikan'])),
+      jurusan: str(pickFirst(r, ['jurusan', 'prodi'])),
+      namaSekolah: str(pickFirst(r, ['namaSekolah', 'sekolah', 'perguruanTinggi', 'institusi', 'namaPT'])),
+      tahunMulai: str(pickFirst(r, ['tahunMulai', 'thnMulai'])),
+      tahunLulus: str(pickFirst(r, ['tahunLulus', 'thnLulus'])),
+      noIjazah: str(pickFirst(r, ['noIjazah', 'nomorIjazah'])),
+      tempat: str(pickFirst(r, ['tempat', 'kota'])),
+      pejabat: str(pickFirst(r, ['pejabatPenandatangan', 'pejabat'])),
+      gelarDepan: str(pickFirst(r, ['gelarDepan'])),
+      gelarBelakang: str(pickFirst(r, ['gelarBelakang']))
+    }));
+
+    const riwayatPekerjaan = pickFirstArray(raw, ['riwayatPekerjaan', 'riwayatKepangkatan', 'riwayatPangkat']).map(r => {
+      const gol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
+      const skema = inferKategoriGolongan(gol, pickFirst(r, ['kategori', 'skema', 'jenis']), status);
+      return {
+        skema,
+        kategori: skema,
+        golongan: gol,
+        pangkat: str(pickFirst(r, ['pangkat'])) || getPangkatDariGol(skema, gol),
+        tmtMulai: toInputDateValue(pickFirst(r, ['tmtMulai', 'tmtGolMulai', 'tmt'])),
+        tmtSelesai: toInputDateValue(pickFirst(r, ['tmtSelesai', 'tmtGolSelesai'])),
+        gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln'])),
+        pejabat: str(pickFirst(r, ['pejabatMengangkat', 'pejabat', 'pejabatPengangkat'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        unitKerja: str(pickFirst(r, ['unitKerja', 'instansi'])),
+        keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+      };
+    });
+
+    const riwayatGajiBerkala = pickFirstArray(raw, ['riwayatGajiBerkala', 'riwayatKgb', 'gajiBerkala', 'kgb']).map(r => {
+      const gol = str(pickFirst(r, ['golongan', 'gol', 'golru']));
+      const skema = inferKategoriGolongan(gol, pickFirst(r, ['skema', 'kategori', 'status']), status);
+      return {
+        skema,
+        golongan: gol,
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk', 'no_sk'])),
+        tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk', 'tgl_sk'])),
+        tmtSk: toInputDateValue(pickFirst(r, ['tmtSk', 'tmt', 'tmtBerkala', 'tmt_sk'])),
+        gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok', 'gaji_pokok'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln']))
+      };
+    });
+
+    const riwayatJabatan = hitungUlangMkRiwayatJabatan(
+      pickFirstArray(raw, ['riwayatJabatan', 'jabatanRiwayat']).map(r => ({
+        jabatan: str(pickFirst(r, ['jabatan', 'namaJabatan'])),
+        tmtJabatan: toInputDateValue(pickFirst(r, ['tmtJabatan', 'tmt'])),
+        tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'mkJabatanTahun'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'mkJabatanBulan']))
+      }))
+    );
+
+    const riwayatMutasi = pickFirstArray(raw, ['riwayatMutasi', 'mutasiRiwayat', 'mutasi']).map(r => ({
+      unitKerjaAsal: str(pickFirst(r, ['unitKerjaAsal', 'unitAsal', 'asal'])),
+      unitKerjaBaru: str(pickFirst(r, ['unitKerjaBaru', 'unitBaru', 'tujuan'])),
+      tmtMutasi: toInputDateValue(pickFirst(r, ['tmtMutasi', 'tmt'])),
+      tglSk: toInputDateValue(pickFirst(r, ['tanggalSk', 'tglSk'])),
+      noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+      pejabat: str(pickFirst(r, ['pejabat', 'pejabatPenandatangan', 'pejabatSk'])),
+      keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+    }));
+
+    const riwayatPak = pickFirstArray(raw, ['riwayatPak', 'riwayatAngkaKredit', 'pak']).map(r => {
+      const gol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
+      const per = str(pickFirst(r, ['periodePak', 'periode']));
+      const pred = str(pickFirst(r, ['predikat', 'predikatKinerja']));
+      const calc = hitungNilaiPakBaris(gol, per, pred);
+      return {
+        golongan: gol,
+        jabatan: calc.jabatan || str(pickFirst(r, ['jabatan', 'jabatanGuru'])),
+        tahunPak: str(pickFirst(r, ['tahunPak', 'tahun'])),
+        periodePak: per,
+        predikat: pred,
+        nilaiPak: calc.nilai || str(pickFirst(r, ['nilaiPak', 'angkaKredit', 'nilai'])),
+        totalKumulatif: str(pickFirst(r, ['totalKumulatif', 'kumulatifPak', 'totalKumulatifPak', 'nilaiTotal'])),
+        tglPak: toInputDateValue(pickFirst(r, ['tglPak', 'tanggalPak'])),
+        noSkPak: str(pickFirst(r, ['noSkPak', 'noSk', 'nomorSkPak', 'noPak'])),
+        keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+      };
+    });
+
+    const riwayatPrestasi = pickFirstArray(raw, ['riwayatPrestasi', 'prestasi']).map(r => ({
+      tahun: str(pickFirst(r, ['tahun'])),
+      jenis: str(pickFirst(r, ['jenis', 'jenisPrestasi'])),
+      nama: str(pickFirst(r, ['nama', 'namaPrestasi'])),
+      tingkat: str(pickFirst(r, ['tingkat'])),
+      juara: str(pickFirst(r, ['juara', 'peringkat'])),
+      tglSertifikat: toInputDateValue(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const riwayatPenghargaan = pickFirstArray(raw, ['riwayatPenghargaan', 'penghargaan']).map(r => ({
+      tahun: str(pickFirst(r, ['tahun'])),
+      jenis: str(pickFirst(r, ['jenis', 'jenisPenghargaan'])),
+      nama: str(pickFirst(r, ['nama', 'namaPenghargaan'])),
+      tingkat: str(pickFirst(r, ['tingkat'])),
+      juara: str(pickFirst(r, ['juara', 'predikat', 'juaraPredikat'])),
+      tglSertifikat: toInputDateValue(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const riwayatHasilKarya = pickFirstArray(raw, ['riwayatHasilKarya', 'hasilKarya', 'karya']).map(r => {
+      const stPub = str(pickFirst(r, ['statusPublikasi', 'publikasi']));
+      return {
+        nama: str(pickFirst(r, ['nama', 'namaKarya', 'namaHasilKarya', 'judul'])),
+        tahun: str(pickFirst(r, ['tahun'])),
+        statusPublikasi: stPub,
+        tglPublikasi: stPub === 'Belum Dipublikasikan'
+          ? ''
+          : toInputDateValue(pickFirst(r, ['tanggalPublikasi', 'tglPublikasi']))
+      };
+    });
+
+    const riwayatDiklat = pickFirstArray(raw, ['riwayatDiklat', 'diklat']).map(r => ({
+      nama: str(pickFirst(r, ['nama', 'namaDiklat', 'namaKegiatan'])),
+      lamaJp: str(pickFirst(r, ['lamaJp', 'jp', 'lama', 'durasi'])),
+      tglPelaksanaan: toInputDateValue(pickFirst(r, ['tanggalPelaksanaan', 'tglPelaksanaan'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      tglSertifikat: toInputDateValue(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      penyelenggara: str(pickFirst(r, ['penyelenggara'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const rawAnak = pickFirstArray(raw, ['anak', 'dataAnak', 'riwayatAnak', 'riwayatKeluarga']).length
+      ? pickFirstArray(raw, ['anak', 'dataAnak', 'riwayatAnak', 'riwayatKeluarga'])
+      : parseArrayAman(kel.anak);
+
+    const dataAnak = rawAnak.map(a => ({
+      nama: str(pickFirst(a, ['nama', 'namaAnak'])),
+      nik: str(pickFirst(a, ['nik', 'nikAnak'])),
+      tempatLahir: str(pickFirst(a, ['tempatLahir', 'tempatLahirAnak'])),
+      tglLahir: toInputDateValue(pickFirst(a, ['tanggalLahir', 'tglLahir', 'tglLahirAnak'])),
+      statusAnak: str(pickFirst(a, ['statusAnak', 'status', 'hubungan'])),
+      dariPasanganKe: str(pickFirst(a, ['dariPasanganKe', 'dariIstriSuamiKe', 'pasanganKe', 'istriSuamiKe'])),
+      jk: normJk(pickFirst(a, ['jk', 'jenisKelamin'])),
+      tunjangan: normTunjanganAnak(pickFirst(a, ['tunjangan', 'dapatTunjangan'])),
+      statusKawin: str(pickFirst(a, ['statusKawin'])),
+      statusBekerja: str(pickFirst(a, ['statusBekerja'])),
+      statusSekolah: str(pickFirst(a, ['statusSekolah', 'statusPendidikan', 'pendidikan'])),
+      petugasPengadilan: str(pickFirst(a, ['petugasPengadilan', 'petugasPengadilanKhusus']))
+    }));
+
+    const normalized = {
+      id: docId || raw.id || '',
+      kodeGuru: str(pickFirst(raw, ['kodeGuru', 'kode', 'Kode Guru'])),
+      nama: str(pickFirst(raw, ['nama', 'namaLengkap'])),
+      nip: str(pickFirst(raw, ['nip', 'NIP'])),
+      nik: str(pickFirst(raw, ['nik', 'NIK'])),
+      npwp: str(pickFirst(raw, ['npwp', 'NPWP'])),
+      nuptk: str(pickFirst(raw, ['nuptk', 'NUPTK'])),
+      noSeriKarpeg: str(pickFirst(raw, ['noSeriKarpeg', 'noKarpeg', 'karpeg', 'No. Seri Karpeg'])),
+      noKarisKarsu: str(pickFirst(raw, ['noKarisKarsu', 'noKaris', 'noKarsu', 'karisKarsu', 'karis', 'karsu'])),
+      jk: normJk(pickFirst(raw, ['jk', 'jenisKelamin'])),
+      tempatLahir: str(raw.tempatLahir),
+      tanggalLahir,
+      agama: str(raw.agama),
+      kebangsaan: str(pickFirst(raw, ['kebangsaan', 'kewarganegaraan'])) || 'Indonesia',
+      email: str(raw.email),
+      noHp: str(pickFirst(raw, ['noHp', 'hp', 'noWa'])),
+      dusun: str(raw.dusun),
+      rt: str(raw.rt),
+      rw: str(raw.rw),
+      desa: str(pickFirst(raw, ['desa', 'kelurahan'])),
+      kecamatan: str(raw.kecamatan),
+      kabupaten: str(raw.kabupaten),
+      alamat: str(raw.alamat),
+      foto: safeImgSrc(raw.foto),
+
+      status,
+      statusKepegawaian: status,
+      jabatan: str(raw.jabatan),
+      pangkat: str(raw.pangkat),
+      golru: str(pickFirst(raw, ['golru', 'golongan', 'gol', 'pangkatGolongan'])),
+      tmtPangkat,
+      tmtPangkatTerakhir: tmtPangkat,
+      tmtCapeg,
+      tmtSkBerkala,
+      tmtSkBerkalaTerakhir: tmtSkBerkala,
+      tahunSertifikasi: str(pickFirst(raw, ['tahunSertifikasi', 'thnSertifikasi'])),
+      digajiMenurut: str(pickFirst(raw, ['digajiMenurut', 'dasarGaji'])),
+      gajiPokok: str(pickFirst(raw, ['gajiPokok', 'gapok'])),
+      besarPenghasilan: str(pickFirst(raw, ['besarPenghasilan', 'besarnyaPenghasilan', 'penghasilan'])),
+      tanggunganKeluarga: str(pickFirst(raw, ['tanggunganKeluarga', 'tanggungan'])),
+      skTerakhir: str(pickFirst(raw, ['skTerakhir', 'skTerakhirYangDimiliki', 'noSkPengangkatan'])),
+      mkGolonganTahun: str(pickFirst(raw, ['mkGolonganTahun', 'mkGolTahun'])),
+      mkGolonganBulan: str(pickFirst(raw, ['mkGolonganBulan', 'mkGolBulan'])),
+      mkCpnsTahun,
+      mkCpnsBulan,
+      mkKeseluruhanTahun,
+      mkKeseluruhanBulan,
+      bupBulan: bupAuto.bulan || str(raw.bupBulan),
+      bupTahun: bupAuto.tahun || str(raw.bupTahun),
+
+      riwayatPendidikan,
+      riwayatPekerjaan,
+      riwayatGajiBerkala,
+      riwayatJabatan,
+      riwayatMutasi,
+      riwayatPak,
+      riwayatPrestasi,
+      riwayatPenghargaan,
+      riwayatHasilKarya,
+      riwayatDiklat,
+
+      // Keluarga (Dual-Read: root nested -> flat -> wrapper keluarga lama)
+      namaPasangan: str(pickFirst(pasRoot, ['nama', 'namaPasangan']) || pickFirst(raw, ['namaPasangan', 'namaSuamiIstri']) || pickFirst(pasKel, ['nama', 'namaPasangan'])),
+      tempatLahirPasangan: str(pickFirst(pasRoot, ['tempatLahir']) || pickFirst(raw, ['tempatLahirPasangan']) || pickFirst(pasKel, ['tempatLahir'])),
+      tglLahirPasangan: toInputDateValue(pickFirst(pasRoot, ['tanggalLahir', 'tglLahir']) || pickFirst(raw, ['tglLahirPasangan', 'tanggalLahirPasangan']) || pickFirst(pasKel, ['tanggalLahir', 'tglLahir'])),
+      nipNikPasangan: str(pickFirst(pasRoot, ['nipNik', 'nip', 'nik']) || pickFirst(raw, ['nipNikPasangan', 'nipPasangan', 'nikPasangan']) || pickFirst(pasKel, ['nipNik', 'nip', 'nik'])),
+      pekerjaanPasangan: str(pickFirst(pasRoot, ['pekerjaan']) || pickFirst(raw, ['pekerjaanPasangan']) || pickFirst(pasKel, ['pekerjaan'])),
+      tglPerkawinan: toInputDateValue(pickFirst(pasRoot, ['tanggalPerkawinan', 'tglPerkawinan', 'tglNikah']) || pickFirst(raw, ['tglPerkawinan', 'tanggalPerkawinan', 'tglNikah']) || pickFirst(pasKel, ['tanggalPerkawinan', 'tglPerkawinan'])),
+      pasanganKe: str(pickFirst(pasRoot, ['pasanganKe', 'ke']) || pickFirst(raw, ['pasanganKe', 'istriSuamiKe']) || pickFirst(pasKel, ['pasanganKe', 'istriSuamiKe'])),
+      penghasilanPasangan: str(pickFirst(pasRoot, ['penghasilan']) || pickFirst(raw, ['penghasilanPasangan']) || pickFirst(pasKel, ['penghasilan'])),
+
+      nikAyah: str(pickFirst(ayahRoot, ['nik']) || pickFirst(ortuRoot, ['nikAyah']) || pickFirst(raw, ['nikAyah']) || pickFirst(ayahKel, ['nik'])),
+      namaAyah: str(pickFirst(ayahRoot, ['nama']) || pickFirst(ortuRoot, ['namaAyah']) || pickFirst(raw, ['namaAyah']) || pickFirst(ayahKel, ['nama'])),
+      tempatLahirAyah: str(pickFirst(ayahRoot, ['tempatLahir']) || pickFirst(ortuRoot, ['tempatLahirAyah']) || pickFirst(raw, ['tempatLahirAyah']) || pickFirst(ayahKel, ['tempatLahir'])),
+      tglLahirAyah: toInputDateValue(pickFirst(ayahRoot, ['tanggalLahir', 'tglLahir']) || pickFirst(ortuRoot, ['tglLahirAyah']) || pickFirst(raw, ['tglLahirAyah', 'tanggalLahirAyah']) || pickFirst(ayahKel, ['tanggalLahir', 'tglLahir'])),
+      statusAyah: str(pickFirst(ayahRoot, ['status']) || pickFirst(ortuRoot, ['statusAyah']) || pickFirst(raw, ['statusAyah', 'statusHidupAyah']) || pickFirst(ayahKel, ['status'])),
+
+      nikIbu: str(pickFirst(ibuRoot, ['nik']) || pickFirst(ortuRoot, ['nikIbu']) || pickFirst(raw, ['nikIbu']) || pickFirst(ibuKel, ['nik'])),
+      namaIbu: str(pickFirst(ibuRoot, ['nama']) || pickFirst(ortuRoot, ['namaIbu']) || pickFirst(raw, ['namaIbu', 'namaIbuKandung']) || pickFirst(ibuKel, ['nama'])),
+      tempatLahirIbu: str(pickFirst(ibuRoot, ['tempatLahir']) || pickFirst(ortuRoot, ['tempatLahirIbu']) || pickFirst(raw, ['tempatLahirIbu']) || pickFirst(ibuKel, ['tempatLahir'])),
+      tglLahirIbu: toInputDateValue(pickFirst(ibuRoot, ['tanggalLahir', 'tglLahir']) || pickFirst(ortuRoot, ['tglLahirIbu']) || pickFirst(raw, ['tglLahirIbu', 'tanggalLahirIbu']) || pickFirst(ibuKel, ['tanggalLahir', 'tglLahir'])),
+      statusIbu: str(pickFirst(ibuRoot, ['status']) || pickFirst(ortuRoot, ['statusIbu']) || pickFirst(raw, ['statusIbu', 'statusHidupIbu']) || pickFirst(ibuKel, ['status'])),
+
+      dataAnak
+    };
+
+    if (!normalized.alamat) {
+      const sAlamat = susunAlamatLengkap(normalized);
+      normalized.alamat = sAlamat === '-' ? '' : sAlamat;
+    }
+
+    return normalized;
+  }
+
+  function bangunPayloadFirestoreGuru(d) {
+    const mkAuto = (str(d.tmtCapeg) || str(d.mkCpnsTahun) || str(d.mkCpnsBulan))
+      ? hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan)
+      : { tahun: str(d.mkKeseluruhanTahun), bulan: str(d.mkKeseluruhanBulan) };
+    const bupAuto = hitungBUPGuru(d.tanggalLahir);
+    const alamatGabung = susunAlamatLengkap(d);
+    const alamatFinal = alamatGabung !== '-' ? alamatGabung : str(d.alamat);
+
+    const riwayatPendidikan = (d.riwayatPendidikan || []).map(r => {
+      const pjb = str(r.pejabat || r.pejabatPenandatangan);
+      return {
+        tingkat: str(r.tingkat),
+        jurusan: str(r.jurusan),
+        namaSekolah: str(r.namaSekolah),
+        tahunMulai: str(r.tahunMulai),
+        tahunLulus: str(r.tahunLulus),
+        noIjazah: str(r.noIjazah),
+        tempat: str(r.tempat),
+        pejabatPenandatangan: pjb,
+        pejabat: pjb,
+        gelarDepan: str(r.gelarDepan),
+        gelarBelakang: str(r.gelarBelakang)
+      };
+    });
+
+    const riwayatPekerjaan = (d.riwayatPekerjaan || []).map(r => {
+      const kat = str(r.skema || r.kategori);
+      const pjb = str(r.pejabat || r.pejabatMengangkat);
+      const tSk = str(r.tglSk || r.tanggalSk);
+      const gol = str(r.golongan);
+      const pkt = str(r.pangkat) || getPangkatDariGol(kat, gol);
+      return {
+        kategori: kat,
+        skema: kat,
+        golongan: gol,
+        pangkat: pkt,
+        tmtMulai: str(r.tmtMulai),
+        tmtSelesai: str(r.tmtSelesai),
+        gajiPokok: str(r.gajiPokok),
+        mkTahun: str(r.mkTahun),
+        mkBulan: str(r.mkBulan),
+        pejabatMengangkat: pjb,
+        pejabat: pjb,
+        noSk: str(r.noSk),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        unitKerja: str(r.unitKerja),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const riwayatGajiBerkala = (d.riwayatGajiBerkala || []).map(r => {
+      const gol = str(r.golongan);
+      const tSk = str(r.tglSk || r.tanggalSk);
+      return {
+        skema: str(r.skema),
+        golongan: gol,
+        gol: gol,
+        noSk: str(r.noSk),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        tmtSk: str(r.tmtSk),
+        gajiPokok: str(r.gajiPokok),
+        mkTahun: str(r.mkTahun),
+        mkBulan: str(r.mkBulan)
+      };
+    });
+
+    const riwayatJabatan = hitungUlangMkRiwayatJabatan(
+      (d.riwayatJabatan || []).map(r => {
+        const tSk = str(r.tglSk || r.tanggalSk);
+        return {
+          jabatan: str(r.jabatan),
+          tmtJabatan: str(r.tmtJabatan),
+          tanggalSk: tSk,
+          tglSk: tSk,
+          noSk: str(r.noSk),
+          mkTahun: str(r.mkTahun),
+          mkBulan: str(r.mkBulan)
+        };
+      })
+    );
+
+    const riwayatMutasi = (d.riwayatMutasi || []).map(r => {
+      const tSk = str(r.tglSk || r.tanggalSk);
+      return {
+        unitKerjaAsal: str(r.unitKerjaAsal),
+        unitKerjaBaru: str(r.unitKerjaBaru),
+        tmtMutasi: str(r.tmtMutasi),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        noSk: str(r.noSk),
+        pejabat: str(r.pejabat),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const riwayatPak = (d.riwayatPak || []).map(r => {
+      const gol = str(r.golongan);
+      const per = str(r.periodePak);
+      const pred = str(r.predikat);
+      const calc = hitungNilaiPakBaris(gol, per, pred);
+      const tPak = str(r.tglPak || r.tanggalPak);
+      return {
+        golongan: gol,
+        jabatan: calc.jabatan || str(r.jabatan),
+        tahunPak: str(r.tahunPak),
+        periodePak: per,
+        predikat: pred,
+        nilaiPak: calc.nilai || str(r.nilaiPak),
+        totalKumulatif: str(r.totalKumulatif),
+        tanggalPak: tPak,
+        tglPak: tPak,
+        noSkPak: str(r.noSkPak),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const mapSertList = (arr) => (arr || []).map(r => {
+      const tSert = str(r.tglSertifikat || r.tanggalSertifikat);
+      return {
+        tahun: str(r.tahun),
+        jenis: str(r.jenis),
+        nama: str(r.nama),
+        tingkat: str(r.tingkat),
+        juara: str(r.juara),
+        tanggalSertifikat: tSert,
+        tglSertifikat: tSert,
+        noSertifikat: str(r.noSertifikat),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const riwayatPrestasi = mapSertList(d.riwayatPrestasi);
+    const riwayatPenghargaan = mapSertList(d.riwayatPenghargaan);
+
+    const riwayatHasilKarya = (d.riwayatHasilKarya || []).map(r => {
+      const stPub = str(r.statusPublikasi);
+      const tPub = stPub === 'Belum Dipublikasikan' ? '' : str(r.tglPublikasi || r.tanggalPublikasi);
+      return {
+        nama: str(r.nama),
+        tahun: str(r.tahun),
+        statusPublikasi: stPub,
+        tanggalPublikasi: tPub,
+        tglPublikasi: tPub
+      };
+    });
+
+    const riwayatDiklat = (d.riwayatDiklat || []).map(r => {
+      const tPel = str(r.tglPelaksanaan || r.tanggalPelaksanaan);
+      const tSert = str(r.tglSertifikat || r.tanggalSertifikat);
+      return {
+        nama: str(r.nama),
+        lamaJp: str(r.lamaJp),
+        tanggalPelaksanaan: tPel,
+        tglPelaksanaan: tPel,
+        noSertifikat: str(r.noSertifikat),
+        tanggalSertifikat: tSert,
+        tglSertifikat: tSert,
+        penyelenggara: str(r.penyelenggara),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const dataAnak = (d.dataAnak || []).map(a => {
+      const tL = str(a.tglLahir || a.tanggalLahir);
+      return {
+        nama: str(a.nama),
+        nik: str(a.nik),
+        tempatLahir: str(a.tempatLahir),
+        tanggalLahir: tL,
+        tglLahir: tL,
+        statusAnak: str(a.statusAnak),
+        dariPasanganKe: str(a.dariPasanganKe),
+        jk: normJk(a.jk),
+        tunjangan: normTunjanganAnak(a.tunjangan),
+        statusKawin: str(a.statusKawin),
+        statusBekerja: str(a.statusBekerja),
+        statusSekolah: str(a.statusSekolah),
+        petugasPengadilan: str(a.petugasPengadilan)
+      };
+    });
+
+    const pasanganObj = {
+      nama: str(d.namaPasangan),
+      tempatLahir: str(d.tempatLahirPasangan),
+      tanggalLahir: str(d.tglLahirPasangan),
+      tglLahir: str(d.tglLahirPasangan),
+      nipNik: str(d.nipNikPasangan),
+      pekerjaan: str(d.pekerjaanPasangan),
+      tanggalPerkawinan: str(d.tglPerkawinan),
+      tglPerkawinan: str(d.tglPerkawinan),
+      pasanganKe: str(d.pasanganKe),
+      penghasilan: str(d.penghasilanPasangan)
+    };
+
+    const orangTuaObj = {
+      ayah: {
+        nik: str(d.nikAyah),
+        nama: str(d.namaAyah),
+        tempatLahir: str(d.tempatLahirAyah),
+        tanggalLahir: str(d.tglLahirAyah),
+        tglLahir: str(d.tglLahirAyah),
+        status: str(d.statusAyah)
+      },
+      ibu: {
+        nik: str(d.nikIbu),
+        nama: str(d.namaIbu),
+        tempatLahir: str(d.tempatLahirIbu),
+        tanggalLahir: str(d.tglLahirIbu),
+        tglLahir: str(d.tglLahirIbu),
+        status: str(d.statusIbu)
+      }
+    };
+
+    return {
+      // Identitas & Alamat
+      kodeGuru: str(d.kodeGuru),
+      kode: str(d.kodeGuru),
+      nama: str(d.nama),
+      nip: str(d.nip),
+      nik: str(d.nik),
+      npwp: str(d.npwp),
+      nuptk: str(d.nuptk),
+      noSeriKarpeg: str(d.noSeriKarpeg),
+      noKarisKarsu: str(d.noKarisKarsu),
+      karisKarsu: str(d.noKarisKarsu),
+      jk: normJk(d.jk),
+      tempatLahir: str(d.tempatLahir),
+      tanggalLahir: str(d.tanggalLahir),
+      agama: str(d.agama),
+      kebangsaan: str(d.kebangsaan || 'Indonesia'),
+      email: str(d.email),
+      noHp: str(d.noHp),
+      dusun: str(d.dusun),
+      rt: str(d.rt),
+      rw: str(d.rw),
+      desa: str(d.desa),
+      kecamatan: str(d.kecamatan),
+      kabupaten: str(d.kabupaten),
+      alamat: alamatFinal,
+      foto: safeImgSrc(d.foto),
+
+      // Kepegawaian (Dual-write key Profil Pro v2.3 & key legacy Admin)
+      status: str(d.status),
+      statusKepegawaian: str(d.status),
+      jabatan: str(d.jabatan),
+      pangkat: str(d.pangkat),
+      golru: str(d.golru),
+      tmtPangkat: str(d.tmtPangkat),
+      tmtPangkatTerakhir: str(d.tmtPangkat),
+      tmtCapeg: str(d.tmtCapeg),
+      tmtSkBerkala: str(d.tmtSkBerkala),
+      tmtSkBerkalaTerakhir: str(d.tmtSkBerkala),
+      tahunSertifikasi: str(d.tahunSertifikasi),
+      digajiMenurut: str(d.digajiMenurut),
+      gajiPokok: str(d.gajiPokok),
+      besarPenghasilan: str(d.besarPenghasilan),
+      tanggunganKeluarga: str(d.tanggunganKeluarga),
+      skTerakhir: str(d.skTerakhir),
+      mkGolonganTahun: str(d.mkGolonganTahun),
+      mkGolonganBulan: str(d.mkGolonganBulan),
+      mkCpnsTahun: str(d.mkCpnsTahun),
+      mkCpnsBulan: str(d.mkCpnsBulan),
+      mkKeseluruhanTahun: String(mkAuto.tahun ?? ''),
+      mkKeseluruhanBulan: String(mkAuto.bulan ?? ''),
+      bupBulan: bupAuto.bulan || str(d.bupBulan),
+      bupTahun: bupAuto.tahun || str(d.bupTahun),
+
+      // 10 Array Riwayat (Dual-write key internal)
+      riwayatPendidikan,
+      riwayatPekerjaan,
+      riwayatGajiBerkala,
+      riwayatJabatan,
+      riwayatMutasi,
+      riwayatPak,
+      riwayatPrestasi,
+      riwayatPenghargaan,
+      riwayatHasilKarya,
+      riwayatDiklat,
+
+      // Keluarga Flat
+      namaPasangan: str(d.namaPasangan),
+      tempatLahirPasangan: str(d.tempatLahirPasangan),
+      tglLahirPasangan: str(d.tglLahirPasangan),
+      nipNikPasangan: str(d.nipNikPasangan),
+      pekerjaanPasangan: str(d.pekerjaanPasangan),
+      tglPerkawinan: str(d.tglPerkawinan),
+      pasanganKe: str(d.pasanganKe),
+      penghasilanPasangan: str(d.penghasilanPasangan),
+      nikAyah: str(d.nikAyah),
+      namaAyah: str(d.namaAyah),
+      tempatLahirAyah: str(d.tempatLahirAyah),
+      tglLahirAyah: str(d.tglLahirAyah),
+      statusAyah: str(d.statusAyah),
+      nikIbu: str(d.nikIbu),
+      namaIbu: str(d.namaIbu),
+      tempatLahirIbu: str(d.tempatLahirIbu),
+      tglLahirIbu: str(d.tglLahirIbu),
+      statusIbu: str(d.statusIbu),
+
+      // Keluarga Root Nested (Format resmi konversiUpdateKeFormatAdmin Profil Pro v2.3)
+      pasangan: pasanganObj,
+      orangTua: orangTuaObj,
+      anak: dataAnak,
+      dataAnak: dataAnak,
+
+      // Keluarga Wrapper Nested (Kompatibilitas Modul Lama)
+      keluarga: {
+        pasangan: pasanganObj,
+        orangTua: orangTuaObj,
+        anak: dataAnak
+      },
+
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  function bangunPayloadPerTabGuru(paneId, fullPayload) {
+    const nowIso = fullPayload.updatedAt || new Date().toISOString();
+    const keyTab = str(paneId).replace(/^gp-tab-/, 'tab-g-');
+    switch (keyTab) {
+      case 'tab-g-identitas':
+        return {
+          kodeGuru: fullPayload.kodeGuru,
+          kode: fullPayload.kode,
+          nama: fullPayload.nama,
+          nip: fullPayload.nip,
+          nik: fullPayload.nik,
+          npwp: fullPayload.npwp,
+          nuptk: fullPayload.nuptk,
+          noSeriKarpeg: fullPayload.noSeriKarpeg,
+          noKarisKarsu: fullPayload.noKarisKarsu,
+          karisKarsu: fullPayload.karisKarsu,
+          jk: fullPayload.jk,
+          tempatLahir: fullPayload.tempatLahir,
+          tanggalLahir: fullPayload.tanggalLahir,
+          agama: fullPayload.agama,
+          kebangsaan: fullPayload.kebangsaan,
+          email: fullPayload.email,
+          noHp: fullPayload.noHp,
+          dusun: fullPayload.dusun,
+          rt: fullPayload.rt,
+          rw: fullPayload.rw,
+          desa: fullPayload.desa,
+          kecamatan: fullPayload.kecamatan,
+          kabupaten: fullPayload.kabupaten,
+          alamat: fullPayload.alamat,
+          foto: fullPayload.foto,
+          bupBulan: fullPayload.bupBulan,
+          bupTahun: fullPayload.bupTahun,
+          updatedAt: nowIso
+        };
+      case 'tab-g-kepegawaian':
+        return {
+          status: fullPayload.status,
+          statusKepegawaian: fullPayload.statusKepegawaian,
+          jabatan: fullPayload.jabatan,
+          pangkat: fullPayload.pangkat,
+          golru: fullPayload.golru,
+          tmtPangkat: fullPayload.tmtPangkat,
+          tmtPangkatTerakhir: fullPayload.tmtPangkatTerakhir,
+          tmtCapeg: fullPayload.tmtCapeg,
+          tmtSkBerkala: fullPayload.tmtSkBerkala,
+          tmtSkBerkalaTerakhir: fullPayload.tmtSkBerkalaTerakhir,
+          tahunSertifikasi: fullPayload.tahunSertifikasi,
+          digajiMenurut: fullPayload.digajiMenurut,
+          gajiPokok: fullPayload.gajiPokok,
+          besarPenghasilan: fullPayload.besarPenghasilan,
+          tanggunganKeluarga: fullPayload.tanggunganKeluarga,
+          skTerakhir: fullPayload.skTerakhir,
+          mkGolonganTahun: fullPayload.mkGolonganTahun,
+          mkGolonganBulan: fullPayload.mkGolonganBulan,
+          mkCpnsTahun: fullPayload.mkCpnsTahun,
+          mkCpnsBulan: fullPayload.mkCpnsBulan,
+          mkKeseluruhanTahun: fullPayload.mkKeseluruhanTahun,
+          mkKeseluruhanBulan: fullPayload.mkKeseluruhanBulan,
+          updatedAt: nowIso
+        };
+      case 'tab-g-pendidikan':
+        return { riwayatPendidikan: fullPayload.riwayatPendidikan, updatedAt: nowIso };
+      case 'tab-g-pekerjaan':
+        return { riwayatPekerjaan: fullPayload.riwayatPekerjaan, updatedAt: nowIso };
+      case 'tab-g-kgb':
+        return { riwayatGajiBerkala: fullPayload.riwayatGajiBerkala, updatedAt: nowIso };
+      case 'tab-g-jabatan':
+        return { riwayatJabatan: fullPayload.riwayatJabatan, updatedAt: nowIso };
+      case 'tab-g-mutasi':
+        return { riwayatMutasi: fullPayload.riwayatMutasi, updatedAt: nowIso };
+      case 'tab-g-pak':
+        return { riwayatPak: fullPayload.riwayatPak, updatedAt: nowIso };
+      case 'tab-g-prestasi':
+        return { riwayatPrestasi: fullPayload.riwayatPrestasi, updatedAt: nowIso };
+      case 'tab-g-penghargaan':
+        return { riwayatPenghargaan: fullPayload.riwayatPenghargaan, updatedAt: nowIso };
+      case 'tab-g-karya':
+        return { riwayatHasilKarya: fullPayload.riwayatHasilKarya, updatedAt: nowIso };
+      case 'tab-g-diklat':
+        return { riwayatDiklat: fullPayload.riwayatDiklat, updatedAt: nowIso };
+      case 'tab-g-keluarga':
+        return {
+          namaPasangan: fullPayload.namaPasangan,
+          tempatLahirPasangan: fullPayload.tempatLahirPasangan,
+          tglLahirPasangan: fullPayload.tglLahirPasangan,
+          nipNikPasangan: fullPayload.nipNikPasangan,
+          pekerjaanPasangan: fullPayload.pekerjaanPasangan,
+          tglPerkawinan: fullPayload.tglPerkawinan,
+          pasanganKe: fullPayload.pasanganKe,
+          penghasilanPasangan: fullPayload.penghasilanPasangan,
+          nikAyah: fullPayload.nikAyah,
+          namaAyah: fullPayload.namaAyah,
+          tempatLahirAyah: fullPayload.tempatLahirAyah,
+          tglLahirAyah: fullPayload.tglLahirAyah,
+          statusAyah: fullPayload.statusAyah,
+          nikIbu: fullPayload.nikIbu,
+          namaIbu: fullPayload.namaIbu,
+          tempatLahirIbu: fullPayload.tempatLahirIbu,
+          tglLahirIbu: fullPayload.tglLahirIbu,
+          statusIbu: fullPayload.statusIbu,
+          pasangan: fullPayload.pasangan,
+          orangTua: fullPayload.orangTua,
+          anak: fullPayload.anak,
+          dataAnak: fullPayload.dataAnak,
+          keluarga: fullPayload.keluarga,
+          updatedAt: nowIso
+        };
+      default:
+        return fullPayload;
+    }
+  }
+
+  // Pencocokan Guru Eksisting (untuk Impor Excel) — KETAT berdasarkan Kode Guru / NIP / NIK
+  function cariGuruEksisting(incoming, existingList) {
+    const incKode = normId(incoming.kodeGuru);
+    const incNip = normId(incoming.nip);
+    const incNik = normId(incoming.nik);
+
+    let match = null;
+    if (incNip && incNip.length >= 5) {
+      match = existingList.find(g => normId(g.nip) === incNip) || null;
+    }
+    if (!match && incNik && incNik.length >= 10) {
+      match = existingList.find(g => normId(g.nik) === incNik) || null;
+    }
+    if (!match && incKode) {
+      match = existingList.find(g => normId(g.kodeGuru) === incKode) || null;
+    }
+    if (!match) return null;
+
+    const matchedKeys = [];
+    if (incKode && normId(match.kodeGuru) === incKode) matchedKeys.push('Kode Guru');
+    if (incNip && incNip.length >= 5 && normId(match.nip) === incNip) matchedKeys.push('NIP');
+    if (incNik && incNik.length >= 10 && normId(match.nik) === incNik) matchedKeys.push('NIK');
+
+    return {
+      match,
+      matchedKeys,
+      by: matchedKeys.join(', ') || 'ID'
+    };
+  }
+
+  const IMPOR_SCALAR_FIELDS = [
+    ['kodeGuru', 'Kode Guru'], ['nama', 'Nama Lengkap'], ['nip', 'NIP'], ['nik', 'NIK'],
+    ['npwp', 'NPWP'], ['nuptk', 'NUPTK'], ['noSeriKarpeg', 'No. Seri Karpeg'], ['noKarisKarsu', 'No. Karis / Karsu'],
+    ['jk', 'Jenis Kelamin'], ['tempatLahir', 'Tempat Lahir'], ['tanggalLahir', 'Tanggal Lahir'], ['agama', 'Agama'],
+    ['kebangsaan', 'Kebangsaan'], ['email', 'Email'], ['noHp', 'No. HP'],
+    ['dusun', 'Dusun'], ['rt', 'RT'], ['rw', 'RW'], ['desa', 'Desa / Kelurahan'], ['kecamatan', 'Kecamatan'], ['kabupaten', 'Kabupaten / Kota'],
+    ['status', 'Status Kepegawaian'], ['jabatan', 'Jabatan'], ['pangkat', 'Pangkat'], ['golru', 'Golru'],
+    ['tmtPangkat', 'TMT Pangkat Terakhir'], ['tmtCapeg', 'TMT Capeg'], ['tmtSkBerkala', 'TMT SK Berkala Terakhir'],
+    ['tahunSertifikasi', 'Tahun Sertifikasi'], ['digajiMenurut', 'Digaji Menurut'],
+    ['gajiPokok', 'Gaji Pokok'], ['besarPenghasilan', 'Besarnya Penghasilan'], ['tanggunganKeluarga', 'Tanggungan Keluarga'],
+    ['skTerakhir', 'SK Terakhir'], ['mkGolonganTahun', 'MK Gol (Thn)'], ['mkGolonganBulan', 'MK Gol (Bln)'],
+    ['mkCpnsTahun', 'MK CPNS (Thn)'], ['mkCpnsBulan', 'MK CPNS (Bln)'],
+    ['namaPasangan', 'Nama Suami/Istri'], ['tempatLahirPasangan', 'Tmp Lahir Pasangan'],
+    ['tglLahirPasangan', 'Tgl Lahir Pasangan'], ['nipNikPasangan', 'NIP/NIK Pasangan'],
+    ['pekerjaanPasangan', 'Pekerjaan Pasangan'], ['tglPerkawinan', 'Tgl Perkawinan'],
+    ['pasanganKe', 'Istri/Suami Ke'], ['penghasilanPasangan', 'Penghasilan Pasangan'],
+    ['nikAyah', 'NIK Ayah'], ['namaAyah', 'Nama Ayah'], ['tempatLahirAyah', 'Tmp Lahir Ayah'],
+    ['tglLahirAyah', 'Tgl Lahir Ayah'], ['statusAyah', 'Status Ayah'],
+    ['nikIbu', 'NIK Ibu'], ['namaIbu', 'Nama Ibu'], ['tempatLahirIbu', 'Tmp Lahir Ibu'],
+    ['tglLahirIbu', 'Tgl Lahir Ibu'], ['statusIbu', 'Status Ibu']
+  ];
+
+  const IMPOR_ARRAY_FIELDS = [
+    ['riwayatPendidikan', 'Riwayat Pendidikan'],
+    ['riwayatPekerjaan', 'Riwayat Kepangkatan'],
+    ['riwayatGajiBerkala', 'Riwayat Gaji Berkala'],
+    ['riwayatJabatan', 'Riwayat Jabatan'],
+    ['riwayatMutasi', 'Riwayat Mutasi'],
+    ['riwayatPak', 'Riwayat PAK'],
+    ['riwayatPrestasi', 'Riwayat Prestasi'],
+    ['riwayatPenghargaan', 'Riwayat Penghargaan'],
+    ['riwayatHasilKarya', 'Riwayat Hasil Karya'],
+    ['riwayatDiklat', 'Riwayat Diklat'],
+    ['dataAnak', 'Data Anak']
+  ];
+
+  function canonicalizeArrayForDiff(fieldName, arr) {
+    const list = Array.isArray(arr) ? arr : [];
+    const cleaned = fieldName === 'riwayatJabatan'
+      ? list.map(r => ({
+          jabatan: str(r.jabatan),
+          tmtJabatan: str(r.tmtJabatan),
+          tglSk: str(r.tglSk),
+          noSk: str(r.noSk)
+        }))
+      : list.map(r => {
+          const outObj = {};
+          Object.keys(r || {}).sort().forEach(k => {
+            if (k === 'kategori') return;
+            const v = str(r[k]);
+            if (v) outObj[k] = v;
+          });
+          return outObj;
+        });
+    return JSON.stringify(cleaned);
+  }
+
+  function gabungkanDanHitungPerubahanGuru(incoming, existing, overwriteEmpty = false) {
+    if (!existing) {
+      return { merged: { ...incoming }, changes: [], hasChanges: true, status: 'BARU' };
+    }
+
+    const merged = { ...existing };
+    if (!merged.foto && existing.foto) merged.foto = existing.foto;
+    const changes = [];
+
+    IMPOR_SCALAR_FIELDS.forEach(([key, label]) => {
+      const incVal = str(incoming[key]);
+      const exVal = str(existing[key]);
+      const finalVal = (incVal !== '' || overwriteEmpty) ? incVal : exVal;
+      merged[key] = finalVal;
+      if (finalVal !== exVal) {
+        changes.push({ label, from: exVal || '(kosong)', to: finalVal || '(kosong)' });
+      }
+    });
+
+    IMPOR_ARRAY_FIELDS.forEach(([key, label]) => {
+      const incArr = Array.isArray(incoming[key]) ? incoming[key] : [];
+      const exArr = Array.isArray(existing[key]) ? existing[key] : [];
+      const finalArr = incArr.length > 0 ? incArr : exArr;
+      merged[key] = finalArr;
+
+      if (incArr.length > 0) {
+        const cInc = canonicalizeArrayForDiff(key, finalArr);
+        const cEx = canonicalizeArrayForDiff(key, exArr);
+        if (cInc !== cEx) {
+          changes.push({ label, from: `${exArr.length} data`, to: `${finalArr.length} data` });
+        }
+      }
+    });
+
+    return {
+      merged,
+      changes,
+      hasChanges: changes.length > 0,
+      status: changes.length > 0 ? 'UBAH' : 'SAMA'
+    };
+  }
+
+  function buildGuruLookupMaps(rowsList) {
+    const byKode = new Map();
+    const byNip = new Map();
+    const byNik = new Map();
+    const byNama = new Map();
+    rowsList.forEach(item => {
+      if (normId(item.kodeGuru)) byKode.set(normId(item.kodeGuru), item);
+      if (normId(item.nip)) byNip.set(normId(item.nip), item);
+      if (normId(item.nik)) byNik.set(normId(item.nik), item);
+      if (str(item.nama)) byNama.set(str(item.nama).toLowerCase(), item);
+    });
+    return { byKode, byNip, byNik, byNama };
+  }
+
+  function pushToMatchedGuru(maps, rowKode, rowNip, rowNik, rowNama, fieldName, objData) {
+    let target = null;
+    if (normId(rowNip) && maps.byNip.has(normId(rowNip))) target = maps.byNip.get(normId(rowNip));
+    else if (normId(rowNik) && maps.byNik.has(normId(rowNik))) target = maps.byNik.get(normId(rowNik));
+    else if (normId(rowKode) && maps.byKode.has(normId(rowKode))) target = maps.byKode.get(normId(rowKode));
+    else if (str(rowNama) && maps.byNama.has(str(rowNama).toLowerCase())) target = maps.byNama.get(str(rowNama).toLowerCase());
+    if (!target) return false;
+    if (!Array.isArray(target[fieldName])) target[fieldName] = [];
+    target[fieldName].push(objData);
+    return true;
+  }
+
+  // ==========================================================================
+  // 4. INJEKSI CSS (TEMA TERANG ORIGINAL + SINKRON PENUH TEMA RAMADHAN)
   // ==========================================================================
   function injectStyles() {
     if (document.getElementById('siipin-guru-pro-style')) return;
     const style = document.createElement('style');
     style.id = 'siipin-guru-pro-style';
     style.textContent = `
+      /* ========== TEMA TERANG (ORIGINAL SI IPIN) ========== */
       .guru-hero {
+        position: relative;
+        overflow: hidden;
         background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
-        color: #fff;
+        color: #ffffff;
         border-radius: 18px;
         padding: 22px 26px;
         box-shadow: 0 12px 30px rgba(30, 58, 138, 0.22);
       }
+      .guru-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(56, 189, 248, 0.30), rgba(56, 189, 248, 0) 45%);
+        pointer-events: none;
+      }
       .guru-hero-icon {
         width: 52px; height: 52px; border-radius: 14px;
-        background: rgba(255,255,255,0.16);
+        background: rgba(255, 255, 255, 0.16);
         backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center;
-        font-size: 1.4rem;
+        font-size: 1.4rem; color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
       }
       .guru-stat-card {
-        background: #fff;
+        background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
         padding: 14px 18px;
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-        transition: transform .18s ease, box-shadow .18s ease;
+        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
       }
       .guru-stat-card:hover {
         transform: translateY(-2px);
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
       }
-      .guru-stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 600; }
+      .guru-stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 700; }
       .guru-stat-value { font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2; }
       .guru-table-card {
-        background: #fff;
+        background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 18px;
         padding: 20px;
@@ -9082,7 +10978,7 @@
         background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
         color: #f8fafc !important;
         font-weight: 600;
-        font-size: 0.78rem;
+        font-size: 0.77rem;
         letter-spacing: .03em;
         text-transform: uppercase;
         padding: 13px 12px !important;
@@ -9110,126 +11006,93 @@
         display: inline-block; padding: 4px 10px; border-radius: 999px;
         font-size: .74rem; font-weight: 700; letter-spacing: .02em;
       }
-      .guru-badge-pns { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-      .guru-badge-pppk { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
-      .guru-badge-thl { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+      .guru-badge-pns   { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+      .guru-badge-pppk  { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+      .guru-badge-thl   { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
       .guru-badge-other { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
       .guru-aksi-btn {
         width: 32px; height: 32px; padding: 0;
         display: inline-flex; align-items: center; justify-content: center;
         border-radius: 9px; border: none; transition: all .15s ease;
       }
-      .guru-aksi-btn:hover { transform: translateY(-1px); filter: brightness(0.95); }
+      .guru-aksi-btn:hover { transform: translateY(-1px); filter: brightness(0.94); }
       .guru-btn-view { background: #e0f2fe; color: #0369a1; }
       .guru-btn-edit { background: #fef3c7; color: #b45309; }
       .guru-btn-del  { background: #fee2e2; color: #b91c1c; }
+      .guru-btn-print { background: #e0e7ff; color: #3730a3; }
 
-      /* Modal Elegan + FIX SCROLL DI DALAM FORM */
+      /* Modal Elegan + Scroll Bersih */
       .guru-modal .modal-content {
         border: none; border-radius: 20px; overflow: hidden;
         box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        background: #ffffff;
       }
       .guru-modal .modal-dialog-scrollable .modal-content {
         max-height: calc(100vh - 2rem);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
+        display: flex; flex-direction: column; overflow: hidden;
       }
       .guru-modal .modal-dialog-scrollable form {
-        display: flex;
-        flex-direction: column;
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow: hidden;
+        display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
       }
       .guru-modal .modal-dialog-scrollable .modal-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
+        flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
       }
-      .guru-modal .modal-header,
-      .guru-modal .modal-footer {
-        flex-shrink: 0;
-      }
+      .guru-modal .modal-header, .guru-modal .modal-footer { flex-shrink: 0; }
       .guru-modal .modal-header {
         background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
-        color: #fff; border-bottom: none; padding: 16px 24px;
+        color: #ffffff; border-bottom: none; padding: 16px 24px;
       }
       .guru-modal .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
 
-      .guru-nav-pills {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
+      .guru-nav-pills { display: flex; flex-wrap: wrap; gap: 6px; }
       .guru-nav-pills .nav-link {
-        border-radius: 10px;
-        font-weight: 600;
-        font-size: .79rem;
-        color: #334155;
-        padding: 7px 12px;
-        background: #f1f5f9;
-        border: 1px solid #e2e8f0;
+        border-radius: 10px; font-weight: 600; font-size: .77rem;
+        color: #334155; padding: 7px 11px;
+        background: #f1f5f9; border: 1px solid #e2e8f0;
         transition: all .15s ease;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
+        display: inline-flex; align-items: center; gap: 5px;
       }
-      .guru-nav-pills .nav-link:hover { background: #e2e8f0; }
+      .guru-nav-pills .nav-link:hover { background: #e2e8f0; color: #0f172a; }
       .guru-nav-pills .nav-link.active {
-        background: linear-gradient(135deg, #1e40af, #2563eb);
-        color: #fff;
-        border-color: #1e40af;
-        box-shadow: 0 5px 14px rgba(37, 99, 235, 0.25);
+        background: linear-gradient(135deg, #1d4ed8, #0284c7);
+        color: #ffffff; border-color: #1d4ed8;
+        box-shadow: 0 5px 14px rgba(29, 78, 216, 0.24);
       }
       .tab-count-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 19px;
-        height: 19px;
-        padding: 0 5px;
-        border-radius: 999px;
-        font-size: .68rem;
-        font-weight: 800;
-        background: rgba(15, 23, 42, 0.12);
-        color: inherit;
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
+        font-size: .68rem; font-weight: 800;
+        background: rgba(15, 23, 42, 0.12); color: inherit;
       }
       .guru-nav-pills .nav-link.active .tab-count-badge {
-        background: rgba(255, 255, 255, 0.28);
-        color: #fff;
+        background: rgba(255, 255, 255, 0.28); color: #ffffff;
       }
 
       .guru-section-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 16px 18px;
-        margin-bottom: 16px;
+        background: #f8fafc; border: 1px solid #e2e8f0;
+        border-radius: 14px; padding: 16px 18px; margin-bottom: 16px;
       }
       .guru-section-title {
-        font-size: .82rem; font-weight: 800; text-transform: uppercase;
-        letter-spacing: .05em; color: #1e3a8a;
-        margin-bottom: 12px; padding-bottom: 8px;
-        border-bottom: 1px dashed #cbd5e1;
+        font-size: .81rem; font-weight: 800; text-transform: uppercase;
+        letter-spacing: .04em; color: #1d4ed8;
+        margin-bottom: 12px; padding: 7px 12px;
+        background: #eff6ff; border-left: 4px solid #1d4ed8;
+        border-radius: 9px;
         display: flex; align-items: center; gap: 8px;
       }
       .guru-sub-divider {
         font-size: .74rem; font-weight: 800; text-transform: uppercase;
         letter-spacing: .05em; color: #475569;
-        margin-top: 10px; margin-bottom: 4px;
+        margin-top: 10px; margin-bottom: 6px;
         padding-top: 8px; border-top: 1px dashed #cbd5e1;
       }
-      .guru-form-label {
-        font-size: .79rem; font-weight: 600; color: #334155; margin-bottom: 4px;
-      }
+      .guru-form-label { font-size: .78rem; font-weight: 600; color: #334155; margin-bottom: 4px; }
       .guru-modal .form-control, .guru-modal .form-select {
         border-radius: 10px; border: 1px solid #cbd5e1;
-        font-size: .87rem; padding: 7px 11px;
+        font-size: .86rem; padding: 7px 11px;
       }
       .guru-modal .form-control-sm, .guru-modal .form-select-sm {
-        font-size: .82rem; padding: 6px 10px;
+        font-size: .81rem; padding: 6px 10px;
       }
       .guru-modal .form-control:focus, .guru-modal .form-select:focus {
         border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
@@ -9240,8 +11103,9 @@
         color: #1e3a8a !important;
         font-weight: 700;
       }
+
       .dyn-item-card {
-        background: #fff;
+        background: #ffffff;
         border: 1px solid #cbd5e1;
         border-left: 4px solid #2563eb;
         border-radius: 12px;
@@ -9249,67 +11113,122 @@
         margin-bottom: 12px;
         box-shadow: 0 4px 10px rgba(15, 23, 42, 0.04);
       }
-      .dyn-item-card.accent-indigo { border-left-color: #4f46e5; }
-      .dyn-item-card.accent-teal   { border-left-color: #0d9488; }
-      .dyn-item-card.accent-amber  { border-left-color: #d97706; }
-      .dyn-item-card.accent-rose   { border-left-color: #e11d48; }
-      .dyn-item-card.accent-violet { border-left-color: #7c3aed; }
-      .dyn-item-card.accent-emerald{ border-left-color: #059669; }
+      .dyn-item-card.accent-indigo  { border-left-color: #4f46e5; }
+      .dyn-item-card.accent-teal    { border-left-color: #0d9488; }
+      .dyn-item-card.accent-amber   { border-left-color: #d97706; }
+      .dyn-item-card.accent-rose    { border-left-color: #e11d48; }
+      .dyn-item-card.accent-violet  { border-left-color: #7c3aed; }
+      .dyn-item-card.accent-emerald { border-left-color: #059669; }
+      .dyn-item-card.accent-cyan    { border-left-color: #0891b2; }
       .dyn-empty-info {
-        background: #fff;
-        border: 1px dashed #cbd5e1;
-        border-radius: 10px;
-        padding: 18px;
-        text-align: center;
-        color: #64748b;
-        font-size: .85rem;
+        background: #ffffff; border: 1px dashed #cbd5e1;
+        border-radius: 10px; padding: 18px; text-align: center;
+        color: #64748b; font-size: .84rem;
       }
 
-      /* Profil Elegan */
+      /* Ringkasan MK Jabatan & Simulasi PAK */
+      .guru-jab-summary-box {
+        background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+        border: 1px solid #bfdbfe;
+        border-radius: 12px;
+        padding: 12px 15px;
+        margin-bottom: 12px;
+      }
+      .guru-pak-sim-box {
+        background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+        border: 1.5px solid #93c5fd;
+        border-radius: 16px;
+        padding: 15px 16px;
+        margin-bottom: 12px;
+      }
+      .guru-pak-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 13px;
+        padding: 12px 14px;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+      }
+
+      /* Profil Viewer */
       .profil-banner {
-        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0284c7 100%);
-        color: #fff; padding: 22px 24px; border-radius: 16px;
+        background: linear-gradient(128deg, #0f172a 0%, #1e3a8a 58%, #0284c7 100%);
+        color: #ffffff; padding: 22px 24px; border-radius: 18px;
         position: relative; overflow: hidden;
       }
+      .profil-banner::before {
+        content: ''; position: absolute; top: -60px; right: -40px;
+        width: 220px; height: 220px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.34), rgba(56, 189, 248, 0) 70%);
+        pointer-events: none;
+      }
       .profil-avatar {
-        width: 75px; height: 100px; aspect-ratio: 3 / 4;
-        border-radius: 50%;
-        background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.6);
+        width: 84px; height: 112px; aspect-ratio: 3 / 4;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.18); border: 3px solid rgba(255, 255, 255, 0.58);
         display: flex; align-items: center; justify-content: center;
-        font-size: 1.65rem; font-weight: 800; color: #fff;
+        font-size: 1.75rem; font-weight: 800; color: #ffffff;
         flex-shrink: 0; overflow: hidden;
       }
-      .profil-avatar img {
-        width: 100%; height: 100%;
-        object-fit: cover; object-position: center top; display: block;
-      }
+      .profil-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
       .foto-preview-box {
         width: 90px; height: 120px; aspect-ratio: 3 / 4;
-        border-radius: 50%;
+        border-radius: 14px;
         background: #e2e8f0; border: 2px dashed #94a3b8;
         display: flex; align-items: center; justify-content: center;
         overflow: hidden; flex-shrink: 0;
       }
-      .foto-preview-box img {
-        width: 100%; height: 100%;
-        object-fit: cover; object-position: center top; display: block;
+      .foto-preview-box img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+      .profil-mini-stat {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 12px; padding: 8px 13px; min-width: 142px;
+        backdrop-filter: blur(6px);
       }
+      .profil-mini-stat .lbl { font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; opacity: .85; font-weight: 700; }
+      .profil-mini-stat .val { font-size: .90rem; font-weight: 800; margin-top: 2px; }
+      .profil-mini-stat .sub { font-size: .68rem; opacity: .85; margin-top: 1px; }
+
       .profil-info-grid {
         display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
         gap: 10px;
       }
       .profil-info-item {
-        background: #fff; border: 1px solid #e2e8f0; border-radius: 11px;
-        padding: 9px 13px;
+        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 11px; padding: 9px 13px;
       }
-      .profil-info-item .k { font-size: .71rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
-      .profil-info-item .v { font-size: .88rem; color: #0f172a; font-weight: 600; margin-top: 2px; word-break: break-word; }
+      .profil-info-item .k { font-size: .70rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
+      .profil-info-item .v { font-size: .87rem; color: #0f172a; font-weight: 600; margin-top: 2px; word-break: break-word; }
       .profil-sub-table thead th {
-        background: #e2e8f0; color: #0f172a; font-size: .74rem;
+        background: #e2e8f0; color: #0f172a; font-size: .73rem;
         text-transform: uppercase; letter-spacing: .02em; font-weight: 700;
         vertical-align: middle; white-space: nowrap;
       }
-      .profil-sub-table tbody td { font-size: .8rem; vertical-align: middle; }
+      .profil-sub-table tbody td { font-size: .80rem; vertical-align: middle; }
+
+      /* Bar Simpan Per Tab */
+      .guru-tab-savebar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+        padding: 11px 16px;
+        background: #ffffff;
+        border: 1px dashed #93c5fd;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      }
+      .guru-tab-save-status {
+        font-size: 0.78rem;
+        color: #64748b;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .guru-tab-save-status.saved {
+        color: #15803d;
+        font-weight: 600;
+      }
 
       /* Impor Dropzone */
       .impor-dropzone {
@@ -9318,12 +11237,111 @@
         transition: all .2s ease; cursor: pointer;
       }
       .impor-dropzone:hover { background: #eff6ff; border-color: #2563eb; }
-      .badge-impor-update { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-weight: 700; }
-      .badge-impor-baru   { background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-weight: 700; }
+
+      /* ========== SINKRON TEMA RAMADHAN GLOBAL ========== */
+      body.siipin-theme-ramadhan .guru-hero,
+      body.siipin-theme-ramadhan .profil-banner {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 52%, #0f766e 100%) !important;
+        border: 1px solid rgba(212, 175, 55, 0.48) !important;
+        box-shadow: 0 12px 30px rgba(6, 78, 59, 0.28) !important;
+      }
+      body.siipin-theme-ramadhan .guru-hero::before {
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(250, 204, 21, 0.28), rgba(250, 204, 21, 0) 45%) !important;
+      }
+      body.siipin-theme-ramadhan .profil-banner::before {
+        background: radial-gradient(circle, rgba(250, 204, 21, 0.28), rgba(250, 204, 21, 0) 70%) !important;
+      }
+      body.siipin-theme-ramadhan .guru-hero-icon {
+        background: rgba(212, 175, 55, 0.18) !important;
+        border-color: rgba(250, 204, 21, 0.42) !important;
+        color: #fef08a !important;
+      }
+      body.siipin-theme-ramadhan .guru-stat-card,
+      body.siipin-theme-ramadhan .guru-table-card {
+        border-color: rgba(16, 185, 129, 0.25) !important;
+        box-shadow: 0 8px 24px rgba(6, 78, 59, 0.08) !important;
+      }
+      body.siipin-theme-ramadhan .guru-stat-card:hover {
+        border-color: rgba(212, 175, 55, 0.55) !important;
+      }
+      body.siipin-theme-ramadhan #tabelGuru thead th {
+        background: linear-gradient(180deg, #064e3b 0%, #022c22 100%) !important;
+        color: #fef9c3 !important;
+      }
+      body.siipin-theme-ramadhan #tabelGuru tbody tr:hover td {
+        background-color: #ecfdf5 !important;
+      }
+      body.siipin-theme-ramadhan .kode-guru-pill {
+        background: #ecfdf5 !important;
+        color: #065f46 !important;
+        border-color: #6ee7b7 !important;
+      }
+      body.siipin-theme-ramadhan .guru-modal .modal-header {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 58%, #0f766e 100%) !important;
+        border-bottom: 1px solid rgba(212, 175, 55, 0.45) !important;
+      }
+      body.siipin-theme-ramadhan .guru-nav-pills .nav-link:hover {
+        background: #ecfdf5; color: #065f46; border-color: #a7f3d0;
+      }
+      body.siipin-theme-ramadhan .guru-nav-pills .nav-link.active {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        color: #fef9c3 !important;
+        border-color: #065f46 !important;
+        box-shadow: 0 6px 14px rgba(6, 78, 59, 0.28) !important;
+      }
+      body.siipin-theme-ramadhan .guru-section-title {
+        color: #065f46 !important;
+        background: #ecfdf5 !important;
+        border-left-color: #047857 !important;
+      }
+      body.siipin-theme-ramadhan .guru-auto-field {
+        background: #ecfdf5 !important;
+        border-color: #6ee7b7 !important;
+        color: #065f46 !important;
+      }
+      body.siipin-theme-ramadhan .guru-modal .form-control:focus,
+      body.siipin-theme-ramadhan .guru-modal .form-select:focus {
+        border-color: #059669 !important;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.16) !important;
+      }
+      body.siipin-theme-ramadhan .dyn-item-card {
+        border-left-color: #047857;
+      }
+      body.siipin-theme-ramadhan .profil-mini-stat {
+        background: rgba(212, 175, 55, 0.14);
+        border-color: rgba(250, 204, 21, 0.40);
+      }
+      body.siipin-theme-ramadhan .profil-sub-table thead th {
+        background: #d1fae5 !important;
+        color: #064e3b !important;
+      }
+      body.siipin-theme-ramadhan .guru-jab-summary-box,
+      body.siipin-theme-ramadhan .guru-pak-sim-box {
+        background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 100%) !important;
+        border-color: #6ee7b7 !important;
+      }
+      body.siipin-theme-ramadhan .guru-tab-savebar {
+        background: #f0fdf4 !important;
+        border-color: #6ee7b7 !important;
+      }
+      body.siipin-theme-ramadhan .guru-tab-save-status.saved {
+        color: #065f46 !important;
+      }
+      body.siipin-theme-ramadhan .impor-dropzone {
+        border-color: #6ee7b7 !important;
+        background: #f0fdf4 !important;
+      }
+      body.siipin-theme-ramadhan .impor-dropzone:hover {
+        background: #ecfdf5 !important;
+        border-color: #047857 !important;
+      }
     `;
     document.head.appendChild(style);
   }
 
+  // ==========================================================================
+  // 5. BANGUN UI HALAMAN GURU & MODAL 13 TAB
+  // ==========================================================================
   function upgradePageGuruUI() {
     const page = document.getElementById('page-guru');
     if (!page || page.dataset.upgraded === 'true') return;
@@ -9331,18 +11349,15 @@
 
     page.innerHTML = `
       <div class="guru-hero mb-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 position-relative">
           <div class="d-flex align-items-center gap-3">
             <div class="guru-hero-icon"><i class="fas fa-chalkboard-teacher"></i></div>
             <div>
               <h4 class="fw-bold mb-1">Manajemen Data Guru</h4>
-              <div class="small" style="opacity:.88;">Basis data kepegawaian, riwayat karir, prestasi, karya, diklat &amp; keluarga terintegrasi Cloud Firestore</div>
+              <div class="small" style="opacity:.90;">Basis data kepegawaian 13 tab (Identitas, Karis/Karsu, Kepangkatan, KGB, Jabatan, Mutasi, PAK BKN &amp; Keluarga) sinkron 2 arah Profil Pro v2.3</div>
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold text-primary" onclick="downloadTemplateGuru()">
-              <i class="fas fa-file-download me-1"></i> Template Excel
-            </button>
             <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold" onclick="bukaModalImpor()">
               <i class="fas fa-file-excel me-1"></i> Impor Excel
             </button>
@@ -9408,2470 +11423,3028 @@
   }
 
   function injectModals() {
-    if (document.getElementById('modalGuruPro')) return;
+    const existingModal = document.getElementById('modalGuruPro');
+    if (existingModal) {
+      if (existingModal.dataset.guruProVer === '3.5') return;
+      existingModal.remove();
+    }
 
     const wrapper = document.createElement('div');
     wrapper.innerHTML = `
-      <!-- 1. MODAL TAMBAH / EDIT DATA GURU (9 TAB) -->
-      <div class="modal fade guru-modal" id="modalGuruPro" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+      <!-- 1. MODAL TAMBAH / EDIT DATA GURU (13 TAB SINKRON 100% PROFIL PRO v2.3) -->
+      <div class="modal fade guru-modal" id="modalGuruPro" data-guru-pro-ver="3.5" tabindex="-1" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
               <div>
-                <h5 class="modal-title fw-bold mb-0" id="modalGuruProTitle"><i class="fas fa-user-tie me-2"></i>Tambah Data Guru</h5>
-                <small style="opacity:.85;">Lengkapi identitas, kepegawaian, riwayat pendidikan, pekerjaan, prestasi, penghargaan, karya, diklat &amp; keluarga</small>
+                <h5 class="modal-title fw-bold mb-0" id="modalGuruProTitle">
+                  <i class="fas fa-user-edit me-2"></i>Form Data Guru (Sinkron 13 Tab)
+                </h5>
+                <div class="small" style="opacity:.85;">Perubahan langsung tersinkron 2 arah ke Cloud Firestore &amp; Modul Profil Pro v2.3</div>
               </div>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <form id="formGuruPro" autocomplete="off" novalidate>
-              <input type="hidden" id="guru-doc-id">
-              <input type="hidden" id="guru-nip-lama">
+            <form id="formGuruPro" novalidate onsubmit="return simpanDataGuruForm(event)">
+              <input type="hidden" id="gp-doc-id">
+              <input type="hidden" id="gp-nip-lama">
+              <input type="hidden" id="gp-foto-data">
 
-              <div class="modal-body p-4">
-                <ul class="nav nav-pills guru-nav-pills mb-4" id="guruFormTabs" role="tablist">
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="tab-identitas-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-identitas" type="button" role="tab">
-                      <i class="fas fa-id-card"></i> 1. Identitas &amp; Alamat
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-kepegawaian-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-kepegawaian" type="button" role="tab">
-                      <i class="fas fa-briefcase"></i> 2. Kepegawaian
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-pendidikan-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-pendidikan" type="button" role="tab">
-                      <i class="fas fa-graduation-cap"></i> 3. Riwayat Pendidikan <span class="tab-count-badge" id="badge-cnt-pendidikan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-pekerjaan-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-pekerjaan" type="button" role="tab">
-                      <i class="fas fa-building"></i> 4. Riwayat Pekerjaan <span class="tab-count-badge" id="badge-cnt-pekerjaan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-prestasi-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-prestasi" type="button" role="tab">
-                      <i class="fas fa-trophy"></i> 5. Riwayat Prestasi <span class="tab-count-badge" id="badge-cnt-prestasi">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-penghargaan-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-penghargaan" type="button" role="tab">
-                      <i class="fas fa-medal"></i> 6. Riwayat Penghargaan <span class="tab-count-badge" id="badge-cnt-penghargaan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-karya-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-karya" type="button" role="tab">
-                      <i class="fas fa-book-open"></i> 7. Hasil Karya <span class="tab-count-badge" id="badge-cnt-karya">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-diklat-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-diklat" type="button" role="tab">
-                      <i class="fas fa-chalkboard"></i> 8. Diklat / Seminar <span class="tab-count-badge" id="badge-cnt-diklat">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-keluarga-btn" data-bs-toggle="pill" data-bs-target="#tab-guru-keluarga" type="button" role="tab">
-                      <i class="fas fa-users"></i> 9. Data Keluarga <span class="tab-count-badge" id="badge-cnt-anak">0</span>
-                    </button>
-                  </li>
+              <div class="modal-body p-3 p-md-4">
+                <ul class="nav nav-pills guru-nav-pills mb-3" id="gp-form-tabs" role="tablist">
+                  <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#gp-tab-identitas" type="button"><i class="fas fa-id-card"></i> 1. Identitas</button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-kepegawaian" type="button"><i class="fas fa-user-tie"></i> 2. Kepegawaian</button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-pendidikan" type="button"><i class="fas fa-graduation-cap"></i> 3. Pendidikan <span class="tab-count-badge" id="gp-badge-cnt-pendidikan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-pekerjaan" type="button"><i class="fas fa-briefcase"></i> 4. Kepangkatan <span class="tab-count-badge" id="gp-badge-cnt-pekerjaan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-kgb" type="button"><i class="fas fa-money-bill-wave"></i> 5. Gaji Berkala <span class="tab-count-badge" id="gp-badge-cnt-kgb">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-jabatan" type="button"><i class="fas fa-sitemap"></i> 6. Jabatan <span class="tab-count-badge" id="gp-badge-cnt-jabatan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-mutasi" type="button"><i class="fas fa-exchange-alt"></i> 7. Mutasi <span class="tab-count-badge" id="gp-badge-cnt-mutasi">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-pak" type="button"><i class="fas fa-calculator"></i> 8. PAK <span class="tab-count-badge" id="gp-badge-cnt-pak">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-prestasi" type="button"><i class="fas fa-trophy"></i> 9. Prestasi <span class="tab-count-badge" id="gp-badge-cnt-prestasi">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-penghargaan" type="button"><i class="fas fa-award"></i> 10. Penghargaan <span class="tab-count-badge" id="gp-badge-cnt-penghargaan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-karya" type="button"><i class="fas fa-book-open"></i> 11. Hasil Karya <span class="tab-count-badge" id="gp-badge-cnt-karya">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-diklat" type="button"><i class="fas fa-certificate"></i> 12. Diklat <span class="tab-count-badge" id="gp-badge-cnt-diklat">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#gp-tab-keluarga" type="button"><i class="fas fa-users"></i> 13. Keluarga <span class="tab-count-badge" id="gp-badge-cnt-anak">0</span></button></li>
                 </ul>
 
                 <div class="tab-content">
                   <!-- TAB 1: IDENTITAS & ALAMAT -->
-                  <div class="tab-pane fade show active" id="tab-guru-identitas" role="tabpanel">
+                  <div class="tab-pane fade show active" id="gp-tab-identitas">
                     <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-user"></i> Identitas Utama</div>
-                      <div class="d-flex flex-wrap align-items-center gap-3 mb-3 pb-3" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="foto-preview-box" id="guru-foto-preview">
-                          <i class="fas fa-user fa-2x text-secondary opacity-50"></i>
-                        </div>
-                        <div>
-                          <label class="guru-form-label d-block mb-1">Foto Profil (Rasio 3×4)</label>
-                          <input type="hidden" id="guru-foto-data">
-                          <input type="file" id="guru-foto-input" accept="image/jpeg,image/png,image/webp" class="d-none">
-                          <div class="d-flex flex-wrap gap-2">
-                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="document.getElementById('guru-foto-input').click()">
-                              <i class="fas fa-camera me-1"></i> Pilih Foto
-                            </button>
-                            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 d-none" id="btn-guru-hapus-foto">
+                      <div class="guru-section-title"><i class="fas fa-camera"></i> Pas Foto Guru (Rasio 3x4)</div>
+                      <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="foto-preview-box" id="gp-foto-preview"></div>
+                        <div class="flex-grow-1">
+                          <div class="d-flex flex-wrap gap-2 mb-2">
+                            <label class="btn btn-sm btn-primary rounded-pill mb-0">
+                              <i class="fas fa-upload me-1"></i> Pilih Foto 3x4
+                              <input type="file" id="gp-foto-input" accept="image/*" class="d-none">
+                            </label>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" onclick="hapusFotoFormGuru()">
                               <i class="fas fa-trash-alt me-1"></i> Hapus Foto
                             </button>
                           </div>
-                          <div class="form-text mt-1">Format JPG/PNG/WEBP (maks. 5 MB), otomatis dipotong rasio 3:4.</div>
-                        </div>
-                      </div>
-                      <div class="row g-3">
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Kode Guru <span class="text-danger">*</span></label>
-                          <input type="text" class="form-control" id="guru-kode" required>
-                        </div>
-                        <div class="col-md-5">
-                          <label class="guru-form-label">Nama Lengkap <span class="text-danger">*</span></label>
-                          <input type="text" class="form-control" id="guru-nama" required>
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Jenis Kelamin</label>
-                          <select class="form-select" id="guru-jk">
-                            <option value="">-- Pilih --</option>
-                            <option value="L">Laki-laki</option>
-                            <option value="P">Perempuan</option>
-                          </select>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Agama</label>
-                          <select class="form-select" id="guru-agama">
-                            <option value="">-- Pilih --</option>
-                            <option value="Islam">Islam</option>
-                            <option value="Kristen">Kristen</option>
-                            <option value="Katolik">Katolik</option>
-                            <option value="Hindu">Hindu</option>
-                            <option value="Buddha">Buddha</option>
-                            <option value="Konghucu">Konghucu</option>
-                          </select>
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NIP</label>
-                          <input type="text" class="form-control" id="guru-nip">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NIK</label>
-                          <input type="text" class="form-control" id="guru-nik">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NPWP</label>
-                          <input type="text" class="form-control" id="guru-npwp">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">NUPTK</label>
-                          <input type="text" class="form-control" id="guru-nuptk">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">No. Seri Karpeg</label>
-                          <input type="text" class="form-control" id="guru-no-seri-karpeg">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="guru-tempat-lahir">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="guru-tgl-lahir">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Kebangsaan</label>
-                          <input type="text" class="form-control" id="guru-kebangsaan">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Email</label>
-                          <input type="email" class="form-control" id="guru-email">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">No HP</label>
-                          <input type="text" class="form-control" id="guru-nohp">
+                          <div class="small text-muted" id="gp-foto-info">Belum ada foto. Otomatis crop 3x4 &amp; kompres.</div>
                         </div>
                       </div>
                     </div>
 
-                    <div class="guru-section-box mb-0">
-                      <div class="guru-section-title"><i class="fas fa-map-marker-alt"></i> Alamat Tempat Tinggal</div>
-                      <div class="row g-3">
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Dusun</label>
-                          <input type="text" class="form-control" id="guru-dusun">
+                    <div class="guru-section-box">
+                      <div class="guru-section-title"><i class="fas fa-id-card"></i> Data Identitas Utama</div>
+                      <div class="row g-2">
+                        <div class="col-md-3">
+                          <label class="guru-form-label">Kode Guru</label>
+                          <input type="text" class="form-control" id="gp-kodeGuru" placeholder="Misal: 01 / G01">
                         </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">RT</label>
-                          <input type="text" class="form-control" id="guru-rt">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">RW</label>
-                          <input type="text" class="form-control" id="guru-rw">
+                        <div class="col-md-5">
+                          <label class="guru-form-label">Nama Lengkap <span class="text-danger">*</span></label>
+                          <input type="text" class="form-control" id="gp-nama" placeholder="Nama lengkap beserta gelar">
                         </div>
                         <div class="col-md-4">
-                          <label class="guru-form-label">Desa</label>
-                          <input type="text" class="form-control" id="guru-desa">
+                          <label class="guru-form-label">NIP</label>
+                          <input type="text" class="form-control" id="gp-nip" placeholder="18 digit NIP">
                         </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Kecamatan</label>
-                          <input type="text" class="form-control" id="guru-kecamatan">
+                        <div class="col-md-4">
+                          <label class="guru-form-label">NIK</label>
+                          <input type="text" class="form-control" id="gp-nik" placeholder="16 digit NIK">
                         </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Kabupaten</label>
-                          <input type="text" class="form-control" id="guru-kabupaten">
+                        <div class="col-md-4">
+                          <label class="guru-form-label">NPWP</label>
+                          <input type="text" class="form-control" id="gp-npwp">
                         </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">NUPTK</label>
+                          <input type="text" class="form-control" id="gp-nuptk">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">No. Seri Karpeg</label>
+                          <input type="text" class="form-control" id="gp-noSeriKarpeg">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">No. Karis / Karsu</label>
+                          <input type="text" class="form-control" id="gp-noKarisKarsu">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Jenis Kelamin</label>
+                          <select class="form-select" id="gp-jk">
+                            <option value="">-- Pilih --</option>
+                            <option value="Laki-laki">Laki-laki</option>
+                            <option value="Perempuan">Perempuan</option>
+                          </select>
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Tempat Lahir</label>
+                          <input type="text" class="form-control" id="gp-tempatLahir">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Tanggal Lahir</label>
+                          <input type="date" class="form-control" id="gp-tanggalLahir">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Agama</label>
+                          <select class="form-select" id="gp-agama">${buildSelectOptions(AGAMA_OPTS, '')}</select>
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Kebangsaan</label>
+                          <input type="text" class="form-control" id="gp-kebangsaan" value="Indonesia">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">Email</label>
+                          <input type="text" class="form-control" id="gp-email">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="guru-form-label">No. HP / WhatsApp</label>
+                          <input type="text" class="form-control" id="gp-noHp">
+                        </div>
+                      </div>
+
+                      <div class="guru-sub-divider">Alamat Tempat Tinggal</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="guru-form-label">Dusun</label><input type="text" class="form-control" id="gp-dusun"></div>
+                        <div class="col-md-2"><label class="guru-form-label">RT</label><input type="text" class="form-control" id="gp-rt"></div>
+                        <div class="col-md-2"><label class="guru-form-label">RW</label><input type="text" class="form-control" id="gp-rw"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Desa / Kelurahan</label><input type="text" class="form-control" id="gp-desa"></div>
+                        <div class="col-md-6"><label class="guru-form-label">Kecamatan</label><input type="text" class="form-control" id="gp-kecamatan"></div>
+                        <div class="col-md-6"><label class="guru-form-label">Kabupaten / Kota</label><input type="text" class="form-control" id="gp-kabupaten"></div>
                       </div>
                     </div>
                   </div>
 
                   <!-- TAB 2: KEPEGAWAIAN & PENGGAJIAN -->
-                  <div class="tab-pane fade" id="tab-guru-kepegawaian" role="tabpanel">
+                  <div class="tab-pane fade" id="gp-tab-kepegawaian">
                     <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-award"></i> Pangkat, Jabatan &amp; Status</div>
-                      <div class="row g-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Pangkat</label>
-                          <input type="text" class="form-control" id="guru-pangkat">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Golru</label>
-                          <input type="text" class="form-control" id="guru-golru">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">TMT Pangkat Terakhir</label>
-                          <input type="date" class="form-control" id="guru-tmt-pangkat">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Jabatan</label>
-                          <input type="text" class="form-control" id="guru-jabatan">
-                        </div>
+                      <div class="guru-section-title"><i class="fas fa-user-tie"></i> Status Kepegawaian &amp; Penggajian</div>
+                      <div class="row g-2">
                         <div class="col-md-4">
                           <label class="guru-form-label">Status Kepegawaian</label>
-                          <select class="form-select" id="guru-status-select">
+                          <select class="form-select" id="gp-status">
                             <option value="">-- Pilih --</option>
                             <option value="PNS">PNS</option>
                             <option value="PPPK">PPPK</option>
                             <option value="THL">THL</option>
-                            <option value="Lainnya">Lainnya (Tulis Sendiri)</option>
+                            <option value="Lainnya">Lainnya</option>
                           </select>
                         </div>
-                        <div class="col-md-4 d-none" id="wrap-guru-status-lainnya">
-                          <label class="guru-form-label">Tulis Status Lainnya</label>
-                          <input type="text" class="form-control" id="guru-status-lainnya">
+                        <div class="col-md-4 d-none" id="gp-wrap-statusLainnya">
+                          <label class="guru-form-label">Keterangan Status Lainnya</label>
+                          <input type="text" class="form-control" id="gp-statusLainnya" placeholder="Misal: GTT / Honorer">
                         </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">TMT Capeg</label>
-                          <input type="date" class="form-control" id="guru-tmt-capeg">
+                        <div class="col-md-8">
+                          <label class="guru-form-label">Jabatan</label>
+                          <input type="text" class="form-control" id="gp-jabatan" placeholder="Misal: Guru Ahli Muda / Kepala Sekolah">
                         </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">TMT SK Berkala Terakhir</label>
-                          <input type="date" class="form-control" id="guru-tmt-berkala">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Tahun Sertifikasi</label>
-                          <input type="number" min="1980" max="2100" class="form-control" id="guru-tahun-sertifikasi">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">SK Terakhir Yang Dimiliki</label>
-                          <input type="text" class="form-control" id="guru-sk-terakhir">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Digaji Menurut (PP/SK)</label>
-                          <input type="text" class="form-control" id="guru-digaji-menurut">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Gaji Pokok</label>
-                          <input type="number" min="0" class="form-control" id="guru-gaji-pokok">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Besarnya Penghasilan</label>
-                          <input type="number" min="0" class="form-control" id="guru-penghasilan">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggungan Keluarga</label>
-                          <input type="text" class="form-control" id="guru-tanggungan">
-                        </div>
+                        <div class="col-md-4"><label class="guru-form-label">Pangkat</label><input type="text" class="form-control" id="gp-pangkat"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Golru</label><input type="text" class="form-control" id="gp-golru" placeholder="III/a atau IX"></div>
+                        <div class="col-md-4"><label class="guru-form-label">TMT Pangkat Terakhir</label><input type="date" class="form-control" id="gp-tmtPangkat"></div>
+                        <div class="col-md-4"><label class="guru-form-label">TMT Capeg</label><input type="date" class="form-control" id="gp-tmtCapeg"></div>
+                        <div class="col-md-4"><label class="guru-form-label">TMT SK Berkala Terakhir</label><input type="date" class="form-control" id="gp-tmtSkBerkala"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tahun Sertifikasi</label><input type="text" class="form-control" id="gp-tahunSertifikasi" placeholder="Misal: 2019"></div>
                       </div>
-                    </div>
 
-                    <div class="guru-section-box mb-0">
-                      <div class="guru-section-title"><i class="fas fa-clock"></i> Masa Kerja &amp; Batas Usia Pensiun (Otomatis)</div>
-                      <div class="row g-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Golongan (Tahun)</label>
-                          <input type="number" min="0" class="form-control" id="guru-mkg-tahun">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Golongan (Bulan)</label>
-                          <input type="number" min="0" max="11" class="form-control" id="guru-mkg-bulan">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja CPNS (Tahun)</label>
-                          <input type="number" min="0" class="form-control" id="guru-mkcpns-tahun">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja CPNS (Bulan)</label>
-                          <input type="number" min="0" max="11" class="form-control" id="guru-mkcpns-bulan">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Keseluruhan (Tahun)</label>
-                          <input type="text" class="form-control guru-auto-field" id="guru-mktotal-tahun" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Keseluruhan (Bulan)</label>
-                          <input type="text" class="form-control guru-auto-field" id="guru-mktotal-bulan" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Batas Usia Pensiun (Bulan)</label>
-                          <input type="text" class="form-control guru-auto-field" id="guru-bup-bulan" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Batas Usia Pensiun (Tahun)</label>
-                          <input type="text" class="form-control guru-auto-field" id="guru-bup-tahun" readonly>
-                        </div>
+                      <div class="guru-sub-divider">Penggajian &amp; SK Terakhir</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="guru-form-label">Digaji Menurut (PP/SK)</label><input type="text" class="form-control" id="gp-digajiMenurut"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Gaji Pokok</label><input type="text" class="form-control" id="gp-gajiPokok"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Besarnya Penghasilan</label><input type="text" class="form-control" id="gp-besarPenghasilan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tanggungan Keluarga</label><input type="text" class="form-control" id="gp-tanggunganKeluarga"></div>
+                        <div class="col-md-8"><label class="guru-form-label">SK Terakhir Yang Dimiliki</label><input type="text" class="form-control" id="gp-skTerakhir"></div>
+                      </div>
+
+                      <div class="guru-sub-divider">Masa Kerja &amp; Batas Usia Pensiun (BUP 60 Tahun)</div>
+                      <div class="row g-2">
+                        <div class="col-md-3"><label class="guru-form-label">MK Golongan (Tahun)</label><input type="number" min="0" class="form-control" id="gp-mkGolonganTahun"></div>
+                        <div class="col-md-3"><label class="guru-form-label">MK Golongan (Bulan)</label><input type="number" min="0" max="11" class="form-control" id="gp-mkGolonganBulan"></div>
+                        <div class="col-md-3"><label class="guru-form-label">MK CPNS (Tahun)</label><input type="number" min="0" class="form-control" id="gp-mkCpnsTahun"></div>
+                        <div class="col-md-3"><label class="guru-form-label">MK CPNS (Bulan)</label><input type="number" min="0" max="11" class="form-control" id="gp-mkCpnsBulan"></div>
+                        <div class="col-md-3"><label class="guru-form-label">MK Keseluruhan (Tahun) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control guru-auto-field" id="gp-mkKeseluruhanTahun" readonly></div>
+                        <div class="col-md-3"><label class="guru-form-label">MK Keseluruhan (Bulan) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control guru-auto-field" id="gp-mkKeseluruhanBulan" readonly></div>
+                        <div class="col-md-3"><label class="guru-form-label">BUP (Bulan) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control guru-auto-field" id="gp-bupBulan" readonly></div>
+                        <div class="col-md-3"><label class="guru-form-label">BUP (Tahun) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control guru-auto-field" id="gp-bupTahun" readonly></div>
                       </div>
                     </div>
                   </div>
 
                   <!-- TAB 3: RIWAYAT PENDIDIKAN -->
-                  <div class="tab-pane fade" id="tab-guru-pendidikan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-graduation-cap me-1"></i> Riwayat Pendidikan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-pendidikan">
-                          <i class="fas fa-plus me-1"></i> Tambah Pendidikan
-                        </button>
+                  <div class="tab-pane fade" id="gp-tab-pendidikan">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-graduation-cap"></i> Riwayat Pendidikan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPendidikan()"><i class="fas fa-plus me-1"></i> Tambah Pendidikan</button>
                       </div>
-                      <div id="container-riwayat-pendidikan">
-                        <div class="dyn-empty-info" id="empty-pendidikan-info">Belum ada riwayat pendidikan. Klik "Tambah Pendidikan" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-pendidikan" class="dyn-empty-info">Belum ada riwayat pendidikan. Klik <b>Tambah Pendidikan</b> untuk menambahkan.</div>
+                      <div id="gp-list-pendidikan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 4: RIWAYAT PEKERJAAN -->
-                  <div class="tab-pane fade" id="tab-guru-pekerjaan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-building me-1"></i> Riwayat Pekerjaan / Kepangkatan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-pekerjaan">
-                          <i class="fas fa-plus me-1"></i> Tambah Pekerjaan
-                        </button>
+                  <!-- TAB 4: RIWAYAT KEPANGKATAN -->
+                  <div class="tab-pane fade" id="gp-tab-pekerjaan">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-briefcase"></i> Riwayat Kepangkatan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPekerjaan()"><i class="fas fa-plus me-1"></i> Tambah Kepangkatan</button>
                       </div>
-                      <div id="container-riwayat-pekerjaan">
-                        <div class="dyn-empty-info" id="empty-pekerjaan-info">Belum ada riwayat pekerjaan. Klik "Tambah Pekerjaan" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-pekerjaan" class="dyn-empty-info">Belum ada riwayat kepangkatan. Klik <b>Tambah Kepangkatan</b> untuk menambahkan.</div>
+                      <div id="gp-list-pekerjaan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 5: RIWAYAT PRESTASI -->
-                  <div class="tab-pane fade" id="tab-guru-prestasi" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-trophy me-1"></i> Riwayat Prestasi</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-prestasi">
-                          <i class="fas fa-plus me-1"></i> Tambah Prestasi
-                        </button>
+                  <!-- TAB 5: RIWAYAT GAJI BERKALA (KGB) -->
+                  <div class="tab-pane fade" id="gp-tab-kgb">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-money-bill-wave"></i> Riwayat Gaji Berkala (KGB)</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuKgb()"><i class="fas fa-plus me-1"></i> Tambah Gaji Berkala</button>
                       </div>
-                      <div id="container-riwayat-prestasi">
-                        <div class="dyn-empty-info" id="empty-prestasi-info">Belum ada riwayat prestasi. Klik "Tambah Prestasi" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-kgb" class="dyn-empty-info">Belum ada riwayat gaji berkala. Klik <b>Tambah Gaji Berkala</b> untuk menambahkan.</div>
+                      <div id="gp-list-kgb"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 6: RIWAYAT PENGHARGAAN -->
-                  <div class="tab-pane fade" id="tab-guru-penghargaan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-medal me-1"></i> Riwayat Penghargaan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-penghargaan">
-                          <i class="fas fa-plus me-1"></i> Tambah Penghargaan
-                        </button>
+                  <!-- TAB 6: RIWAYAT JABATAN (+ MK OTOMATIS & RINGKASAN) -->
+                  <div class="tab-pane fade" id="gp-tab-jabatan">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-sitemap"></i> Riwayat Jabatan (MK Jabatan Otomatis)</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuJabatan()"><i class="fas fa-plus me-1"></i> Tambah Jabatan</button>
                       </div>
-                      <div id="container-riwayat-penghargaan">
-                        <div class="dyn-empty-info" id="empty-penghargaan-info">Belum ada riwayat penghargaan. Klik "Tambah Penghargaan" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-form-jabatan-ringkasan-wrap"></div>
+                      <div id="gp-empty-jabatan" class="dyn-empty-info">Belum ada riwayat jabatan. Klik <b>Tambah Jabatan</b> untuk menambahkan.</div>
+                      <div id="gp-list-jabatan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 7: RIWAYAT HASIL KARYA -->
-                  <div class="tab-pane fade" id="tab-guru-karya" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-book-open me-1"></i> Riwayat Hasil Karya</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-karya">
-                          <i class="fas fa-plus me-1"></i> Tambah Hasil Karya
-                        </button>
+                  <!-- TAB 7: RIWAYAT MUTASI -->
+                  <div class="tab-pane fade" id="gp-tab-mutasi">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-exchange-alt"></i> Riwayat Mutasi / Pindah Unit Kerja</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuMutasi()"><i class="fas fa-plus me-1"></i> Tambah Mutasi</button>
                       </div>
-                      <div id="container-riwayat-karya">
-                        <div class="dyn-empty-info" id="empty-karya-info">Belum ada riwayat hasil karya. Klik "Tambah Hasil Karya" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-mutasi" class="dyn-empty-info">Belum ada riwayat mutasi. Klik <b>Tambah Mutasi</b> untuk menambahkan.</div>
+                      <div id="gp-list-mutasi"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 8: RIWAYAT DIKLAT, SEMINAR, WORKSHOP ATAU BIMTEK -->
-                  <div class="tab-pane fade" id="tab-guru-diklat" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-chalkboard me-1"></i> Riwayat Diklat, Seminar, Workshop atau Bimtek</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-diklat">
-                          <i class="fas fa-plus me-1"></i> Tambah Diklat / Seminar
-                        </button>
+                  <!-- TAB 8: RIWAYAT ANGKA KREDIT (PAK) -->
+                  <div class="tab-pane fade" id="gp-tab-pak">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-calculator"></i> Riwayat Angka Kredit (PAK — PermenPANRB 1/2023)</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPak()"><i class="fas fa-plus me-1"></i> Tambah PAK</button>
                       </div>
-                      <div id="container-riwayat-diklat">
-                        <div class="dyn-empty-info" id="empty-diklat-info">Belum ada riwayat diklat, seminar, workshop atau bimtek. Klik "Tambah Diklat / Seminar" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-pak" class="dyn-empty-info">Belum ada riwayat Angka Kredit (PAK). Klik <b>Tambah PAK</b> untuk menambahkan.</div>
+                      <div id="gp-list-pak"></div>
+                      <div id="gp-form-pak-sim-wrap" class="mt-3"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 9: DATA KELUARGA -->
-                  <div class="tab-pane fade" id="tab-guru-keluarga" role="tabpanel">
+                  <!-- TAB 9: RIWAYAT PRESTASI -->
+                  <div class="tab-pane fade" id="gp-tab-prestasi">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-trophy"></i> Riwayat Prestasi</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPrestasi()"><i class="fas fa-plus me-1"></i> Tambah Prestasi</button>
+                      </div>
+                      <div id="gp-empty-prestasi" class="dyn-empty-info">Belum ada riwayat prestasi.</div>
+                      <div id="gp-list-prestasi"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 10: RIWAYAT PENGHARGAAN -->
+                  <div class="tab-pane fade" id="gp-tab-penghargaan">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-award"></i> Riwayat Penghargaan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPenghargaan()"><i class="fas fa-plus me-1"></i> Tambah Penghargaan</button>
+                      </div>
+                      <div id="gp-empty-penghargaan" class="dyn-empty-info">Belum ada riwayat penghargaan.</div>
+                      <div id="gp-list-penghargaan"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 11: RIWAYAT HASIL KARYA -->
+                  <div class="tab-pane fade" id="gp-tab-karya">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-book-open"></i> Riwayat Hasil Karya</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuKarya()"><i class="fas fa-plus me-1"></i> Tambah Hasil Karya</button>
+                      </div>
+                      <div id="gp-empty-karya" class="dyn-empty-info">Belum ada riwayat hasil karya.</div>
+                      <div id="gp-list-karya"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 12: RIWAYAT DIKLAT -->
+                  <div class="tab-pane fade" id="gp-tab-diklat">
+                    <div class="guru-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-certificate"></i> Riwayat Diklat / Seminar / Workshop / Bimtek</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuDiklat()"><i class="fas fa-plus me-1"></i> Tambah Diklat</button>
+                      </div>
+                      <div id="gp-empty-diklat" class="dyn-empty-info">Belum ada riwayat diklat.</div>
+                      <div id="gp-list-diklat"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 13: DATA KELUARGA -->
+                  <div class="tab-pane fade" id="gp-tab-keluarga">
                     <div class="guru-section-box">
                       <div class="guru-section-title"><i class="fas fa-ring"></i> Data Suami / Istri</div>
-                      <div class="row g-3">
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Nama Suami / Istri</label>
-                          <input type="text" class="form-control" id="pasangan-nama">
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="guru-form-label">Nama Suami/Istri</label><input type="text" class="form-control" id="gp-namaPasangan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tempat Lahir Pasangan</label><input type="text" class="form-control" id="gp-tempatLahirPasangan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tgl Lahir Pasangan</label><input type="date" class="form-control" id="gp-tglLahirPasangan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">NIP / NIK Pasangan</label><input type="text" class="form-control" id="gp-nipNikPasangan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Pekerjaan Pasangan</label><input type="text" class="form-control" id="gp-pekerjaanPasangan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tgl Perkawinan</label><input type="date" class="form-control" id="gp-tglPerkawinan"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Istri/Suami Ke</label><input type="text" class="form-control" id="gp-pasanganKe"></div>
+                        <div class="col-md-8"><label class="guru-form-label">Penghasilan Pasangan</label><input type="text" class="form-control" id="gp-penghasilanPasangan"></div>
+                      </div>
+
+                      <div class="guru-sub-divider">Data Ayah Pegawai</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="guru-form-label">NIK Ayah</label><input type="text" class="form-control" id="gp-nikAyah"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Nama Ayah</label><input type="text" class="form-control" id="gp-namaAyah"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tempat Lahir Ayah</label><input type="text" class="form-control" id="gp-tempatLahirAyah"></div>
+                        <div class="col-md-6"><label class="guru-form-label">Tgl Lahir Ayah</label><input type="date" class="form-control" id="gp-tglLahirAyah"></div>
+                        <div class="col-md-6">
+                          <label class="guru-form-label">Status Ayah</label>
+                          <select class="form-select" id="gp-statusAyah">
+                            <option value="">-- Pilih --</option>
+                            <option value="Masih Hidup">Masih Hidup</option>
+                            <option value="Meninggal">Meninggal</option>
+                          </select>
                         </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="pasangan-tempat">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="pasangan-tgl">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIP / NIK</label>
-                          <input type="text" class="form-control" id="pasangan-nipnik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Pekerjaan</label>
-                          <input type="text" class="form-control" id="pasangan-pekerjaan">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Perkawinan</label>
-                          <input type="date" class="form-control" id="pasangan-tgl-kawin">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Istri / Suami Ke</label>
-                          <input type="number" min="1" class="form-control" id="pasangan-ke">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Penghasilan</label>
-                          <input type="number" min="0" class="form-control" id="pasangan-penghasilan">
+                      </div>
+
+                      <div class="guru-sub-divider">Data Ibu Pegawai</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="guru-form-label">NIK Ibu</label><input type="text" class="form-control" id="gp-nikIbu"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Nama Ibu</label><input type="text" class="form-control" id="gp-namaIbu"></div>
+                        <div class="col-md-4"><label class="guru-form-label">Tempat Lahir Ibu</label><input type="text" class="form-control" id="gp-tempatLahirIbu"></div>
+                        <div class="col-md-6"><label class="guru-form-label">Tgl Lahir Ibu</label><input type="date" class="form-control" id="gp-tglLahirIbu"></div>
+                        <div class="col-md-6">
+                          <label class="guru-form-label">Status Ibu</label>
+                          <select class="form-select" id="gp-statusIbu">
+                            <option value="">-- Pilih --</option>
+                            <option value="Masih Hidup">Masih Hidup</option>
+                            <option value="Meninggal">Meninggal</option>
+                          </select>
                         </div>
                       </div>
                     </div>
 
                     <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-user-friends"></i> Data Orang Tua Pegawai</div>
-                      <div class="guru-sub-divider mt-0 pt-0 border-0"><i class="fas fa-male me-1"></i> Data Ayah</div>
-                      <div class="row g-3 mb-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIK Ayah</label>
-                          <input type="text" class="form-control" id="ortu-ayah-nik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Nama Orang Tua (Ayah)</label>
-                          <input type="text" class="form-control" id="ortu-ayah-nama">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="ortu-ayah-tempat">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="ortu-ayah-tgl">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Status</label>
-                          <select class="form-select" id="ortu-ayah-status">
-                            <option value="">-- Pilih --</option>
-                            <option value="Masih Hidup">Masih Hidup</option>
-                            <option value="Meninggal">Meninggal</option>
-                          </select>
-                        </div>
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="guru-section-title mb-0"><i class="fas fa-child"></i> Data Anak (12 Kolom Sinkron Profil)</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuAnak()"><i class="fas fa-plus me-1"></i> Tambah Anak</button>
                       </div>
-
-                      <div class="guru-sub-divider"><i class="fas fa-female me-1"></i> Data Ibu</div>
-                      <div class="row g-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIK Ibu</label>
-                          <input type="text" class="form-control" id="ortu-ibu-nik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Nama Orang Tua (Ibu)</label>
-                          <input type="text" class="form-control" id="ortu-ibu-nama">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="ortu-ibu-tempat">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="ortu-ibu-tgl">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Status</label>
-                          <select class="form-select" id="ortu-ibu-status">
-                            <option value="">-- Pilih --</option>
-                            <option value="Masih Hidup">Masih Hidup</option>
-                            <option value="Meninggal">Meninggal</option>
-                          </select>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-child me-1"></i> Data Anak</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-tambah-anak">
-                          <i class="fas fa-plus me-1"></i> Tambah Anak
-                        </button>
-                      </div>
-                      <div id="container-data-anak">
-                        <div class="dyn-empty-info" id="empty-anak-info">Belum ada data anak. Klik "Tambah Anak" untuk menambahkan.</div>
-                      </div>
+                      <div id="gp-empty-anak" class="dyn-empty-info">Belum ada data anak.</div>
+                      <div id="gp-list-anak"></div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="modal-footer bg-light px-4 py-3">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold btn-simpan-guru-action" id="btn-simpan-guru">
-                  <i class="fas fa-save me-1"></i> Simpan Data Guru
-                </button>
+              <div class="modal-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-muted">
+                  <i class="fas fa-lightbulb text-warning me-1"></i>
+                  Gunakan <b>Simpan Tab Ini</b> di bawah tiap tab untuk menyimpan tanpa menutup jendela, atau <b>Simpan Semua &amp; Tutup</b>.
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+                  <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold" id="btnSimpanGuruPro" onclick="simpanDataGuruForm(event)">
+                    <i class="fas fa-save me-1"></i> Simpan Semua &amp; Tutup
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
       </div>
+    `;
 
+    if (!document.getElementById('modalProfilGuruPro')) {
+      wrapper.innerHTML += `
       <!-- 2. MODAL LIHAT PROFIL LENGKAP GURU -->
-      <div class="modal fade guru-modal" id="modalProfilGuruPro" tabindex="-1" aria-hidden="true">
+      <div class="modal fade guru-modal" id="modalProfilGuruPro" tabindex="-1">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-id-badge me-2"></i>Profil Lengkap Guru</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-address-card me-2"></i>Profil Lengkap Guru</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4" id="body-profil-guru-pro"></div>
-            <div class="modal-footer bg-light px-4 py-3">
-              <button type="button" class="btn btn-outline-dark rounded-pill px-3" id="btn-cetak-profil-guru">
-                <i class="fas fa-print me-1"></i> Cetak Profil
-              </button>
-              <button type="button" class="btn btn-warning rounded-pill px-3 fw-semibold" id="btn-edit-dari-profil">
-                <i class="fas fa-edit me-1"></i> Edit Data
-              </button>
-              <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+            <div class="modal-body p-3 p-md-4" id="bodyProfilGuruPro"></div>
+            <div class="modal-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary rounded-pill px-3 fw-semibold" id="btnCetakDariProfil">
+                  <i class="fas fa-print me-1"></i> Cetak A4
+                </button>
+                <button type="button" class="btn btn-danger rounded-pill px-3 fw-semibold" id="btnPdfDariProfil">
+                  <i class="fas fa-file-pdf me-1"></i> Unduh PDF
+                </button>
+                <button type="button" class="btn btn-success rounded-pill px-3 fw-semibold" id="btnExcelDariProfil">
+                  <i class="fas fa-file-excel me-1"></i> Unduh Excel
+                </button>
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-warning rounded-pill px-4 fw-semibold" id="btnEditDariProfil">
+                  <i class="fas fa-edit me-1"></i> Edit Data Ini
+                </button>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
+      `;
+    }
 
-      <!-- 3. MODAL IMPOR EXCEL DATA GURU -->
-      <div class="modal fade guru-modal" id="modalImporGuruPro" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    if (!document.getElementById('modalImporGuruPro')) {
+      wrapper.innerHTML += `
+      <!-- 3. MODAL IMPOR EXCEL MULTI-SHEET -->
+      <div class="modal fade guru-modal" id="modalImporGuruPro" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-file-import me-2"></i>Impor Data Guru dari Excel</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body p-4">
-              <div class="impor-dropzone mb-3" id="impor-dropzone-area">
-                <i class="fas fa-file-excel fa-3x text-success mb-2"></i>
-                <h6 class="fw-bold mb-1">Pilih File Excel Template SI IPIN (.xlsx)</h6>
-                <p class="text-muted small mb-2">Mendukung 8 sheet lengkap (<strong>Data_Guru</strong>, <strong>Riwayat_Pendidikan</strong>, <strong>Riwayat_Pekerjaan</strong>, <strong>Riwayat_Prestasi</strong>, <strong>Riwayat_Penghargaan</strong>, <strong>Riwayat_Hasil_Karya</strong>, <strong>Riwayat_Diklat</strong>, <strong>Data_Anak</strong>).<br>Jika <strong>Kode Guru, NIP, dan NIK</strong> sama dengan data yang sudah ada, data akan otomatis <strong>diperbarui (UPDATE)</strong> tanpa duplikasi.</p>
-                <input type="file" id="input-file-impor-guru" accept=".xlsx,.xls" class="d-none">
-                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="document.getElementById('input-file-impor-guru').click()">
-                  <i class="fas fa-folder-open me-1"></i> Pilih File Excel
-                </button>
+              <div>
+                <h5 class="modal-title fw-bold mb-0"><i class="fas fa-file-excel me-2"></i>Impor &amp; Pengajuan Perubahan Data Guru (12 Sheet)</h5>
+                <div class="small" style="opacity:.85;">Kode Guru / NIP / NIK sama &rarr; Ajukan Perubahan &bull; Kode Guru, NIP, NIK baru &rarr; Tambah Data Baru</div>
               </div>
-              <div id="impor-preview-box" class="d-none">
-                <div class="alert alert-info py-2 px-3 small mb-2" id="impor-summary-text"></div>
-                <div class="table-responsive" style="max-height:300px;">
-                  <table class="table table-sm table-bordered align-middle mb-0 small">
-                    <thead class="table-light">
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded-3 bg-light border">
+                <div class="small text-muted">
+                  <i class="fas fa-file-download text-primary me-1"></i>
+                  <b>Unduh Template Excel (12 Sheet Sinkron Profil):</b> pilih <b>Kosongan</b> untuk input guru baru, atau <b>Template + Data Guru</b> untuk ajukan perubahan data eksisting.
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" onclick="downloadTemplateGuru('kosong')">
+                    <i class="fas fa-file me-1"></i> Template Kosongan
+                  </button>
+                  <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold" onclick="downloadTemplateGuru('isi')">
+                    <i class="fas fa-users me-1"></i> Template + Data Guru
+                  </button>
+                </div>
+              </div>
+
+              <label for="inputFileImporGuru" class="impor-dropzone d-block mb-3">
+                <i class="fas fa-cloud-upload-alt fa-2x text-primary mb-2"></i>
+                <div class="fw-bold">Klik untuk memilih file Excel (.xlsx)</div>
+                <div class="small text-muted">Sistem otomatis mendeteksi data baru &amp; rincian perubahan berdasarkan Kode Guru, NIP, atau NIK.</div>
+                <input type="file" id="inputFileImporGuru" accept=".xlsx,.xls" class="d-none">
+              </label>
+
+              <div class="form-check form-switch mb-2 d-none" id="impor-opt-wrap">
+                <input class="form-check-input" type="checkbox" id="chkImporOverwriteEmpty" onchange="recalcPreviewImporGuru()">
+                <label class="form-check-label small text-muted" for="chkImporOverwriteEmpty">
+                  Izinkan sel kosong di Excel menghapus nilai lama (nonaktifkan jika hanya mengubah sebagian kolom)
+                </label>
+              </div>
+
+              <div id="impor-guru-status" class="mb-2"></div>
+              <div id="impor-guru-preview-wrap" class="d-none">
+                <div class="table-responsive">
+                  <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light text-nowrap">
                       <tr>
-                        <th>Aksi</th>
+                        <th class="text-center" style="width:38px;">
+                          <input type="checkbox" class="form-check-input" id="chkPilihSemuaImporGuru" onchange="togglePilihSemuaImporGuru(this.checked)" checked>
+                        </th>
+                        <th style="width:42px;">No</th>
+                        <th>Aksi &amp; Kecocokan</th>
                         <th>Kode</th>
                         <th>Nama Lengkap</th>
-                        <th>NIP</th>
-                        <th>NIK</th>
-                        <th>Status</th>
-                        <th>Ringkasan Riwayat &amp; Anak</th>
+                        <th>NIP / NIK</th>
+                        <th>Rincian Perubahan / Ringkasan</th>
                       </tr>
                     </thead>
-                    <tbody id="impor-preview-tbody"></tbody>
+                    <tbody id="body-preview-impor-guru"></tbody>
                   </table>
                 </div>
               </div>
             </div>
-            <div class="modal-footer bg-light px-4 py-3">
-              <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-              <button type="button" class="btn btn-success rounded-pill px-4 fw-semibold" id="btn-proses-impor-guru" disabled>
-                <i class="fas fa-cloud-upload-alt me-1"></i> Simpan ke Firestore
+            <div class="modal-footer bg-light">
+              <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+              <button type="button" class="btn btn-success rounded-pill px-4 fw-bold d-none" id="btnProsesImporGuru" onclick="prosesSimpanImporFirestore()">
+                <i class="fas fa-database me-1"></i> Terapkan Impor
               </button>
             </div>
           </div>
         </div>
       </div>
-    `;
+      `;
+    }
+
     document.body.appendChild(wrapper);
-    document.querySelectorAll('#formGuruPro .tab-pane').forEach(pane => {
+  }
+
+  // ==========================================================================
+  // 6. KARTU DINAMIS & KALKULASI OTOMATIS FORM
+  // ==========================================================================
+  function updateAutoFieldsInForm() {
+    const tmtCapeg = getValGuru('gp-tmtCapeg');
+    const mkCpnsThn = getValGuru('gp-mkCpnsTahun');
+    const mkCpnsBln = getValGuru('gp-mkCpnsBulan');
+    const tglLahir = getValGuru('gp-tanggalLahir');
+
+    const hasMkInput = Boolean(tmtCapeg || mkCpnsThn || mkCpnsBln);
+    const mk = hasMkInput ? hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln) : { tahun: '', bulan: '' };
+    const bup = hitungBUPGuru(tglLahir);
+
+    setValGuru('gp-mkKeseluruhanTahun', mk.tahun);
+    setValGuru('gp-mkKeseluruhanBulan', mk.bulan);
+    setValGuru('gp-bupBulan', bup.bulan);
+    setValGuru('gp-bupTahun', bup.tahun);
+  }
+
+  function updateStatusLainnyaVisibility() {
+    const st = getValGuru('gp-status');
+    const wrap = qGuru('#gp-wrap-statusLainnya');
+    if (wrap) wrap.classList.toggle('d-none', st !== 'Lainnya');
+  }
+
+  function refreshNomorDanBadge(containerId, emptyId, badgeId, labelPrefix) {
+    const cont = qGuru(`#${containerId}`);
+    const empty = qGuru(`#${emptyId}`);
+    const badge = qGuru(`#${badgeId}`);
+    if (!cont) return;
+    const cards = cont.querySelectorAll('.dyn-item-card');
+    cards.forEach((c, idx) => {
+      const ttl = c.querySelector('.dyn-card-num');
+      if (ttl) ttl.textContent = `${labelPrefix} #${idx + 1}`;
+    });
+    if (empty) empty.classList.toggle('d-none', cards.length > 0);
+    if (badge) badge.textContent = cards.length;
+  }
+
+  function refreshSemuaBadgeForm() {
+    refreshNomorDanBadge('gp-list-pendidikan', 'gp-empty-pendidikan', 'gp-badge-cnt-pendidikan', 'Pendidikan');
+    refreshNomorDanBadge('gp-list-pekerjaan', 'gp-empty-pekerjaan', 'gp-badge-cnt-pekerjaan', 'Kepangkatan');
+    refreshNomorDanBadge('gp-list-kgb', 'gp-empty-kgb', 'gp-badge-cnt-kgb', 'Gaji Berkala');
+    refreshNomorDanBadge('gp-list-jabatan', 'gp-empty-jabatan', 'gp-badge-cnt-jabatan', 'Jabatan');
+    refreshNomorDanBadge('gp-list-mutasi', 'gp-empty-mutasi', 'gp-badge-cnt-mutasi', 'Mutasi');
+    refreshNomorDanBadge('gp-list-pak', 'gp-empty-pak', 'gp-badge-cnt-pak', 'PAK');
+    refreshNomorDanBadge('gp-list-prestasi', 'gp-empty-prestasi', 'gp-badge-cnt-prestasi', 'Prestasi');
+    refreshNomorDanBadge('gp-list-penghargaan', 'gp-empty-penghargaan', 'gp-badge-cnt-penghargaan', 'Penghargaan');
+    refreshNomorDanBadge('gp-list-karya', 'gp-empty-karya', 'gp-badge-cnt-karya', 'Karya');
+    refreshNomorDanBadge('gp-list-diklat', 'gp-empty-diklat', 'gp-badge-cnt-diklat', 'Diklat');
+    refreshNomorDanBadge('gp-list-anak', 'gp-empty-anak', 'gp-badge-cnt-anak', 'Anak');
+  }
+
+  function hapusKartuDinamis(btn) {
+    const card = btn.closest('.dyn-item-card');
+    if (!card) return;
+    const parentId = card.parentElement ? card.parentElement.id : '';
+    card.remove();
+    refreshSemuaBadgeForm();
+    if (parentId === 'gp-list-jabatan') hitungUlangMkJabatanDiForm();
+    if (parentId === 'gp-list-pak') refreshSimulasiPakDiForm();
+  }
+
+  // --- 3. PENDIDIKAN ---
+  function tambahKartuPendidikan(data = {}) {
+    const cont = qGuru('#gp-list-pendidikan');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Pendidikan</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-3"><label class="guru-form-label">Tingkat Pendidikan</label><select class="form-select form-select-sm f-tingkat">${buildSelectOptions(TINGKAT_PENDIDIKAN_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-4"><label class="guru-form-label">Jurusan</label><input type="text" class="form-control form-control-sm f-jurusan" value="${escHtml(data.jurusan)}"></div>
+        <div class="col-md-5"><label class="guru-form-label">Nama Perguruan Tinggi/Sekolah</label><input type="text" class="form-control form-control-sm f-namaSekolah" value="${escHtml(data.namaSekolah)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tahun Mulai</label><input type="text" class="form-control form-control-sm f-tahunMulai" value="${escHtml(data.tahunMulai)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tahun Lulus</label><input type="text" class="form-control form-control-sm f-tahunLulus" value="${escHtml(data.tahunLulus)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">No. Ijazah</label><input type="text" class="form-control form-control-sm f-noIjazah" value="${escHtml(data.noIjazah)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Tempat</label><input type="text" class="form-control form-control-sm f-tempat" value="${escHtml(data.tempat)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Pejabat Penandatangan</label><input type="text" class="form-control form-control-sm f-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Gelar Depan</label><input type="text" class="form-control form-control-sm f-gelarDepan" value="${escHtml(data.gelarDepan)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Gelar Belakang</label><input type="text" class="form-control form-control-sm f-gelarBelakang" value="${escHtml(data.gelarBelakang)}"></div>
+      </div>`;
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPendidikanDariForm() {
+    const out = [];
+    qaGuru('#gp-list-pendidikan .dyn-item-card').forEach(c => {
+      const obj = {
+        tingkat: str(c.querySelector('.f-tingkat')?.value),
+        jurusan: str(c.querySelector('.f-jurusan')?.value),
+        namaSekolah: str(c.querySelector('.f-namaSekolah')?.value),
+        tahunMulai: str(c.querySelector('.f-tahunMulai')?.value),
+        tahunLulus: str(c.querySelector('.f-tahunLulus')?.value),
+        noIjazah: str(c.querySelector('.f-noIjazah')?.value),
+        tempat: str(c.querySelector('.f-tempat')?.value),
+        pejabat: str(c.querySelector('.f-pejabat')?.value),
+        gelarDepan: str(c.querySelector('.f-gelarDepan')?.value),
+        gelarBelakang: str(c.querySelector('.f-gelarBelakang')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 4. KEPANGKATAN (ADAPTIF PNS / PPPK / THL / LAINNYA) ---
+  function tambahKartuPekerjaan(data = {}) {
+    const cont = qGuru('#gp-list-pekerjaan');
+    if (!cont) return;
+    const statusUtama = getValGuru('gp-status');
+    const skema = inferKategoriGolongan(data.golongan, data.skema || data.kategori, statusUtama);
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-indigo';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Kepangkatan</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="guru-form-label">Skema</label><select class="form-select form-select-sm f-skema">${buildSelectOptions(STATUS_KEPEGAWAIAN_OPTS, skema)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Gol / Ruang</label><div class="wrap-f-golongan">${renderGolonganControlHtml(skema, data.golongan)}</div></div>
+        <div class="col-md-3"><label class="guru-form-label">Pangkat</label><input type="text" class="form-control form-control-sm f-pangkat" value="${escHtml(data.pangkat || getPangkatDariGol(skema, data.golongan))}"></div>
+        <div class="col-md-2"><label class="guru-form-label">TMT Gol Mulai</label><input type="date" class="form-control form-control-sm f-tmtMulai" value="${escHtml(data.tmtMulai)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">TMT Gol Selesai</label><input type="date" class="form-control form-control-sm f-tmtSelesai" value="${escHtml(data.tmtSelesai)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Gaji Pokok</label><input type="text" class="form-control form-control-sm f-gajiPokok" value="${escHtml(data.gajiPokok)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">MK (Thn)</label><input type="number" min="0" class="form-control form-control-sm f-mkTahun" value="${escHtml(data.mkTahun)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">MK (Bln)</label><input type="number" min="0" max="11" class="form-control form-control-sm f-mkBulan" value="${escHtml(data.mkBulan)}"></div>
+        <div class="col-md-5"><label class="guru-form-label">Pejabat yang Mengangkat</label><input type="text" class="form-control form-control-sm f-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">No. SK</label><input type="text" class="form-control form-control-sm f-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tanggal SK</label><input type="date" class="form-control form-control-sm f-tglSk" value="${escHtml(data.tglSk)}"></div>
+        <div class="col-md-5"><label class="guru-form-label">Unit Kerja</label><input type="text" class="form-control form-control-sm f-unitKerja" value="${escHtml(data.unitKerja)}"></div>
+        <div class="col-md-12"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+
+    const selSkema = div.querySelector('.f-skema');
+    const wrapGol = div.querySelector('.wrap-f-golongan');
+    const inpPkt = div.querySelector('.f-pangkat');
+
+    const bindGolListener = () => {
+      const elGol = wrapGol.querySelector('.f-golongan');
+      if (!elGol) return;
+      elGol.addEventListener('change', () => {
+        const autoPkt = getPangkatDariGol(selSkema.value, elGol.value);
+        if (autoPkt) inpPkt.value = autoPkt;
+      });
+    };
+    bindGolListener();
+
+    selSkema.addEventListener('change', () => {
+      wrapGol.innerHTML = renderGolonganControlHtml(selSkema.value, '');
+      inpPkt.value = '';
+      bindGolListener();
+    });
+
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPekerjaanDariForm() {
+    const out = [];
+    qaGuru('#gp-list-pekerjaan .dyn-item-card').forEach(c => {
+      const skema = str(c.querySelector('.f-skema')?.value);
+      const obj = {
+        skema,
+        kategori: skema,
+        golongan: str(c.querySelector('.f-golongan')?.value),
+        pangkat: str(c.querySelector('.f-pangkat')?.value),
+        tmtMulai: str(c.querySelector('.f-tmtMulai')?.value),
+        tmtSelesai: str(c.querySelector('.f-tmtSelesai')?.value),
+        gajiPokok: str(c.querySelector('.f-gajiPokok')?.value),
+        mkTahun: str(c.querySelector('.f-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.f-mkBulan')?.value),
+        pejabat: str(c.querySelector('.f-pejabat')?.value),
+        noSk: str(c.querySelector('.f-noSk')?.value),
+        tglSk: str(c.querySelector('.f-tglSk')?.value),
+        unitKerja: str(c.querySelector('.f-unitKerja')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (obj.golongan || obj.pangkat || obj.noSk || obj.tmtMulai || obj.unitKerja || obj.gajiPokok) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 5. GAJI BERKALA (KGB) (ADAPTIF PNS / PPPK / THL / LAINNYA) ---
+  function tambahKartuKgb(data = {}) {
+    const cont = qGuru('#gp-list-kgb');
+    if (!cont) return;
+    const statusUtama = getValGuru('gp-status');
+    const skema = inferKategoriGolongan(data.golongan, data.skema, statusUtama);
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-emerald';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Gaji Berkala</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="guru-form-label">Skema</label><select class="form-select form-select-sm f-skema">${buildSelectOptions(STATUS_KEPEGAWAIAN_OPTS, skema)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Gol / Ruang</label><div class="wrap-f-golongan">${renderGolonganControlHtml(skema, data.golongan)}</div></div>
+        <div class="col-md-4"><label class="guru-form-label">No. SK</label><input type="text" class="form-control form-control-sm f-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tgl SK</label><input type="date" class="form-control form-control-sm f-tglSk" value="${escHtml(data.tglSk)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">TMT SK</label><input type="date" class="form-control form-control-sm f-tmtSk" value="${escHtml(data.tmtSk)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Gaji Pokok</label><input type="text" class="form-control form-control-sm f-gajiPokok" value="${escHtml(data.gajiPokok)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">MK (Thn)</label><input type="number" min="0" class="form-control form-control-sm f-mkTahun" value="${escHtml(data.mkTahun)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">MK (Bln)</label><input type="number" min="0" max="11" class="form-control form-control-sm f-mkBulan" value="${escHtml(data.mkBulan)}"></div>
+      </div>`;
+    const selSkema = div.querySelector('.f-skema');
+    const wrapGol = div.querySelector('.wrap-f-golongan');
+    selSkema.addEventListener('change', () => {
+      wrapGol.innerHTML = renderGolonganControlHtml(selSkema.value, '');
+    });
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilKgbDariForm() {
+    const out = [];
+    qaGuru('#gp-list-kgb .dyn-item-card').forEach(c => {
+      const obj = {
+        skema: str(c.querySelector('.f-skema')?.value),
+        golongan: str(c.querySelector('.f-golongan')?.value),
+        noSk: str(c.querySelector('.f-noSk')?.value),
+        tglSk: str(c.querySelector('.f-tglSk')?.value),
+        tmtSk: str(c.querySelector('.f-tmtSk')?.value),
+        gajiPokok: str(c.querySelector('.f-gajiPokok')?.value),
+        mkTahun: str(c.querySelector('.f-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.f-mkBulan')?.value)
+      };
+      if (obj.golongan || obj.noSk || obj.tmtSk || obj.gajiPokok) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 6. RIWAYAT JABATAN (+ AUTO MK JABATAN & RINGKASAN IDENTIK PROFIL) ---
+  function hitungUlangMkJabatanDiForm() {
+    const cards = qaGuru('#gp-list-jabatan .dyn-item-card');
+    const rows = cards.map(c => ({
+      card: c,
+      jabatan: str(c.querySelector('.f-jabatan')?.value),
+      tmtJabatan: str(c.querySelector('.f-tmtJabatan')?.value)
+    }));
+    const arr = rows.map(r => ({ jabatan: r.jabatan, tmtJabatan: r.tmtJabatan, mkTahun: '', mkBulan: '' }));
+    hitungUlangMkRiwayatJabatan(arr);
+    rows.forEach((r, i) => {
+      const inpT = r.card.querySelector('.f-mkTahun');
+      const inpB = r.card.querySelector('.f-mkBulan');
+      if (inpT) inpT.value = arr[i].mkTahun;
+      if (inpB) inpB.value = arr[i].mkBulan;
+    });
+    const wrap = qGuru('#gp-form-jabatan-ringkasan-wrap');
+    if (wrap) {
+      wrap.innerHTML = renderPanelRingkasanJabatanGuru(arr, 'form-jabatan-ringkasan');
+    }
+  }
+
+  function tambahKartuJabatan(data = {}) {
+    const cont = qGuru('#gp-list-jabatan');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-cyan';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Jabatan</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="guru-form-label">Jabatan</label><input type="text" class="form-control form-control-sm f-jabatan" value="${escHtml(data.jabatan)}" placeholder="Misal: Guru Ahli Muda"></div>
+        <div class="col-md-2"><label class="guru-form-label">TMT Jabatan</label><input type="date" class="form-control form-control-sm f-tmtJabatan" value="${escHtml(data.tmtJabatan)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tanggal SK</label><input type="date" class="form-control form-control-sm f-tglSk" value="${escHtml(data.tglSk)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">No. SK</label><input type="text" class="form-control form-control-sm f-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">MK Jabatan (Thn) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control form-control-sm guru-auto-field f-mkTahun" value="${escHtml(data.mkTahun)}" readonly></div>
+        <div class="col-md-3"><label class="guru-form-label">MK Jabatan (Bln) <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control form-control-sm guru-auto-field f-mkBulan" value="${escHtml(data.mkBulan)}" readonly></div>
+      </div>`;
+    div.querySelector('.f-tmtJabatan').addEventListener('change', hitungUlangMkJabatanDiForm);
+    div.querySelector('.f-jabatan').addEventListener('input', hitungUlangMkJabatanDiForm);
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+    hitungUlangMkJabatanDiForm();
+  }
+
+  function ambilJabatanDariForm() {
+    const out = [];
+    qaGuru('#gp-list-jabatan .dyn-item-card').forEach(c => {
+      const obj = {
+        jabatan: str(c.querySelector('.f-jabatan')?.value),
+        tmtJabatan: str(c.querySelector('.f-tmtJabatan')?.value),
+        tglSk: str(c.querySelector('.f-tglSk')?.value),
+        noSk: str(c.querySelector('.f-noSk')?.value),
+        mkTahun: str(c.querySelector('.f-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.f-mkBulan')?.value)
+      };
+      if (obj.jabatan || obj.tmtJabatan || obj.noSk) out.push(obj);
+    });
+    return hitungUlangMkRiwayatJabatan(out);
+  }
+
+  // --- 7. RIWAYAT MUTASI ---
+  function tambahKartuMutasi(data = {}) {
+    const cont = qGuru('#gp-list-mutasi');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-teal';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Mutasi</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="guru-form-label">Unit Kerja Asal</label><input type="text" class="form-control form-control-sm f-unitKerjaAsal" value="${escHtml(data.unitKerjaAsal)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Unit Kerja Baru</label><input type="text" class="form-control form-control-sm f-unitKerjaBaru" value="${escHtml(data.unitKerjaBaru)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">TMT Mutasi</label><input type="date" class="form-control form-control-sm f-tmtMutasi" value="${escHtml(data.tmtMutasi)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tgl SK</label><input type="date" class="form-control form-control-sm f-tglSk" value="${escHtml(data.tglSk)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">No. SK</label><input type="text" class="form-control form-control-sm f-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Pejabat Penandatangan SK</label><input type="text" class="form-control form-control-sm f-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilMutasiDariForm() {
+    const out = [];
+    qaGuru('#gp-list-mutasi .dyn-item-card').forEach(c => {
+      const obj = {
+        unitKerjaAsal: str(c.querySelector('.f-unitKerjaAsal')?.value),
+        unitKerjaBaru: str(c.querySelector('.f-unitKerjaBaru')?.value),
+        tmtMutasi: str(c.querySelector('.f-tmtMutasi')?.value),
+        tglSk: str(c.querySelector('.f-tglSk')?.value),
+        noSk: str(c.querySelector('.f-noSk')?.value),
+        pejabat: str(c.querySelector('.f-pejabat')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 8. RIWAYAT ANGKA KREDIT (PAK) ---
+  function tambahKartuPak(data = {}) {
+    const cont = qGuru('#gp-list-pak');
+    if (!cont) return;
+    const calc = hitungNilaiPakBaris(data.golongan, data.periodePak, data.predikat);
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-violet';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">PAK</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="guru-form-label">Golongan (PNS)</label><select class="form-select form-select-sm f-golongan">${buildSelectOptions(GOLONGAN_PNS_OPTS, data.golongan)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Jabatan Guru <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control form-control-sm guru-auto-field f-jabatan" value="${escHtml(calc.jabatan || data.jabatan)}" readonly></div>
+        <div class="col-md-2"><label class="guru-form-label">Tahun PAK</label><input type="text" class="form-control form-control-sm f-tahunPak" value="${escHtml(data.tahunPak)}" placeholder="2025"></div>
+        <div class="col-md-2"><label class="guru-form-label">Periode PAK</label><select class="form-select form-select-sm f-periodePak">${buildSelectOptions(PERIODE_PAK_OPTS, data.periodePak)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Predikat</label><select class="form-select form-select-sm f-predikat">${buildSelectOptions(PREDIKAT_PAK_OPTS, data.predikat)}</select></div>
+        <div class="col-md-2"><label class="guru-form-label">Nilai PAK <span class="badge bg-info text-dark">Auto</span></label><input type="text" class="form-control form-control-sm guru-auto-field f-nilaiPak" value="${escHtml(calc.nilai || data.nilaiPak)}" readonly></div>
+        <div class="col-md-2"><label class="guru-form-label">Total Kumulatif PAK</label><input type="text" class="form-control form-control-sm f-totalKumulatif" value="${escHtml(data.totalKumulatif)}" placeholder="Misal: 75.5"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tgl PAK</label><input type="date" class="form-control form-control-sm f-tglPak" value="${escHtml(data.tglPak)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">No. SK PAK</label><input type="text" class="form-control form-control-sm f-noSkPak" value="${escHtml(data.noSkPak)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+
+    const recalc = () => {
+      const g = div.querySelector('.f-golongan').value;
+      const per = div.querySelector('.f-periodePak').value;
+      const pred = div.querySelector('.f-predikat').value;
+      const res = hitungNilaiPakBaris(g, per, pred);
+      div.querySelector('.f-jabatan').value = res.jabatan;
+      div.querySelector('.f-nilaiPak').value = res.nilai;
+      refreshSimulasiPakDiForm();
+    };
+    div.querySelector('.f-golongan').addEventListener('change', recalc);
+    div.querySelector('.f-periodePak').addEventListener('change', recalc);
+    div.querySelector('.f-predikat').addEventListener('change', recalc);
+    div.querySelector('.f-tahunPak').addEventListener('input', refreshSimulasiPakDiForm);
+    div.querySelector('.f-totalKumulatif').addEventListener('input', refreshSimulasiPakDiForm);
+
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+    refreshSimulasiPakDiForm();
+  }
+
+  function ambilPakDariForm() {
+    const out = [];
+    qaGuru('#gp-list-pak .dyn-item-card').forEach(c => {
+      const obj = {
+        golongan: str(c.querySelector('.f-golongan')?.value),
+        jabatan: str(c.querySelector('.f-jabatan')?.value),
+        tahunPak: str(c.querySelector('.f-tahunPak')?.value),
+        periodePak: str(c.querySelector('.f-periodePak')?.value),
+        predikat: str(c.querySelector('.f-predikat')?.value),
+        nilaiPak: str(c.querySelector('.f-nilaiPak')?.value),
+        totalKumulatif: str(c.querySelector('.f-totalKumulatif')?.value),
+        tglPak: str(c.querySelector('.f-tglPak')?.value),
+        noSkPak: str(c.querySelector('.f-noSkPak')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (obj.golongan || obj.tahunPak || obj.noSkPak || obj.totalKumulatif) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 9. PRESTASI ---
+  function tambahKartuPrestasi(data = {}) {
+    const cont = qGuru('#gp-list-prestasi');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-amber';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Prestasi</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="guru-form-label">Tahun</label><input type="text" class="form-control form-control-sm f-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Jenis Prestasi</label><input type="text" class="form-control form-control-sm f-jenis" value="${escHtml(data.jenis)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Nama Prestasi</label><input type="text" class="form-control form-control-sm f-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tingkat</label><select class="form-select form-select-sm f-tingkat">${buildSelectOptions(TINGKAT_PRESTASI_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Juara</label><input type="text" class="form-control form-control-sm f-juara" value="${escHtml(data.juara)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tanggal Sertifikat</label><input type="date" class="form-control form-control-sm f-tglSertifikat" value="${escHtml(data.tglSertifikat)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">No. Sertifikat</label><input type="text" class="form-control form-control-sm f-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPrestasiDariForm() {
+    const out = [];
+    qaGuru('#gp-list-prestasi .dyn-item-card').forEach(c => {
+      const obj = {
+        tahun: str(c.querySelector('.f-tahun')?.value),
+        jenis: str(c.querySelector('.f-jenis')?.value),
+        nama: str(c.querySelector('.f-nama')?.value),
+        tingkat: str(c.querySelector('.f-tingkat')?.value),
+        juara: str(c.querySelector('.f-juara')?.value),
+        tglSertifikat: str(c.querySelector('.f-tglSertifikat')?.value),
+        noSertifikat: str(c.querySelector('.f-noSertifikat')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 10. PENGHARGAAN ---
+  function tambahKartuPenghargaan(data = {}) {
+    const cont = qGuru('#gp-list-penghargaan');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-rose';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Penghargaan</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="guru-form-label">Tahun</label><input type="text" class="form-control form-control-sm f-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Jenis Penghargaan</label><input type="text" class="form-control form-control-sm f-jenis" value="${escHtml(data.jenis)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Nama Penghargaan</label><input type="text" class="form-control form-control-sm f-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tingkat</label><select class="form-select form-select-sm f-tingkat">${buildSelectOptions(TINGKAT_PRESTASI_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Juara/Predikat</label><input type="text" class="form-control form-control-sm f-juara" value="${escHtml(data.juara)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tanggal Sertifikat</label><input type="date" class="form-control form-control-sm f-tglSertifikat" value="${escHtml(data.tglSertifikat)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">No. Sertifikat</label><input type="text" class="form-control form-control-sm f-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPenghargaanDariForm() {
+    const out = [];
+    qaGuru('#gp-list-penghargaan .dyn-item-card').forEach(c => {
+      const obj = {
+        tahun: str(c.querySelector('.f-tahun')?.value),
+        jenis: str(c.querySelector('.f-jenis')?.value),
+        nama: str(c.querySelector('.f-nama')?.value),
+        tingkat: str(c.querySelector('.f-tingkat')?.value),
+        juara: str(c.querySelector('.f-juara')?.value),
+        tglSertifikat: str(c.querySelector('.f-tglSertifikat')?.value),
+        noSertifikat: str(c.querySelector('.f-noSertifikat')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  function tambahKartuKarya(data = {}) {
+    const cont = qGuru('#gp-list-karya');
+    if (!cont) return;
+    const isBelum = str(data.statusPublikasi) === 'Belum Dipublikasikan';
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-violet';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Karya</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-5"><label class="guru-form-label">Nama Hasil Karya</label><input type="text" class="form-control form-control-sm f-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tahun</label><input type="text" class="form-control form-control-sm f-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Status Publikasi</label><select class="form-select form-select-sm f-statusPublikasi">${buildSelectOptions(STATUS_PUBLIKASI_OPTS, data.statusPublikasi)}</select></div>
+        <div class="col-md-2"><label class="guru-form-label">Tgl Publikasi</label><input type="date" class="form-control form-control-sm f-tglPublikasi" value="${isBelum ? '' : escHtml(data.tglPublikasi)}" ${isBelum ? 'disabled' : ''}></div>
+      </div>`;
+
+    const selStatus = div.querySelector('.f-statusPublikasi');
+    const inpTgl = div.querySelector('.f-tglPublikasi');
+    if (selStatus && inpTgl) {
+      selStatus.addEventListener('change', () => {
+        const belum = selStatus.value === 'Belum Dipublikasikan';
+        if (belum) inpTgl.value = '';
+        inpTgl.disabled = belum;
+      });
+    }
+
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilKaryaDariForm() {
+    const out = [];
+    qaGuru('#gp-list-karya .dyn-item-card').forEach(c => {
+      const statusPublikasi = str(c.querySelector('.f-statusPublikasi')?.value);
+      const obj = {
+        nama: str(c.querySelector('.f-nama')?.value),
+        tahun: str(c.querySelector('.f-tahun')?.value),
+        statusPublikasi,
+        tglPublikasi: statusPublikasi === 'Belum Dipublikasikan'
+          ? ''
+          : str(c.querySelector('.f-tglPublikasi')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 12. DIKLAT ---
+  function tambahKartuDiklat(data = {}) {
+    const cont = qGuru('#gp-list-diklat');
+    if (!cont) return;
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-teal';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Diklat</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-5"><label class="guru-form-label">Nama Diklat/Seminar/Workshop/Bimtek</label><input type="text" class="form-control form-control-sm f-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Lama (JP)</label><input type="text" class="form-control form-control-sm f-lamaJp" value="${escHtml(data.lamaJp)}"></div>
+        <div class="col-md-2"><label class="guru-form-label">Tgl Pelaksanaan</label><input type="date" class="form-control form-control-sm f-tglPelaksanaan" value="${escHtml(data.tglPelaksanaan)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">No. Sertifikat</label><input type="text" class="form-control form-control-sm f-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tgl Sertifikat</label><input type="date" class="form-control form-control-sm f-tglSertifikat" value="${escHtml(data.tglSertifikat)}"></div>
+        <div class="col-md-5"><label class="guru-form-label">Penyelenggara</label><input type="text" class="form-control form-control-sm f-penyelenggara" value="${escHtml(data.penyelenggara)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Keterangan</label><input type="text" class="form-control form-control-sm f-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>`;
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilDiklatDariForm() {
+    const out = [];
+    qaGuru('#gp-list-diklat .dyn-item-card').forEach(c => {
+      const obj = {
+        nama: str(c.querySelector('.f-nama')?.value),
+        lamaJp: str(c.querySelector('.f-lamaJp')?.value),
+        tglPelaksanaan: str(c.querySelector('.f-tglPelaksanaan')?.value),
+        noSertifikat: str(c.querySelector('.f-noSertifikat')?.value),
+        tglSertifikat: str(c.querySelector('.f-tglSertifikat')?.value),
+        penyelenggara: str(c.querySelector('.f-penyelenggara')?.value),
+        keterangan: str(c.querySelector('.f-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 13. DATA ANAK (12 KOLOM RESMI SINKRON MODUL PROFIL PRO v2.3) ---
+  function tambahKartuAnak(data = {}) {
+    const cont = qGuru('#gp-list-anak');
+    if (!cont) return;
+    const isAngkat = str(data.statusAnak).includes('(aa)');
+    const div = document.createElement('div');
+    div.className = 'dyn-item-card accent-emerald';
+    div.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <strong class="small text-primary dyn-card-num">Anak</strong>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="hapusKartuDinamisGuru(this)"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="guru-form-label">Nama Anak</label><input type="text" class="form-control form-control-sm f-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">NIK Anak</label><input type="text" class="form-control form-control-sm f-nik" value="${escHtml(data.nik)}"></div>
+        <div class="col-md-4"><label class="guru-form-label">Tempat Lahir</label><input type="text" class="form-control form-control-sm f-tempatLahir" value="${escHtml(data.tempatLahir)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Tgl Lahir</label><input type="date" class="form-control form-control-sm f-tglLahir" value="${escHtml(data.tglLahir)}"></div>
+        <div class="col-md-3"><label class="guru-form-label">Status Anak</label><select class="form-select form-select-sm f-statusAnak">${buildSelectOptions(STATUS_ANAK_OPTS, data.statusAnak)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Dari Istri/Suami Ke</label><input type="text" class="form-control form-control-sm f-dariPasanganKe" value="${escHtml(data.dariPasanganKe)}" placeholder="Misal: 1"></div>
+        <div class="col-md-3"><label class="guru-form-label">Jenis Kelamin</label><select class="form-select form-select-sm f-jk">${buildSelectOptions(JK_OPTS, normJk(data.jk))}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Tunjangan</label><select class="form-select form-select-sm f-tunjangan">${buildSelectOptions(TUNJANGAN_ANAK_OPTS, normTunjanganAnak(data.tunjangan))}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Status Kawin</label><select class="form-select form-select-sm f-statusKawin">${buildSelectOptions(STATUS_KAWIN_ANAK_OPTS, data.statusKawin)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Status Bekerja</label><select class="form-select form-select-sm f-statusBekerja">${buildSelectOptions(STATUS_BEKERJA_ANAK_OPTS, data.statusBekerja)}</select></div>
+        <div class="col-md-3"><label class="guru-form-label">Status Sekolah/Kuliah</label><select class="form-select form-select-sm f-statusSekolah">${buildSelectOptions(STATUS_SEKOLAH_ANAK_OPTS, data.statusSekolah)}</select></div>
+        <div class="col-md-12"><label class="guru-form-label">Petugas Pengadilan Khusus (aa)</label><input type="text" class="form-control form-control-sm f-petugasPengadilan" value="${escHtml(data.petugasPengadilan)}" placeholder="${isAngkat ? 'No. Penetapan / Petugas Pengadilan' : 'Diisi khusus jika Anak Angkat (aa)'}"></div>
+      </div>`;
+
+    const selStatusAnak = div.querySelector('.f-statusAnak');
+    const inpPengadilan = div.querySelector('.f-petugasPengadilan');
+    if (selStatusAnak && inpPengadilan) {
+      selStatusAnak.addEventListener('change', () => {
+        inpPengadilan.placeholder = selStatusAnak.value.includes('(aa)')
+          ? 'No. Penetapan / Petugas Pengadilan'
+          : 'Diisi khusus jika Anak Angkat (aa)';
+      });
+    }
+
+    cont.appendChild(div);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilDaftarAnakDariForm() {
+    const out = [];
+    qaGuru('#gp-list-anak .dyn-item-card').forEach(c => {
+      const obj = {
+        nama: str(c.querySelector('.f-nama')?.value),
+        nik: str(c.querySelector('.f-nik')?.value),
+        tempatLahir: str(c.querySelector('.f-tempatLahir')?.value),
+        tglLahir: str(c.querySelector('.f-tglLahir')?.value),
+        statusAnak: str(c.querySelector('.f-statusAnak')?.value),
+        dariPasanganKe: str(c.querySelector('.f-dariPasanganKe')?.value),
+        jk: normJk(c.querySelector('.f-jk')?.value),
+        tunjangan: normTunjanganAnak(c.querySelector('.f-tunjangan')?.value),
+        statusKawin: str(c.querySelector('.f-statusKawin')?.value),
+        statusBekerja: str(c.querySelector('.f-statusBekerja')?.value),
+        statusSekolah: str(c.querySelector('.f-statusSekolah')?.value),
+        petugasPengadilan: str(c.querySelector('.f-petugasPengadilan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  function bindModalEvents() {
+    ['gp-tmtCapeg', 'gp-mkCpnsTahun', 'gp-mkCpnsBulan', 'gp-tanggalLahir'].forEach(id => {
+      const el = qGuru(`#${id}`);
+      if (el && !el.dataset.bound) {
+        el.dataset.bound = '1';
+        el.addEventListener('change', updateAutoFieldsInForm);
+        el.addEventListener('input', updateAutoFieldsInForm);
+      }
+    });
+
+    const stEl = qGuru('#gp-status');
+    if (stEl && !stEl.dataset.bound) {
+      stEl.dataset.bound = '1';
+      stEl.addEventListener('change', updateStatusLainnyaVisibility);
+    }
+
+    const fotoInput = qGuru('#gp-foto-input');
+    if (fotoInput && !fotoInput.dataset.bound) {
+      fotoInput.dataset.bound = '1';
+      fotoInput.addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageTo3x4DataUrl(file);
+          setFotoPreviewGuru(dataUrl);
+        } catch (err) {
+          alert(err.message || 'Gagal memproses foto.');
+        } finally {
+          e.target.value = '';
+        }
+      });
+    }
+
+    const imporInput = document.getElementById('inputFileImporGuru');
+    if (imporInput && !imporInput.dataset.bound) {
+      imporInput.dataset.bound = '1';
+      imporInput.addEventListener('change', handleFileImporSelected);
+    }
+
+    pasangTombolSimpanPerTab();
+  }
+
+  function pasangTombolSimpanPerTab() {
+    const modal = getModalGuruEl();
+    if (!modal) return;
+
+    const panes = modal.querySelectorAll('.tab-content > .tab-pane');
+    panes.forEach((pane, idx) => {
+      if (pane.querySelector('.guru-tab-savebar')) return;
+
+      const paneId = pane.id || `gp-tab-${idx + 1}`;
+      const navBtn = modal.querySelector(`#gp-form-tabs button[data-bs-target="#${paneId}"]`);
+      let tabLabel = `Tab ${idx + 1}`;
+      if (navBtn) {
+        const clone = navBtn.cloneNode(true);
+        clone.querySelectorAll('.tab-count-badge, i').forEach(el => el.remove());
+        const cleaned = clone.textContent.replace(/\s+/g, ' ').trim();
+        if (cleaned) tabLabel = cleaned;
+      }
+
       const bar = document.createElement('div');
-      bar.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top';
+      bar.className = 'guru-tab-savebar';
       bar.innerHTML = `
-        <small class="text-muted"><i class="fas fa-info-circle me-1"></i>Menyimpan data tanpa menutup form agar dapat lanjut ke tab lain.</small>
-        <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold btn-simpan-guru-action" data-keep-open="true">
+        <span class="guru-tab-save-status" data-tab-status="${escHtml(paneId)}">
+          <i class="fas fa-info-circle"></i> Simpan perubahan <strong>${escHtml(tabLabel)}</strong> tanpa menutup jendela
+        </span>
+        <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold shadow-sm btn-simpan-tab-guru">
           <i class="fas fa-save me-1"></i> Simpan Tab Ini
         </button>
       `;
+
+      const btnTab = bar.querySelector('.btn-simpan-tab-guru');
+      if (btnTab) {
+        btnTab.addEventListener('click', () => simpanTabAktifGuru(paneId, tabLabel, btnTab));
+      }
+
       pane.appendChild(bar);
     });
+  }
+
+  function resetStatusSimpanPerTab() {
+    const modal = getModalGuruEl();
+    if (!modal) return;
+    modal.querySelectorAll('.guru-tab-save-status').forEach(el => {
+      const paneId = el.getAttribute('data-tab-status') || '';
+      const navBtn = paneId ? modal.querySelector(`#gp-form-tabs button[data-bs-target="#${paneId}"]`) : null;
+      let tabLabel = 'tab ini';
+      if (navBtn) {
+        const clone = navBtn.cloneNode(true);
+        clone.querySelectorAll('.tab-count-badge, i').forEach(x => x.remove());
+        const cleaned = clone.textContent.replace(/\s+/g, ' ').trim();
+        if (cleaned) tabLabel = cleaned;
+      }
+      el.classList.remove('saved');
+      el.innerHTML = `<i class="fas fa-info-circle"></i> Simpan perubahan <strong>${escHtml(tabLabel)}</strong> tanpa menutup jendela`;
+    });
+  }
+
+  async function simpanTabAktifGuru(paneId, tabLabel, btnEl) {
+    return simpanDataGuruForm(null, {
+      keepOpen: true,
+      paneId,
+      tabLabel,
+      triggerBtn: btnEl
+    });
+  }
+
+  function initGuruProUI() {
+    injectStyles();
+    upgradePageGuruUI();
+    injectModals();
     bindModalEvents();
   }
 
   // ==========================================================================
-  // 3. EVENT FORM, HITUNG REALTIME, BADGE JUMLAH & KARTU DINAMIS
-  // ==========================================================================
-  function updateAutoFieldsInForm() {
-    const tmtCapeg = document.getElementById('guru-tmt-capeg').value;
-    const mkCpnsThn = document.getElementById('guru-mkcpns-tahun').value;
-    const mkCpnsBln = document.getElementById('guru-mkcpns-bulan').value;
-    const mk = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-
-    document.getElementById('guru-mktotal-tahun').value = tmtCapeg || mkCpnsThn || mkCpnsBln ? mk.tahun : '';
-    document.getElementById('guru-mktotal-bulan').value = tmtCapeg || mkCpnsThn || mkCpnsBln ? mk.bulan : '';
-
-    const tglLahir = document.getElementById('guru-tgl-lahir').value;
-    const bup = hitungBUPGuru(tglLahir);
-    document.getElementById('guru-bup-bulan').value = bup.bulan;
-    document.getElementById('guru-bup-tahun').value = bup.tahun;
-  }
-
-  function updateStatusLainnyaVisibility() {
-    const sel = document.getElementById('guru-status-select');
-    const wrap = document.getElementById('wrap-guru-status-lainnya');
-    const inp = document.getElementById('guru-status-lainnya');
-    if (sel.value === 'Lainnya') {
-      wrap.classList.remove('d-none');
-      inp.required = true;
-    } else {
-      wrap.classList.add('d-none');
-      inp.required = false;
-      inp.value = '';
-    }
-  }
-
-  function refreshNomorDanBadge(containerId, emptyId, badgeId, labelPrefix) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    const cards = container.querySelectorAll('.dyn-item-card');
-    const emptyInfo = document.getElementById(emptyId);
-    const badge = document.getElementById(badgeId);
-    if (emptyInfo) emptyInfo.style.display = cards.length ? 'none' : 'block';
-    if (badge) badge.textContent = String(cards.length);
-    cards.forEach((c, idx) => {
-      const title = c.querySelector('.dyn-nomor-label');
-      if (title) title.textContent = `${labelPrefix} #${idx + 1}`;
-    });
-  }
-
-  function refreshSemuaBadgeForm() {
-    refreshNomorDanBadge('container-riwayat-pendidikan', 'empty-pendidikan-info', 'badge-cnt-pendidikan', 'Pendidikan');
-    refreshNomorDanBadge('container-riwayat-pekerjaan', 'empty-pekerjaan-info', 'badge-cnt-pekerjaan', 'Pekerjaan');
-    refreshNomorDanBadge('container-riwayat-prestasi', 'empty-prestasi-info', 'badge-cnt-prestasi', 'Prestasi');
-    refreshNomorDanBadge('container-riwayat-penghargaan', 'empty-penghargaan-info', 'badge-cnt-penghargaan', 'Penghargaan');
-    refreshNomorDanBadge('container-riwayat-karya', 'empty-karya-info', 'badge-cnt-karya', 'Hasil Karya');
-    refreshNomorDanBadge('container-riwayat-diklat', 'empty-diklat-info', 'badge-cnt-diklat', 'Diklat / Seminar');
-    refreshNomorDanBadge('container-data-anak', 'empty-anak-info', 'badge-cnt-anak', 'Anak ke-');
-  }
-
-  // --- KARTU 3: RIWAYAT PENDIDIKAN ---
-  function tambahKartuPendidikan(data) {
-    const d = data || {};
-    const container = document.getElementById('container-riwayat-pendidikan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-indigo';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Pendidikan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat Pendidikan</label>
-          <select class="form-select form-select-sm pend-tingkat">
-            ${buildSelectOptions(TINGKAT_PENDIDIKAN_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jurusan</label>
-          <input type="text" class="form-control form-control-sm pend-jurusan" value="${escHtml(d.jurusan)}">
-        </div>
-        <div class="col-md-5">
-          <label class="guru-form-label">Nama Perguruan Tinggi / Sekolah</label>
-          <input type="text" class="form-control form-control-sm pend-instansi" value="${escHtml(d.namaSekolah)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun Mulai</label>
-          <input type="number" class="form-control form-control-sm pend-thn-mulai" value="${escHtml(d.tahunMulai)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun Lulus</label>
-          <input type="number" class="form-control form-control-sm pend-thn-lulus" value="${escHtml(d.tahunLulus)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No Ijazah</label>
-          <input type="text" class="form-control form-control-sm pend-no-ijazah" value="${escHtml(d.noIjazah)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Tempat</label>
-          <input type="text" class="form-control form-control-sm pend-tempat" value="${escHtml(d.tempat)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Pejabat Penandatangan</label>
-          <input type="text" class="form-control form-control-sm pend-pejabat" value="${escHtml(d.pejabatPenandatangan)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gelar Depan</label>
-          <input type="text" class="form-control form-control-sm pend-gelar-depan" value="${escHtml(d.gelarDepan)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gelar Belakang</label>
-          <input type="text" class="form-control form-control-sm pend-gelar-belakang" value="${escHtml(d.gelarBelakang)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-pendidikan', 'empty-pendidikan-info', 'badge-cnt-pendidikan', 'Pendidikan');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-pendidikan', 'empty-pendidikan-info', 'badge-cnt-pendidikan', 'Pendidikan');
-  }
-
-  function ambilPendidikanDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-pendidikan .dyn-item-card').forEach(c => {
-      const item = {
-        tingkat: str(c.querySelector('.pend-tingkat').value),
-        jurusan: str(c.querySelector('.pend-jurusan').value),
-        namaSekolah: str(c.querySelector('.pend-instansi').value),
-        tahunMulai: str(c.querySelector('.pend-thn-mulai').value),
-        tahunLulus: str(c.querySelector('.pend-thn-lulus').value),
-        noIjazah: str(c.querySelector('.pend-no-ijazah').value),
-        tempat: str(c.querySelector('.pend-tempat').value),
-        pejabatPenandatangan: str(c.querySelector('.pend-pejabat').value),
-        gelarDepan: str(c.querySelector('.pend-gelar-depan').value),
-        gelarBelakang: str(c.querySelector('.pend-gelar-belakang').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 4: RIWAYAT PEKERJAAN (PANGKAT & GOL PNS/PPPK/LAINNYA OTOMATIS) ---
-  function tambahKartuPekerjaan(data) {
-    const d = data || {};
-    const katAwal = inferKategoriGolongan(d.golongan, d.kategori);
-    const container = document.getElementById('container-riwayat-pekerjaan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-teal';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Pekerjaan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-3">
-          <label class="guru-form-label">Skema Golongan</label>
-          <select class="form-select form-select-sm pek-kategori">
-            <option value="PNS" ${katAwal === 'PNS' ? 'selected' : ''}>PNS (I/a - IV/e)</option>
-            <option value="PPPK" ${katAwal === 'PPPK' ? 'selected' : ''}>PPPK (Gol I - XVII)</option>
-            <option value="Lainnya" ${katAwal === 'Lainnya' ? 'selected' : ''}>Lainnya (Isi Sendiri)</option>
-          </select>
-        </div>
-        <div class="col-md-3 pek-gol-select-wrap ${katAwal === 'Lainnya' ? 'd-none' : ''}">
-          <label class="guru-form-label">Golongan / Ruang</label>
-          <select class="form-select form-select-sm pek-gol-select">
-            ${katAwal !== 'Lainnya' ? buildGolonganOptions(katAwal, d.golongan) : ''}
-          </select>
-        </div>
-        <div class="col-md-3 pek-gol-custom-wrap ${katAwal === 'Lainnya' ? '' : 'd-none'}">
-          <label class="guru-form-label">Golongan (Isi Sendiri)</label>
-          <input type="text" class="form-control form-control-sm pek-gol-custom" value="${katAwal === 'Lainnya' ? escHtml(d.golongan) : ''}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Pangkat</label>
-          <input type="text" class="form-control form-control-sm pek-pangkat" value="${escHtml(d.pangkat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gaji Pokok</label>
-          <input type="number" min="0" class="form-control form-control-sm pek-gaji" value="${escHtml(d.gajiPokok)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">TMT Gol Mulai</label>
-          <input type="date" class="form-control form-control-sm pek-tmt-mulai" value="${escHtml(d.tmtMulai)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">TMT Gol Selesai</label>
-          <input type="date" class="form-control form-control-sm pek-tmt-selesai" value="${escHtml(d.tmtSelesai)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Unit Kerja</label>
-          <input type="text" class="form-control form-control-sm pek-unit-kerja" value="${escHtml(d.unitKerja)}">
-        </div>
-
-        <div class="col-12"><div class="guru-sub-divider"><i class="fas fa-file-signature me-1"></i> Pengangkatan</div></div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Pejabat yang Mengangkat</label>
-          <input type="text" class="form-control form-control-sm pek-pejabat" value="${escHtml(d.pejabatMengangkat)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No SK</label>
-          <input type="text" class="form-control form-control-sm pek-no-sk" value="${escHtml(d.noSk)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Tanggal SK</label>
-          <input type="date" class="form-control form-control-sm pek-tgl-sk" value="${escHtml(d.tanggalSk)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm pek-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-
-    const selKat = card.querySelector('.pek-kategori');
-    const wrapSel = card.querySelector('.pek-gol-select-wrap');
-    const selGol = card.querySelector('.pek-gol-select');
-    const wrapCust = card.querySelector('.pek-gol-custom-wrap');
-    const inpCust = card.querySelector('.pek-gol-custom');
-    const inpPangkat = card.querySelector('.pek-pangkat');
-
-    selKat.addEventListener('change', () => {
-      const kat = selKat.value;
-      if (kat === 'Lainnya') {
-        wrapSel.classList.add('d-none');
-        wrapCust.classList.remove('d-none');
-      } else {
-        wrapCust.classList.add('d-none');
-        wrapSel.classList.remove('d-none');
-        selGol.innerHTML = buildGolonganOptions(kat, '');
-        inpPangkat.value = '';
-      }
-    });
-
-    selGol.addEventListener('change', () => {
-      const kat = selKat.value;
-      const g = selGol.value;
-      if (kat === 'PNS' && MAP_PANGKAT_PNS[g]) {
-        inpPangkat.value = MAP_PANGKAT_PNS[g];
-      } else if (kat === 'PPPK' && MAP_PANGKAT_PPPK[g]) {
-        inpPangkat.value = MAP_PANGKAT_PPPK[g];
-      }
-    });
-
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-pekerjaan', 'empty-pekerjaan-info', 'badge-cnt-pekerjaan', 'Pekerjaan');
-    });
-
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-pekerjaan', 'empty-pekerjaan-info', 'badge-cnt-pekerjaan', 'Pekerjaan');
-  }
-
-  function ambilPekerjaanDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-pekerjaan .dyn-item-card').forEach(c => {
-      const kat = str(c.querySelector('.pek-kategori').value);
-      const gol = kat === 'Lainnya'
-        ? str(c.querySelector('.pek-gol-custom').value)
-        : str(c.querySelector('.pek-gol-select').value);
-      const item = {
-        kategori: kat,
-        pangkat: str(c.querySelector('.pek-pangkat').value),
-        golongan: gol,
-        tmtMulai: str(c.querySelector('.pek-tmt-mulai').value),
-        tmtSelesai: str(c.querySelector('.pek-tmt-selesai').value),
-        gajiPokok: str(c.querySelector('.pek-gaji').value),
-        pejabatMengangkat: str(c.querySelector('.pek-pejabat').value),
-        noSk: str(c.querySelector('.pek-no-sk').value),
-        tanggalSk: str(c.querySelector('.pek-tgl-sk').value),
-        unitKerja: str(c.querySelector('.pek-unit-kerja').value),
-        keterangan: str(c.querySelector('.pek-keterangan').value)
-      };
-      if (item.pangkat || item.golongan || item.noSk || item.unitKerja || item.tmtMulai) {
-        hasil.push(item);
-      }
-    });
-    return hasil;
-  }
-
-  // --- KARTU 5: RIWAYAT PRESTASI ---
-  function tambahKartuPrestasi(data) {
-    const d = data || {};
-    const container = document.getElementById('container-riwayat-prestasi');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-amber';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Prestasi</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm pres-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jenis Prestasi</label>
-          <input type="text" class="form-control form-control-sm pres-jenis" value="${escHtml(d.jenis)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Prestasi</label>
-          <input type="text" class="form-control form-control-sm pres-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat</label>
-          <select class="form-select form-select-sm pres-tingkat">
-            ${buildSelectOptions(TINGKAT_PRESTASI_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Juara</label>
-          <input type="text" class="form-control form-control-sm pres-juara" value="${escHtml(d.juara)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm pres-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">No Sertifikat</label>
-          <input type="text" class="form-control form-control-sm pres-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm pres-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-prestasi', 'empty-prestasi-info', 'badge-cnt-prestasi', 'Prestasi');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-prestasi', 'empty-prestasi-info', 'badge-cnt-prestasi', 'Prestasi');
-  }
-
-  function ambilPrestasiDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-prestasi .dyn-item-card').forEach(c => {
-      const item = {
-        tahun: str(c.querySelector('.pres-tahun').value),
-        jenis: str(c.querySelector('.pres-jenis').value),
-        nama: str(c.querySelector('.pres-nama').value),
-        tingkat: str(c.querySelector('.pres-tingkat').value),
-        juara: str(c.querySelector('.pres-juara').value),
-        tanggalSertifikat: str(c.querySelector('.pres-tgl-sertifikat').value),
-        noSertifikat: str(c.querySelector('.pres-no-sertifikat').value),
-        keterangan: str(c.querySelector('.pres-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 6: RIWAYAT PENGHARGAAN (Struktur sama dengan Riwayat Prestasi) ---
-  function tambahKartuPenghargaan(data) {
-    const d = data || {};
-    const container = document.getElementById('container-riwayat-penghargaan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-rose';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Penghargaan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm hrg-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jenis Penghargaan</label>
-          <input type="text" class="form-control form-control-sm hrg-jenis" value="${escHtml(d.jenis)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Penghargaan</label>
-          <input type="text" class="form-control form-control-sm hrg-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat</label>
-          <select class="form-select form-select-sm hrg-tingkat">
-            ${buildSelectOptions(TINGKAT_PRESTASI_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Juara / Predikat</label>
-          <input type="text" class="form-control form-control-sm hrg-juara" value="${escHtml(d.juara)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm hrg-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">No Sertifikat</label>
-          <input type="text" class="form-control form-control-sm hrg-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm hrg-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-penghargaan', 'empty-penghargaan-info', 'badge-cnt-penghargaan', 'Penghargaan');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-penghargaan', 'empty-penghargaan-info', 'badge-cnt-penghargaan', 'Penghargaan');
-  }
-
-  function ambilPenghargaanDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-penghargaan .dyn-item-card').forEach(c => {
-      const item = {
-        tahun: str(c.querySelector('.hrg-tahun').value),
-        jenis: str(c.querySelector('.hrg-jenis').value),
-        nama: str(c.querySelector('.hrg-nama').value),
-        tingkat: str(c.querySelector('.hrg-tingkat').value),
-        juara: str(c.querySelector('.hrg-juara').value),
-        tanggalSertifikat: str(c.querySelector('.hrg-tgl-sertifikat').value),
-        noSertifikat: str(c.querySelector('.hrg-no-sertifikat').value),
-        keterangan: str(c.querySelector('.hrg-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 7: RIWAYAT HASIL KARYA ---
-  function tambahKartuKarya(data) {
-    const d = data || {};
-    const statusPub = str(d.statusPublikasi);
-    const isPub = statusPub === 'Sudah Dipublikasikan';
-    const container = document.getElementById('container-riwayat-karya');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-violet';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Hasil Karya</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-5">
-          <label class="guru-form-label">Nama Hasil Karya</label>
-          <input type="text" class="form-control form-control-sm karya-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm karya-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Publikasi</label>
-          <select class="form-select form-select-sm karya-status">
-            <option value="">-- Pilih --</option>
-            <option value="Sudah Dipublikasikan" ${statusPub === 'Sudah Dipublikasikan' ? 'selected' : ''}>Sudah Dipublikasikan</option>
-            <option value="Belum Dipublikasikan" ${statusPub === 'Belum Dipublikasikan' ? 'selected' : ''}>Belum Dipublikasikan</option>
-          </select>
-        </div>
-        <div class="col-md-2 karya-tgl-wrap ${isPub ? '' : 'd-none'}">
-          <label class="guru-form-label">Tanggal Publikasi</label>
-          <input type="date" class="form-control form-control-sm karya-tgl-pub" value="${isPub ? escHtml(d.tanggalPublikasi) : ''}">
-        </div>
-      </div>
-    `;
-    const selStat = card.querySelector('.karya-status');
-    const wrapTgl = card.querySelector('.karya-tgl-wrap');
-    const inpTgl = card.querySelector('.karya-tgl-pub');
-    selStat.addEventListener('change', () => {
-      if (selStat.value === 'Sudah Dipublikasikan') {
-        wrapTgl.classList.remove('d-none');
-      } else {
-        wrapTgl.classList.add('d-none');
-        inpTgl.value = '';
-      }
-    });
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-karya', 'empty-karya-info', 'badge-cnt-karya', 'Hasil Karya');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-karya', 'empty-karya-info', 'badge-cnt-karya', 'Hasil Karya');
-  }
-
-  function ambilKaryaDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-karya .dyn-item-card').forEach(c => {
-      const statusPub = str(c.querySelector('.karya-status').value);
-      const item = {
-        nama: str(c.querySelector('.karya-nama').value),
-        tahun: str(c.querySelector('.karya-tahun').value),
-        statusPublikasi: statusPub,
-        tanggalPublikasi: statusPub === 'Sudah Dipublikasikan' ? str(c.querySelector('.karya-tgl-pub').value) : ''
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 8: RIWAYAT DIKLAT, SEMINAR, WORKSHOP ATAU BIMTEK ---
-  function tambahKartuDiklat(data) {
-    const d = data || {};
-    const container = document.getElementById('container-riwayat-diklat');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-emerald';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Diklat / Seminar</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Diklat / Seminar / Workshop / Bimtek</label>
-          <input type="text" class="form-control form-control-sm diklat-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Lama Bimtek / Sosialisasi / dll (JP)</label>
-          <input type="text" class="form-control form-control-sm diklat-jp" value="${escHtml(d.lamaJp)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Pelaksanaan</label>
-          <input type="date" class="form-control form-control-sm diklat-tgl-pelaksanaan" value="${escHtml(d.tanggalPelaksanaan)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No. Sertifikat</label>
-          <input type="text" class="form-control form-control-sm diklat-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm diklat-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-5">
-          <label class="guru-form-label">Penyelenggara</label>
-          <input type="text" class="form-control form-control-sm diklat-penyelenggara" value="${escHtml(d.penyelenggara)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm diklat-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-riwayat-diklat', 'empty-diklat-info', 'badge-cnt-diklat', 'Diklat / Seminar');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-riwayat-diklat', 'empty-diklat-info', 'badge-cnt-diklat', 'Diklat / Seminar');
-  }
-
-  function ambilDiklatDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-riwayat-diklat .dyn-item-card').forEach(c => {
-      const item = {
-        nama: str(c.querySelector('.diklat-nama').value),
-        lamaJp: str(c.querySelector('.diklat-jp').value),
-        tanggalPelaksanaan: str(c.querySelector('.diklat-tgl-pelaksanaan').value),
-        noSertifikat: str(c.querySelector('.diklat-no-sertifikat').value),
-        tanggalSertifikat: str(c.querySelector('.diklat-tgl-sertifikat').value),
-        penyelenggara: str(c.querySelector('.diklat-penyelenggara').value),
-        keterangan: str(c.querySelector('.diklat-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 9: DATA ANAK (+ NIK ANAK) ---
-  function tambahKartuAnak(data) {
-    const d = data || {};
-    const container = document.getElementById('container-data-anak');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Anak</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-4">
-          <label class="guru-form-label">Nama Anak</label>
-          <input type="text" class="form-control form-control-sm anak-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">NIK Anak</label>
-          <input type="text" class="form-control form-control-sm anak-nik" value="${escHtml(d.nik)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tempat Lahir</label>
-          <input type="text" class="form-control form-control-sm anak-tempat" value="${escHtml(d.tempatLahir)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tanggal Lahir</label>
-          <input type="date" class="form-control form-control-sm anak-tgl" value="${escHtml(d.tanggalLahir)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Anak</label>
-          <select class="form-select form-select-sm anak-status">
-            <option value="">-- Pilih --</option>
-            <option value="Anak Kandung (ak)" ${d.statusAnak === 'Anak Kandung (ak)' ? 'selected' : ''}>Anak Kandung (ak)</option>
-            <option value="Anak Tiri (at)" ${d.statusAnak === 'Anak Tiri (at)' ? 'selected' : ''}>Anak Tiri (at)</option>
-            <option value="Anak Angkat (aa)" ${d.statusAnak === 'Anak Angkat (aa)' ? 'selected' : ''}>Anak Angkat (aa)</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Dari Istri / Suami Ke</label>
-          <input type="number" min="1" class="form-control form-control-sm anak-dari-ke" value="${escHtml(d.dariPasanganKe)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Jenis Kelamin</label>
-          <select class="form-select form-select-sm anak-jk">
-            <option value="">-- Pilih --</option>
-            <option value="Laki-laki" ${d.jk === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option>
-            <option value="Perempuan" ${d.jk === 'Perempuan' ? 'selected' : ''}>Perempuan</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tunjangan</label>
-          <select class="form-select form-select-sm anak-tunjangan">
-            <option value="">-- Pilih --</option>
-            <option value="Dapat" ${d.tunjangan === 'Dapat' ? 'selected' : ''}>Dapat</option>
-            <option value="Tidak" ${d.tunjangan === 'Tidak' ? 'selected' : ''}>Tidak</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Kawin</label>
-          <select class="form-select form-select-sm anak-kawin">
-            <option value="">-- Pilih --</option>
-            <option value="Belum Kawin" ${d.statusKawin === 'Belum Kawin' ? 'selected' : ''}>Belum Kawin</option>
-            <option value="Sudah Kawin" ${d.statusKawin === 'Sudah Kawin' ? 'selected' : ''}>Sudah Kawin</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Bekerja</label>
-          <select class="form-select form-select-sm anak-bekerja">
-            <option value="">-- Pilih --</option>
-            <option value="Belum Bekerja" ${d.statusBekerja === 'Belum Bekerja' ? 'selected' : ''}>Belum Bekerja</option>
-            <option value="Sudah Bekerja" ${d.statusBekerja === 'Sudah Bekerja' ? 'selected' : ''}>Sudah Bekerja</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Sekolah / Kuliah</label>
-          <select class="form-select form-select-sm anak-sekolah">
-            <option value="">-- Pilih --</option>
-            <option value="Masih Sekolah/Kuliah" ${d.statusSekolah === 'Masih Sekolah/Kuliah' ? 'selected' : ''}>Masih Sekolah/Kuliah</option>
-            <option value="Tidak Sekolah/Kuliah" ${d.statusSekolah === 'Tidak Sekolah/Kuliah' ? 'selected' : ''}>Tidak Sekolah/Kuliah</option>
-          </select>
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Petugas Pengadilan Khusus (aa)</label>
-          <input type="text" class="form-control form-control-sm anak-pengadilan" value="${escHtml(d.petugasPengadilan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadge('container-data-anak', 'empty-anak-info', 'badge-cnt-anak', 'Anak ke-');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadge('container-data-anak', 'empty-anak-info', 'badge-cnt-anak', 'Anak ke-');
-  }
-
-  function ambilDaftarAnakDariForm() {
-    const hasil = [];
-    document.querySelectorAll('#container-data-anak .dyn-item-card').forEach(c => {
-      const item = {
-        nama: str(c.querySelector('.anak-nama').value),
-        nik: str(c.querySelector('.anak-nik').value),
-        tempatLahir: str(c.querySelector('.anak-tempat').value),
-        tanggalLahir: str(c.querySelector('.anak-tgl').value),
-        statusAnak: str(c.querySelector('.anak-status').value),
-        dariPasanganKe: str(c.querySelector('.anak-dari-ke').value),
-        jk: str(c.querySelector('.anak-jk').value),
-        tunjangan: str(c.querySelector('.anak-tunjangan').value),
-        statusKawin: str(c.querySelector('.anak-kawin').value),
-        statusBekerja: str(c.querySelector('.anak-bekerja').value),
-        statusSekolah: str(c.querySelector('.anak-sekolah').value),
-        petugasPengadilan: str(c.querySelector('.anak-pengadilan').value)
-      };
-      if (item.nama || item.nik || item.tanggalLahir || item.statusAnak) {
-        hasil.push(item);
-      }
-    });
-    return hasil;
-  }
-
-  function bindModalEvents() {
-    document.getElementById('guru-status-select').addEventListener('change', updateStatusLainnyaVisibility);
-    ['guru-tmt-capeg', 'guru-mkcpns-tahun', 'guru-mkcpns-bulan', 'guru-tgl-lahir'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', updateAutoFieldsInForm);
-        el.addEventListener('change', updateAutoFieldsInForm);
-      }
-    });
-
-    document.getElementById('btn-tambah-pendidikan').addEventListener('click', () => tambahKartuPendidikan());
-    document.getElementById('btn-tambah-pekerjaan').addEventListener('click', () => tambahKartuPekerjaan());
-    document.getElementById('btn-tambah-prestasi').addEventListener('click', () => tambahKartuPrestasi());
-    document.getElementById('btn-tambah-penghargaan').addEventListener('click', () => tambahKartuPenghargaan());
-    document.getElementById('btn-tambah-karya').addEventListener('click', () => tambahKartuKarya());
-    document.getElementById('btn-tambah-diklat').addEventListener('click', () => tambahKartuDiklat());
-    document.getElementById('btn-tambah-anak').addEventListener('click', () => tambahKartuAnak());
-
-    document.getElementById('formGuruPro').addEventListener('submit', simpanDataGuruForm);
-
-    document.getElementById('input-file-impor-guru').addEventListener('change', handleFileImporSelected);
-    document.getElementById('btn-proses-impor-guru').addEventListener('click', prosesSimpanImporFirestore);
-    document.getElementById('guru-foto-input').addEventListener('change', async function (e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        const dataUrl = await compressImageTo3x4DataUrl(file);
-        setFotoPreviewGuru(dataUrl);
-      } catch (err) {
-        Swal.fire('Gagal Memuat Foto', err.message || String(err), 'warning');
-      } finally {
-        this.value = '';
-      }
-    });
-    document.getElementById('btn-guru-hapus-foto').addEventListener('click', () => setFotoPreviewGuru(''));
-  }
-
-  function initGuruProUI() {
-    if (uiInitialized) return;
-    injectStyles();
-    upgradePageGuruUI();
-    injectModals();
-    uiInitialized = true;
-  }
-
-  // ==========================================================================
-  // 4. CRUD FIRESTORE (LOAD, TAMBAH, EDIT, HAPUS TOTAL, SINKRON AKUN)
+  // 7. SINKRON AKUN USERS & LOAD DATA GURU FIRESTORE
   // ==========================================================================
   async function sinkronAkunGuru(nipBaru, nama, nipLama) {
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
+    try {
+      const db = getDB();
+      const usersCol = db.collection('users');
+      const uBaru = str(nipBaru);
+      const uLama = str(nipLama);
+      if (!uBaru) return;
 
-    const uBaru = str(nipBaru);
-    const uLama = str(nipLama);
-
-    if (uLama && uLama !== '-' && uBaru && uBaru !== '-' && uLama !== uBaru) {
-      const oldSnap = await db.collection(COL.AKUN).where('username', '==', uLama).get();
-      if (!oldSnap.empty) {
-        await oldSnap.docs[0].ref.set({ username: uBaru, nama: str(nama), role: 'Guru', updatedAt: Date.now() }, { merge: true });
-        return;
+      if (uLama && uLama !== uBaru) {
+        const oldSnap = await usersCol.where('username', '==', uLama).get();
+        const batch = db.batch();
+        oldSnap.forEach(doc => {
+          batch.update(doc.ref, { username: uBaru, nama: str(nama), updatedAt: new Date().toISOString() });
+        });
+        if (!oldSnap.empty) await batch.commit();
       }
-    }
 
-    if (!uBaru || uBaru === '-') return;
-    const snap = await db.collection(COL.AKUN).where('username', '==', uBaru).limit(1).get();
-    if (snap.empty) {
-      await db.collection(COL.AKUN).add({
-        username: uBaru,
-        password: str(uBaru) || '123456',
-        nama: str(nama),
-        role: 'Guru',
-        aktif: true,
-        updatedAt: Date.now()
-      });
-    } else {
-      await snap.docs[0].ref.set({
-        nama: str(nama),
-        role: 'Guru',
-        updatedAt: Date.now()
-      }, { merge: true });
+      const existSnap = await usersCol.where('username', '==', uBaru).limit(1).get();
+      if (existSnap.empty) {
+        await usersCol.add({
+          username: uBaru,
+          password: uBaru,
+          nama: str(nama),
+          role: 'guru',
+          createdAt: new Date().toISOString()
+        });
+      } else {
+        await existSnap.docs[0].ref.update({
+          nama: str(nama),
+          updatedAt: new Date().toISOString()
+        });
+      }
+    } catch (err) {
+      console.warn('[Modul Guru] Sinkron akun dilewati:', err.message);
     }
   }
 
   async function loadDataGuru() {
     initGuruProUI();
-    const db = getDB();
-    const COL = getCol();
     const tbody = document.getElementById('body-tabel-guru');
-    if (!tbody) return;
-
-    if (!db) {
-      tbody.innerHTML = '<tr><td colspan="13" class="text-center text-danger py-4">Koneksi Cloud Firestore belum siap.</td></tr>';
-      return;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="13" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat data guru dari Cloud Firestore...</td></tr>`;
     }
 
-    tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Memuat data guru dari Firestore...</td></tr>';
-
     try {
-      const snap = await db.collection(COL.GURU).get();
-      const list = snap.docs.map(doc => Object.assign({ _id: doc.id }, doc.data()));
+      const snap = await getCol().get();
+      const rows = [];
+      snap.forEach(doc => rows.push(normalisasiDocGuru(doc.data(), doc.id)));
 
-      list.sort((a, b) => {
-        const ka = str(a.kodeGuru || a.kode);
-        const kb = str(b.kodeGuru || b.kode);
-        if (ka && kb && ka !== kb) return ka.localeCompare(kb, 'id', { numeric: true });
+      rows.sort((a, b) => {
+        const ka = str(a.kodeGuru);
+        const kb = str(b.kodeGuru);
+        if (ka && kb) return ka.localeCompare(kb, 'id', { numeric: true });
+        if (ka) return -1;
+        if (kb) return 1;
         return str(a.nama).localeCompare(str(b.nama), 'id');
       });
 
-      guruCache = list;
-      guruById = {};
-      list.forEach(item => { guruById[item._id] = item; });
+      dataGuruList = rows;
+      global.dataGuruCache = rows;
 
-      const jmlPns = list.filter(x => str(x.status).toUpperCase() === 'PNS').length;
-      const jmlPppk = list.filter(x => str(x.status).toUpperCase() === 'PPPK').length;
-      const jmlLain = list.length - jmlPns - jmlPppk;
-      const setTxt = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
-      setTxt('stat-guru-total', list.length);
-      setTxt('stat-guru-pns', jmlPns);
-      setTxt('stat-guru-pppk', jmlPppk);
-      setTxt('stat-guru-lain', jmlLain);
-
-      if ($.fn.DataTable && $.fn.DataTable.isDataTable('#tabelGuru')) {
-        $('#tabelGuru').DataTable().destroy();
-      }
-
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-5"><i class="fas fa-folder-open fa-2x mb-2 d-block opacity-50"></i>Belum ada data guru. Klik <strong>Tambah Guru</strong> atau <strong>Impor Excel</strong>.</td></tr>';
-        return;
-      }
-
-      let html = '';
-      list.forEach((d, idx) => {
-        const id = escHtml(d._id);
-        const kode = str(d.kodeGuru || d.kode) || '-';
-        html += `
-          <tr>
-            <td class="text-center fw-semibold text-muted">${idx + 1}</td>
-            <td class="text-center"><span class="kode-guru-pill">${escHtml(kode)}</span></td>
-            <td class="fw-semibold text-dark">${escHtml(d.nama || '-')}</td>
-            <td>${escHtml(d.nip || '-')}</td>
-            <td>${escHtml(d.nik || '-')}</td>
-            <td>${escHtml(d.pangkat || '-')}</td>
-            <td>${escHtml(d.golru || '-')}</td>
-            <td>${escHtml(formatTanggalIndo(d.tmtPangkatTerakhir))}</td>
-            <td>${escHtml(d.jabatan || '-')}</td>
-            <td>${escHtml(d.email || '-')}</td>
-            <td>${escHtml(d.noHp || '-')}</td>
-            <td>${renderStatusBadge(d.status)}</td>
-            <td class="text-center">
-              <div class="d-inline-flex gap-1">
-                <button type="button" class="guru-aksi-btn guru-btn-view" title="Lihat Profil Lengkap" onclick="lihatProfilGuru('${id}')">
-                  <i class="fas fa-eye"></i>
-                </button>
-                <button type="button" class="guru-aksi-btn guru-btn-edit" title="Edit Data" onclick="editGuru('${id}')">
-                  <i class="fas fa-edit"></i>
-                </button>
-                <button type="button" class="guru-aksi-btn guru-btn-del" title="Hapus Permanen" onclick="hapusGuru('${id}')">
-                  <i class="fas fa-trash"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
-        `;
+      // Update Statistik
+      let cntPns = 0, cntPppk = 0, cntLain = 0;
+      rows.forEach(g => {
+        const st = str(g.status).toUpperCase();
+        if (st.includes('PNS') && !st.includes('CPNS')) cntPns++;
+        else if (st.includes('PPPK') || st.includes('P3K')) cntPppk++;
+        else cntLain++;
       });
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('stat-guru-total', rows.length);
+      setTxt('stat-guru-pns', cntPns);
+      setTxt('stat-guru-pppk', cntPppk);
+      setTxt('stat-guru-lain', cntLain);
 
-      tbody.innerHTML = html;
+      if (dtGuru && global.jQuery && global.jQuery.fn.DataTable && global.jQuery.fn.DataTable.isDataTable('#tabelGuru')) {
+        dtGuru.destroy();
+        dtGuru = null;
+      }
 
-      if ($.fn.DataTable) {
-        $('#tabelGuru').DataTable({
-          pageLength: 10,
+      if (tbody) {
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="13" class="text-center py-4 text-muted">Belum ada data guru. Klik <b>Tambah Guru</b> atau <b>Impor Excel</b>.</td></tr>`;
+        } else {
+          tbody.innerHTML = rows.map((g, i) => `
+            <tr>
+              <td>${i + 1}</td>
+              <td><span class="kode-guru-pill">${escHtml(g.kodeGuru || '-')}</span></td>
+              <td class="fw-semibold">${escHtml(g.nama || '-')}</td>
+              <td>${escHtml(g.nip || '-')}</td>
+              <td>${escHtml(g.nik || '-')}</td>
+              <td>${escHtml(g.pangkat || '-')}</td>
+              <td>${escHtml(g.golru || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(g.tmtPangkat))}</td>
+              <td>${escHtml(g.jabatan || '-')}</td>
+              <td>${escHtml(g.email || '-')}</td>
+              <td>${escHtml(g.noHp || '-')}</td>
+              <td>${renderStatusBadge(g.status)}</td>
+              <td class="text-center">
+                <div class="d-inline-flex gap-1">
+                  <button type="button" class="guru-aksi-btn guru-btn-view" title="Lihat Profil" onclick="lihatProfilGuru('${escHtml(g.id)}')"><i class="fas fa-eye"></i></button>
+                  <button type="button" class="guru-aksi-btn guru-btn-print" title="Cetak Profil A4" onclick="cetakProfilGuru('${escHtml(g.id)}')"><i class="fas fa-print"></i></button>
+                  <button type="button" class="guru-aksi-btn guru-btn-edit" title="Edit Data" onclick="editGuru('${escHtml(g.id)}')"><i class="fas fa-edit"></i></button>
+                  <button type="button" class="guru-aksi-btn guru-btn-del" title="Hapus Data" onclick="hapusGuru('${escHtml(g.id)}')"><i class="fas fa-trash"></i></button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+
+      if (rows.length && global.jQuery && global.jQuery.fn && global.jQuery.fn.DataTable) {
+        dtGuru = global.jQuery('#tabelGuru').DataTable({
+          pageLength: 25,
+          lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Semua']],
           language: {
-            search: 'Cari Guru:',
+            search: 'Cari:',
             lengthMenu: 'Tampilkan _MENU_ data',
             info: 'Menampilkan _START_ - _END_ dari _TOTAL_ guru',
-            paginate: { previous: 'Sebelumnya', next: 'Berikutnya' },
-            zeroRecords: 'Data guru tidak ditemukan'
+            zeroRecords: 'Data guru tidak ditemukan',
+            paginate: { next: 'Lanjut', previous: 'Kembali' }
           }
         });
       }
     } catch (err) {
-      console.error('[Data Guru]', err);
-      tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger py-4">Gagal memuat data: ${escHtml(err.message || err)}</td></tr>`;
+      console.error('[Modul Guru] Gagal memuat:', err);
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger py-4">Gagal memuat data guru: ${escHtml(err.message)}</td></tr>`;
+      }
     }
   }
 
+  // ==========================================================================
+  // 8. CRUD FORM TAMBAH / EDIT / HAPUS GURU
+  // ==========================================================================
   function resetFormGuru() {
-    const form = document.getElementById('formGuruPro');
+    const form = qGuru('#formGuruPro');
     if (form) form.reset();
-    document.getElementById('guru-doc-id').value = '';
-    document.getElementById('guru-nip-lama').value = '';
+
+    // Bersihkan opsi custom select sementara dari sesi edit sebelumnya
+    qaGuru('select option[data-custom-opt="1"]').forEach(o => o.remove());
+
+    setValGuru('gp-doc-id', '');
+    setValGuru('gp-nip-lama', '');
+    setValGuru('gp-kebangsaan', 'Indonesia');
     setFotoPreviewGuru('');
-    document.getElementById('wrap-guru-status-lainnya').classList.add('d-none');
-    document.getElementById('guru-status-lainnya').required = false;
-    document.getElementById('guru-mktotal-tahun').value = '';
-    document.getElementById('guru-mktotal-bulan').value = '';
-    document.getElementById('guru-bup-bulan').value = '';
-    document.getElementById('guru-bup-tahun').value = '';
 
-    [
-      'container-riwayat-pendidikan',
-      'container-riwayat-pekerjaan',
-      'container-riwayat-prestasi',
-      'container-riwayat-penghargaan',
-      'container-riwayat-karya',
-      'container-riwayat-diklat',
-      'container-data-anak'
-    ].forEach(id => {
-      const box = document.getElementById(id);
-      if (box) box.querySelectorAll('.dyn-item-card').forEach(el => el.remove());
+    ['gp-list-pendidikan', 'gp-list-pekerjaan', 'gp-list-kgb', 'gp-list-jabatan',
+      'gp-list-mutasi', 'gp-list-pak', 'gp-list-prestasi', 'gp-list-penghargaan',
+      'gp-list-karya', 'gp-list-diklat', 'gp-list-anak'].forEach(id => {
+      const el = qGuru(`#${id}`);
+      if (el) el.innerHTML = '';
     });
-    refreshSemuaBadgeForm();
 
-    const tab1 = document.getElementById('tab-identitas-btn');
-    if (tab1 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-      bootstrap.Tab.getOrCreateInstance(tab1).show();
-    }
+    updateStatusLainnyaVisibility();
+    updateAutoFieldsInForm();
+    refreshSemuaBadgeForm();
+    hitungUlangMkJabatanDiForm();
+    refreshSimulasiPakDiForm();
+    resetStatusSimpanPerTab();
+
+    const firstTab = qGuru('#gp-form-tabs button[data-bs-target="#gp-tab-identitas"]');
+    if (firstTab && global.bootstrap) global.bootstrap.Tab.getOrCreateInstance(firstTab).show();
   }
 
-  function bukaModalGuru(docId) {
+  async function bukaModalGuru(docId) {
     initGuruProUI();
     resetFormGuru();
 
-    const titleEl = document.getElementById('modalGuruProTitle');
-    if (docId && guruById[docId]) {
-      const d = guruById[docId];
-      titleEl.innerHTML = '<i class="fas fa-user-edit me-2"></i>Edit Data Guru';
+    const targetId = (typeof docId === 'string' && docId.trim()) ? docId.trim() : '';
+    const titleEl = qGuru('#modalGuruProTitle');
 
-      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = str(v); };
-      setVal('guru-doc-id', d._id);
-      setVal('guru-nip-lama', d.nip);
-      setFotoPreviewGuru(d.foto);
-      setVal('guru-kode', d.kodeGuru || d.kode);
-      setVal('guru-nama', d.nama);
-      setVal('guru-jk', d.jk);
-      setVal('guru-agama', d.agama);
-      setVal('guru-nip', d.nip);
-      setVal('guru-nik', d.nik);
-      setVal('guru-npwp', d.npwp);
-      setVal('guru-nuptk', d.nuptk);
-      setVal('guru-no-seri-karpeg', d.noSeriKarpeg);
-      setVal('guru-tempat-lahir', d.tempatLahir);
-      setVal('guru-tgl-lahir', d.tanggalLahir);
-      setVal('guru-kebangsaan', d.kebangsaan);
-      setVal('guru-email', d.email);
-      setVal('guru-nohp', d.noHp);
-
-      setVal('guru-dusun', d.dusun);
-      setVal('guru-rt', d.rt);
-      setVal('guru-rw', d.rw);
-      setVal('guru-desa', d.desa);
-      setVal('guru-kecamatan', d.kecamatan);
-      setVal('guru-kabupaten', d.kabupaten);
-
-      setVal('guru-pangkat', d.pangkat);
-      setVal('guru-golru', d.golru);
-      setVal('guru-tmt-pangkat', d.tmtPangkatTerakhir);
-      setVal('guru-jabatan', d.jabatan);
-
-      const st = str(d.status);
-      if (!st || STATUS_STANDAR.includes(st)) {
-        setVal('guru-status-select', st);
-        updateStatusLainnyaVisibility();
-      } else {
-        setVal('guru-status-select', 'Lainnya');
-        updateStatusLainnyaVisibility();
-        setVal('guru-status-lainnya', st);
-      }
-
-      setVal('guru-tmt-capeg', d.tmtCapeg);
-      setVal('guru-tmt-berkala', d.tmtSkBerkalaTerakhir);
-      setVal('guru-tahun-sertifikasi', d.tahunSertifikasi);
-      setVal('guru-sk-terakhir', d.skTerakhir);
-      setVal('guru-digaji-menurut', d.digajiMenurut);
-      setVal('guru-gaji-pokok', d.gajiPokok);
-      setVal('guru-penghasilan', d.besarPenghasilan);
-      setVal('guru-tanggungan', d.tanggunganKeluarga);
-      setVal('guru-mkg-tahun', d.mkGolonganTahun);
-      setVal('guru-mkg-bulan', d.mkGolonganBulan);
-      setVal('guru-mkcpns-tahun', d.mkCpnsTahun);
-      setVal('guru-mkcpns-bulan', d.mkCpnsBulan);
-
-      if (Array.isArray(d.riwayatPendidikan)) d.riwayatPendidikan.forEach(x => tambahKartuPendidikan(x));
-      if (Array.isArray(d.riwayatPekerjaan)) d.riwayatPekerjaan.forEach(x => tambahKartuPekerjaan(x));
-      if (Array.isArray(d.riwayatPrestasi)) d.riwayatPrestasi.forEach(x => tambahKartuPrestasi(x));
-      if (Array.isArray(d.riwayatPenghargaan)) d.riwayatPenghargaan.forEach(x => tambahKartuPenghargaan(x));
-      if (Array.isArray(d.riwayatHasilKarya)) d.riwayatHasilKarya.forEach(x => tambahKartuKarya(x));
-      if (Array.isArray(d.riwayatDiklat)) d.riwayatDiklat.forEach(x => tambahKartuDiklat(x));
-
-      const p = d.pasangan || {};
-      setVal('pasangan-nama', p.nama);
-      setVal('pasangan-tempat', p.tempatLahir);
-      setVal('pasangan-tgl', p.tanggalLahir);
-      setVal('pasangan-nipnik', p.nipNik);
-      setVal('pasangan-pekerjaan', p.pekerjaan);
-      setVal('pasangan-tgl-kawin', p.tanggalPerkawinan);
-      setVal('pasangan-ke', p.pasanganKe);
-      setVal('pasangan-penghasilan', p.penghasilan);
-
-      const ortu = d.orangTua || {};
-      const ayah = ortu.ayah || {};
-      const ibu = ortu.ibu || {};
-      setVal('ortu-ayah-nik', ayah.nik);
-      setVal('ortu-ayah-nama', ayah.nama);
-      setVal('ortu-ayah-tempat', ayah.tempatLahir);
-      setVal('ortu-ayah-tgl', ayah.tanggalLahir);
-      setVal('ortu-ayah-status', ayah.status);
-      setVal('ortu-ibu-nik', ibu.nik);
-      setVal('ortu-ibu-nama', ibu.nama);
-      setVal('ortu-ibu-tempat', ibu.tempatLahir);
-      setVal('ortu-ibu-tgl', ibu.tanggalLahir);
-      setVal('ortu-ibu-status', ibu.status);
-
-      if (Array.isArray(d.anak)) d.anak.forEach(a => tambahKartuAnak(a));
-
-      updateAutoFieldsInForm();
-      refreshSemuaBadgeForm();
-    } else {
-      titleEl.innerHTML = '<i class="fas fa-user-plus me-2"></i>Tambah Data Guru';
+    if (!targetId) {
+      if (titleEl) titleEl.innerHTML = '<i class="fas fa-user-plus me-2"></i>Tambah Data Guru Baru';
+      showModalById('modalGuruPro');
+      return;
     }
 
+    // Ambil data terbaru langsung dari Firestore (fallback ke cache lokal jika offline)
+    let g = dataGuruList.find(x => x.id === targetId) || null;
+    try {
+      const freshSnap = await getCol().doc(targetId).get();
+      if (freshSnap && freshSnap.exists) {
+        g = normalisasiDocGuru(freshSnap.data(), freshSnap.id);
+        const idxCache = dataGuruList.findIndex(x => x.id === targetId);
+        if (idxCache >= 0) dataGuruList[idxCache] = g;
+      }
+    } catch (err) {
+      console.warn('[Modul Guru] Gagal memuat dokumen terbaru, memakai cache:', err.message);
+    }
+
+    if (!g) {
+      alert('Data guru tidak ditemukan.');
+      return;
+    }
+
+    if (titleEl) titleEl.innerHTML = `<i class="fas fa-user-edit me-2"></i>Edit Data Guru: ${escHtml(g.nama)}`;
+
+    setValGuru('gp-doc-id', g.id);
+    setValGuru('gp-nip-lama', g.nip);
+    setFotoPreviewGuru(g.foto);
+
+    // Tab 1: Identitas & Alamat
+    setValGuru('gp-kodeGuru', g.kodeGuru);
+    setValGuru('gp-nama', g.nama);
+    setValGuru('gp-nip', g.nip);
+    setValGuru('gp-nik', g.nik);
+    setValGuru('gp-npwp', g.npwp);
+    setValGuru('gp-nuptk', g.nuptk);
+    setValGuru('gp-noSeriKarpeg', g.noSeriKarpeg);
+    setValGuru('gp-noKarisKarsu', g.noKarisKarsu);
+    setValGuru('gp-jk', g.jk);
+    setValGuru('gp-tempatLahir', g.tempatLahir);
+    setValGuru('gp-tanggalLahir', g.tanggalLahir);
+    setValGuru('gp-agama', g.agama);
+    setValGuru('gp-kebangsaan', g.kebangsaan || 'Indonesia');
+    setValGuru('gp-email', g.email);
+    setValGuru('gp-noHp', g.noHp);
+    setValGuru('gp-dusun', g.dusun);
+    setValGuru('gp-rt', g.rt);
+    setValGuru('gp-rw', g.rw);
+    setValGuru('gp-desa', g.desa);
+    setValGuru('gp-kecamatan', g.kecamatan);
+    setValGuru('gp-kabupaten', g.kabupaten);
+
+    // Tab 2: Kepegawaian & Penggajian
+    const stUpper = str(g.status).toUpperCase();
+    const stStd = ['PNS', 'PPPK', 'THL'].find(s => s === stUpper) || '';
+    setValGuru('gp-status', stStd || (g.status ? 'Lainnya' : ''));
+    setValGuru('gp-statusLainnya', stStd ? '' : g.status);
+    setValGuru('gp-jabatan', g.jabatan);
+    setValGuru('gp-pangkat', g.pangkat);
+    setValGuru('gp-golru', g.golru);
+    setValGuru('gp-tmtPangkat', g.tmtPangkat);
+    setValGuru('gp-tmtCapeg', g.tmtCapeg);
+    setValGuru('gp-tmtSkBerkala', g.tmtSkBerkala);
+    setValGuru('gp-tahunSertifikasi', g.tahunSertifikasi);
+    setValGuru('gp-digajiMenurut', g.digajiMenurut);
+    setValGuru('gp-gajiPokok', g.gajiPokok);
+    setValGuru('gp-besarPenghasilan', g.besarPenghasilan);
+    setValGuru('gp-tanggunganKeluarga', g.tanggunganKeluarga);
+    setValGuru('gp-skTerakhir', g.skTerakhir);
+    setValGuru('gp-mkGolonganTahun', g.mkGolonganTahun);
+    setValGuru('gp-mkGolonganBulan', g.mkGolonganBulan);
+    setValGuru('gp-mkCpnsTahun', g.mkCpnsTahun);
+    setValGuru('gp-mkCpnsBulan', g.mkCpnsBulan);
+
+    // Tab 3 - 12: Riwayat
+    (g.riwayatPendidikan || []).forEach(r => tambahKartuPendidikan(r));
+    (g.riwayatPekerjaan || []).forEach(r => tambahKartuPekerjaan(r));
+    (g.riwayatGajiBerkala || []).forEach(r => tambahKartuKgb(r));
+    (g.riwayatJabatan || []).forEach(r => tambahKartuJabatan(r));
+    (g.riwayatMutasi || []).forEach(r => tambahKartuMutasi(r));
+    (g.riwayatPak || []).forEach(r => tambahKartuPak(r));
+    (g.riwayatPrestasi || []).forEach(r => tambahKartuPrestasi(r));
+    (g.riwayatPenghargaan || []).forEach(r => tambahKartuPenghargaan(r));
+    (g.riwayatHasilKarya || []).forEach(r => tambahKartuKarya(r));
+    (g.riwayatDiklat || []).forEach(r => tambahKartuDiklat(r));
+
+    // Tab 13: Keluarga
+    setValGuru('gp-namaPasangan', g.namaPasangan);
+    setValGuru('gp-tempatLahirPasangan', g.tempatLahirPasangan);
+    setValGuru('gp-tglLahirPasangan', g.tglLahirPasangan);
+    setValGuru('gp-nipNikPasangan', g.nipNikPasangan);
+    setValGuru('gp-pekerjaanPasangan', g.pekerjaanPasangan);
+    setValGuru('gp-tglPerkawinan', g.tglPerkawinan);
+    setValGuru('gp-pasanganKe', g.pasanganKe);
+    setValGuru('gp-penghasilanPasangan', g.penghasilanPasangan);
+    setValGuru('gp-nikAyah', g.nikAyah);
+    setValGuru('gp-namaAyah', g.namaAyah);
+    setValGuru('gp-tempatLahirAyah', g.tempatLahirAyah);
+    setValGuru('gp-tglLahirAyah', g.tglLahirAyah);
+    setValGuru('gp-statusAyah', g.statusAyah);
+    setValGuru('gp-nikIbu', g.nikIbu);
+    setValGuru('gp-namaIbu', g.namaIbu);
+    setValGuru('gp-tempatLahirIbu', g.tempatLahirIbu);
+    setValGuru('gp-tglLahirIbu', g.tglLahirIbu);
+    setValGuru('gp-statusIbu', g.statusIbu);
+    (g.dataAnak || []).forEach(a => tambahKartuAnak(a));
+
+    updateStatusLainnyaVisibility();
+    updateAutoFieldsInForm();
+    refreshSemuaBadgeForm();
+    hitungUlangMkJabatanDiForm();
+    refreshSimulasiPakDiForm();
     showModalById('modalGuruPro');
   }
 
   function editGuru(idOrIndex) {
-    if (typeof idOrIndex === 'number' && guruCache[idOrIndex]) {
-      bukaModalGuru(guruCache[idOrIndex]._id);
-    } else {
-      bukaModalGuru(idOrIndex);
+    if (typeof idOrIndex === 'number' && dataGuruList[idOrIndex]) {
+      bukaModalGuru(dataGuruList[idOrIndex].id);
+      return;
     }
+    bukaModalGuru(String(idOrIndex));
   }
 
-  async function simpanDataGuruForm(e) {
-    e.preventDefault();
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
+  async function simpanDataGuruForm(e, opts = {}) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (isSavingGuru) return false;
 
-    const submitter = e.submitter || document.getElementById('btn-simpan-guru');
-    const keepOpen = !!(submitter && submitter.dataset && submitter.dataset.keepOpen === 'true');
+    const keepOpen = Boolean(opts && opts.keepOpen);
+    const paneId = str(opts && opts.paneId);
+    const tabLabel = str(opts && opts.tabLabel) || 'Data Guru';
+    const activeBtn = (opts && opts.triggerBtn) || qGuru('#btnSimpanGuruPro');
+    const oldBtnHtml = activeBtn ? activeBtn.innerHTML : '';
 
-    const getVal = id => str(document.getElementById(id).value);
-    const docId = getVal('guru-doc-id');
-    const nipLama = getVal('guru-nip-lama');
-    const statusSel = getVal('guru-status-select');
-    const statusFinal = statusSel === 'Lainnya' ? getVal('guru-status-lainnya') : statusSel;
+    const docId = getValGuru('gp-doc-id');
+    const nipLama = getValGuru('gp-nip-lama');
+    const nama = getValGuru('gp-nama');
 
-    if (!getVal('guru-kode') || !getVal('guru-nama')) {
-      const tab1 = document.getElementById('tab-identitas-btn');
-      if (tab1 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-        bootstrap.Tab.getOrCreateInstance(tab1).show();
+    if (!nama) {
+      const firstTab = qGuru('#gp-form-tabs button[data-bs-target="#gp-tab-identitas"]');
+      if (firstTab && global.bootstrap) global.bootstrap.Tab.getOrCreateInstance(firstTab).show();
+      const namaEl = qGuru('#gp-nama');
+      if (namaEl) setTimeout(() => namaEl.focus(), 180);
+      if (global.Swal) {
+        global.Swal.fire({
+          icon: 'warning',
+          title: 'Nama Lengkap Wajib Diisi',
+          text: keepOpen && !docId
+            ? 'Untuk guru baru, isi Nama Lengkap pada Tab 1 (Identitas) terlebih dahulu sebelum menyimpan.'
+            : 'Nama lengkap guru tidak boleh kosong.'
+        });
+      } else {
+        alert('Nama lengkap guru wajib diisi.');
       }
-      Swal.fire('Perhatian', 'Kode Guru dan Nama Lengkap pada Tab 1 wajib diisi.', 'warning');
-      return;
+      return false;
     }
 
-    if (statusSel === 'Lainnya' && !statusFinal) {
-      const tab2 = document.getElementById('tab-kepegawaian-btn');
-      if (tab2 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-        bootstrap.Tab.getOrCreateInstance(tab2).show();
-      }
-      Swal.fire('Perhatian', 'Status Kepegawaian Lainnya pada Tab 2 wajib diisi.', 'warning');
-      return;
-    }
+    const statusSel = getValGuru('gp-status');
+    const statusFinal = statusSel === 'Lainnya' ? (getValGuru('gp-statusLainnya') || 'Lainnya') : statusSel;
 
-    const tmtCapeg = getVal('guru-tmt-capeg');
-    const mkCpnsThn = numInt(getVal('guru-mkcpns-tahun'));
-    const mkCpnsBln = numInt(getVal('guru-mkcpns-bulan'));
-    const mkTotal = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-    const tglLahir = getVal('guru-tgl-lahir');
-    const bup = hitungBUPGuru(tglLahir);
+    const fullPayload = bangunPayloadFirestoreGuru({
+      kodeGuru: getValGuru('gp-kodeGuru'),
+      nama,
+      nip: getValGuru('gp-nip'),
+      nik: getValGuru('gp-nik'),
+      npwp: getValGuru('gp-npwp'),
+      nuptk: getValGuru('gp-nuptk'),
+      noSeriKarpeg: getValGuru('gp-noSeriKarpeg'),
+      noKarisKarsu: getValGuru('gp-noKarisKarsu'),
+      jk: getValGuru('gp-jk'),
+      tempatLahir: getValGuru('gp-tempatLahir'),
+      tanggalLahir: getValGuru('gp-tanggalLahir'),
+      agama: getValGuru('gp-agama'),
+      kebangsaan: getValGuru('gp-kebangsaan') || 'Indonesia',
+      email: getValGuru('gp-email'),
+      noHp: getValGuru('gp-noHp'),
+      dusun: getValGuru('gp-dusun'),
+      rt: getValGuru('gp-rt'),
+      rw: getValGuru('gp-rw'),
+      desa: getValGuru('gp-desa'),
+      kecamatan: getValGuru('gp-kecamatan'),
+      kabupaten: getValGuru('gp-kabupaten'),
+      foto: getValGuru('gp-foto-data'),
 
-    const payload = {
-      foto: safeImgSrc(getVal('guru-foto-data')),
-      kodeGuru: getVal('guru-kode'),
-      kode: getVal('guru-kode'),
-      nama: getVal('guru-nama'),
-      jk: getVal('guru-jk'),
-      agama: getVal('guru-agama'),
-      nip: getVal('guru-nip'),
-      nik: getVal('guru-nik'),
-      npwp: getVal('guru-npwp'),
-      nuptk: getVal('guru-nuptk'),
-      noSeriKarpeg: getVal('guru-no-seri-karpeg'),
-      tempatLahir: getVal('guru-tempat-lahir'),
-      tanggalLahir: tglLahir,
-      kebangsaan: getVal('guru-kebangsaan'),
-      email: getVal('guru-email'),
-      noHp: getVal('guru-nohp'),
-
-      dusun: getVal('guru-dusun'),
-      rt: getVal('guru-rt'),
-      rw: getVal('guru-rw'),
-      desa: getVal('guru-desa'),
-      kecamatan: getVal('guru-kecamatan'),
-      kabupaten: getVal('guru-kabupaten'),
-
-      pangkat: getVal('guru-pangkat'),
-      golru: getVal('guru-golru'),
-      tmtPangkatTerakhir: getVal('guru-tmt-pangkat'),
-      jabatan: getVal('guru-jabatan'),
       status: statusFinal,
-      tmtCapeg: tmtCapeg,
-      tmtSkBerkalaTerakhir: getVal('guru-tmt-berkala'),
-      tahunSertifikasi: getVal('guru-tahun-sertifikasi'),
-      skTerakhir: getVal('guru-sk-terakhir'),
-      digajiMenurut: getVal('guru-digaji-menurut'),
-      gajiPokok: getVal('guru-gaji-pokok'),
-      besarPenghasilan: getVal('guru-penghasilan'),
-      tanggunganKeluarga: getVal('guru-tanggungan'),
-
-      mkGolonganTahun: numInt(getVal('guru-mkg-tahun')),
-      mkGolonganBulan: numInt(getVal('guru-mkg-bulan')),
-      mkCpnsTahun: mkCpnsThn,
-      mkCpnsBulan: mkCpnsBln,
-      mkKeseluruhanTahun: mkTotal.tahun,
-      mkKeseluruhanBulan: mkTotal.bulan,
-      bupBulan: bup.bulan,
-      bupTahun: bup.tahun,
+      jabatan: getValGuru('gp-jabatan'),
+      pangkat: getValGuru('gp-pangkat'),
+      golru: getValGuru('gp-golru'),
+      tmtPangkat: getValGuru('gp-tmtPangkat'),
+      tmtCapeg: getValGuru('gp-tmtCapeg'),
+      tmtSkBerkala: getValGuru('gp-tmtSkBerkala'),
+      tahunSertifikasi: getValGuru('gp-tahunSertifikasi'),
+      digajiMenurut: getValGuru('gp-digajiMenurut'),
+      gajiPokok: getValGuru('gp-gajiPokok'),
+      besarPenghasilan: getValGuru('gp-besarPenghasilan'),
+      tanggunganKeluarga: getValGuru('gp-tanggunganKeluarga'),
+      skTerakhir: getValGuru('gp-skTerakhir'),
+      mkGolonganTahun: getValGuru('gp-mkGolonganTahun'),
+      mkGolonganBulan: getValGuru('gp-mkGolonganBulan'),
+      mkCpnsTahun: getValGuru('gp-mkCpnsTahun'),
+      mkCpnsBulan: getValGuru('gp-mkCpnsBulan'),
 
       riwayatPendidikan: ambilPendidikanDariForm(),
       riwayatPekerjaan: ambilPekerjaanDariForm(),
+      riwayatGajiBerkala: ambilKgbDariForm(),
+      riwayatJabatan: ambilJabatanDariForm(),
+      riwayatMutasi: ambilMutasiDariForm(),
+      riwayatPak: ambilPakDariForm(),
       riwayatPrestasi: ambilPrestasiDariForm(),
       riwayatPenghargaan: ambilPenghargaanDariForm(),
       riwayatHasilKarya: ambilKaryaDariForm(),
       riwayatDiklat: ambilDiklatDariForm(),
 
-      pasangan: {
-        nama: getVal('pasangan-nama'),
-        tempatLahir: getVal('pasangan-tempat'),
-        tanggalLahir: getVal('pasangan-tgl'),
-        nipNik: getVal('pasangan-nipnik'),
-        pekerjaan: getVal('pasangan-pekerjaan'),
-        tanggalPerkawinan: getVal('pasangan-tgl-kawin'),
-        pasanganKe: getVal('pasangan-ke'),
-        penghasilan: getVal('pasangan-penghasilan')
-      },
-      orangTua: {
-        ayah: {
-          nik: getVal('ortu-ayah-nik'),
-          nama: getVal('ortu-ayah-nama'),
-          tempatLahir: getVal('ortu-ayah-tempat'),
-          tanggalLahir: getVal('ortu-ayah-tgl'),
-          status: getVal('ortu-ayah-status')
-        },
-        ibu: {
-          nik: getVal('ortu-ibu-nik'),
-          nama: getVal('ortu-ibu-nama'),
-          tempatLahir: getVal('ortu-ibu-tempat'),
-          tanggalLahir: getVal('ortu-ibu-tgl'),
-          status: getVal('ortu-ibu-status')
-        }
-      },
-      anak: ambilDaftarAnakDariForm(),
-      updatedAt: Date.now()
-    };
-
-    const allBtns = Array.from(document.querySelectorAll('#formGuruPro .btn-simpan-guru-action, #btn-simpan-guru'));
-    const oldHtmlMap = allBtns.map(b => b.innerHTML);
-    allBtns.forEach(b => {
-      b.disabled = true;
-      b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...';
+      namaPasangan: getValGuru('gp-namaPasangan'),
+      tempatLahirPasangan: getValGuru('gp-tempatLahirPasangan'),
+      tglLahirPasangan: getValGuru('gp-tglLahirPasangan'),
+      nipNikPasangan: getValGuru('gp-nipNikPasangan'),
+      pekerjaanPasangan: getValGuru('gp-pekerjaanPasangan'),
+      tglPerkawinan: getValGuru('gp-tglPerkawinan'),
+      pasanganKe: getValGuru('gp-pasanganKe'),
+      penghasilanPasangan: getValGuru('gp-penghasilanPasangan'),
+      nikAyah: getValGuru('gp-nikAyah'),
+      namaAyah: getValGuru('gp-namaAyah'),
+      tempatLahirAyah: getValGuru('gp-tempatLahirAyah'),
+      tglLahirAyah: getValGuru('gp-tglLahirAyah'),
+      statusAyah: getValGuru('gp-statusAyah'),
+      nikIbu: getValGuru('gp-nikIbu'),
+      namaIbu: getValGuru('gp-namaIbu'),
+      tempatLahirIbu: getValGuru('gp-tempatLahirIbu'),
+      tglLahirIbu: getValGuru('gp-tglLahirIbu'),
+      statusIbu: getValGuru('gp-statusIbu'),
+      dataAnak: ambilDaftarAnakDariForm()
     });
 
+    isSavingGuru = true;
+    if (activeBtn) {
+      activeBtn.disabled = true;
+      activeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+    }
+
     try {
-      if (docId) {
-        await db.collection(COL.GURU).doc(docId).set(payload, { merge: true });
+      let savedDocId = docId;
+      let perluSinkronAkun = false;
+
+      if (savedDocId) {
+        const dataToSave = (keepOpen && paneId)
+          ? bangunPayloadPerTabGuru(paneId, fullPayload)
+          : fullPayload;
+        await getCol().doc(savedDocId).set(dataToSave, { merge: true });
+        perluSinkronAkun = !keepOpen || !paneId || paneId === 'gp-tab-identitas' || paneId === 'tab-g-identitas';
       } else {
-        payload.createdAt = Date.now();
-        const docRef = await db.collection(COL.GURU).add(payload);
-        document.getElementById('guru-doc-id').value = docRef.id;
-        document.getElementById('modalGuruProTitle').innerHTML = '<i class="fas fa-user-edit me-2"></i>Edit Data Guru';
+        fullPayload.createdAt = new Date().toISOString();
+        const docRef = await getCol().add(fullPayload);
+        savedDocId = docRef.id;
+        perluSinkronAkun = true;
+        setValGuru('gp-doc-id', savedDocId);
       }
 
-      await sinkronAkunGuru(payload.nip, payload.nama, nipLama);
-      document.getElementById('guru-nip-lama').value = payload.nip;
-
-      if (!keepOpen) {
-        hideModalById('modalGuruPro');
+      if (perluSinkronAkun) {
+        await sinkronAkunGuru(fullPayload.nip, fullPayload.nama, nipLama);
+        setValGuru('gp-nip-lama', fullPayload.nip);
+        const titleEl = qGuru('#modalGuruProTitle');
+        if (titleEl) titleEl.innerHTML = `<i class="fas fa-user-edit me-2"></i>Edit Data Guru: ${escHtml(fullPayload.nama)}`;
       }
+
       await loadDataGuru();
-      Swal.fire({
-        icon: 'success',
-        title: 'Berhasil Disimpan',
-        text: keepOpen
-          ? 'Perubahan tersimpan ke Cloud Firestore. Anda dapat melanjutkan ke tab berikutnya.'
-          : 'Seluruh data guru dan riwayat berhasil disimpan ke Cloud Firestore.',
-        timer: 1600,
-        showConfirmButton: false
-      });
+      if (typeof global.refreshProfilSaya === 'function') {
+        try { global.refreshProfilSaya(); } catch (_) {}
+      }
+
+      if (keepOpen) {
+        const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const statusEl = paneId ? qGuru(`[data-tab-status="${paneId}"]`) : null;
+        if (statusEl) {
+          statusEl.classList.add('saved');
+          statusEl.innerHTML = `<i class="fas fa-check-circle"></i> <strong>${escHtml(tabLabel)}</strong> tersimpan pukul ${jam}`;
+        }
+        if (paneId === 'gp-tab-jabatan' || paneId === 'tab-g-jabatan') hitungUlangMkJabatanDiForm();
+        if (paneId === 'gp-tab-pak' || paneId === 'tab-g-pak') refreshSimulasiPakDiForm();
+        if (global.Swal) {
+          global.Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: `${tabLabel} berhasil disimpan`,
+            showConfirmButton: false,
+            timer: 2000,
+            timerProgressBar: true
+          });
+        }
+      } else {
+        hideModalById('modalGuruPro');
+        if (global.Swal) {
+          global.Swal.fire({ icon: 'success', title: 'Tersimpan!', text: `Data ${fullPayload.nama} berhasil disinkronkan.`, timer: 1800, showConfirmButton: false });
+        } else {
+          alert(`Data ${fullPayload.nama} berhasil disimpan & disinkronkan.`);
+        }
+      }
+      return true;
     } catch (err) {
-      console.error('[Simpan Guru]', err);
-      Swal.fire('Gagal Menyimpan', err.message || String(err), 'error');
+      console.error('[Modul Guru] Gagal simpan:', err);
+      if (global.Swal) {
+        global.Swal.fire('Gagal Menyimpan', err.message || 'Terjadi kesalahan saat menyimpan data guru.', 'error');
+      } else {
+        alert('Gagal menyimpan data guru: ' + err.message);
+      }
+      return false;
     } finally {
-      allBtns.forEach((b, idx) => {
-        b.disabled = false;
-        b.innerHTML = oldHtmlMap[idx];
-      });
+      isSavingGuru = false;
+      if (activeBtn) {
+        activeBtn.disabled = false;
+        activeBtn.innerHTML = oldBtnHtml || '<i class="fas fa-save me-1"></i> Simpan Semua &amp; Tutup';
+      }
     }
   }
 
   async function hapusGuru(idOrIndex) {
-    const d = typeof idOrIndex === 'number' ? guruCache[idOrIndex] : guruById[idOrIndex];
-    if (!d) return;
+    const g = typeof idOrIndex === 'number'
+      ? dataGuruList[idOrIndex]
+      : dataGuruList.find(x => x.id === String(idOrIndex));
+    if (!g) return;
 
-    const konfirm = await Swal.fire({
-      title: 'Hapus Data Guru?',
-      html: `Seluruh data <strong>${escHtml(d.nama)}</strong> (termasuk seluruh riwayat, data keluarga, dan akun login terkait) akan dihapus permanen dari aplikasi dan Cloud Firestore.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: 'Ya, Hapus Permanen',
-      cancelButtonText: 'Batal'
-    });
+    let ok = false;
+    if (global.Swal) {
+      const res = await global.Swal.fire({
+        icon: 'warning',
+        title: 'Hapus Data Guru?',
+        text: `Data "${g.nama}" akan dihapus permanen dari Firestore.`,
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+      });
+      ok = res.isConfirmed;
+    } else {
+      ok = confirm(`Hapus permanen data guru "${g.nama}"?`);
+    }
+    if (!ok) return;
 
-    if (!konfirm.isConfirmed) return;
-
-    const db = getDB();
-    const COL = getCol();
     try {
-      Swal.fire({ title: 'Menghapus data...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-      await db.collection(COL.GURU).doc(d._id).delete();
-
-      const nip = str(d.nip);
-      if (nip && nip !== '-') {
-        const akunSnap = await db.collection(COL.AKUN).where('username', '==', nip).get();
-        const batch = db.batch();
-        akunSnap.forEach(doc => batch.delete(doc.ref));
-        if (!akunSnap.empty) await batch.commit();
-      }
-
-      delete guruById[d._id];
-      guruCache = guruCache.filter(x => x._id !== d._id);
+      await getCol().doc(g.id).delete();
       await loadDataGuru();
-
-      Swal.fire({ icon: 'success', title: 'Terhapus', text: 'Data guru berhasil dihapus dari aplikasi dan database.', timer: 1800, showConfirmButton: false });
     } catch (err) {
-      console.error('[Hapus Guru]', err);
-      Swal.fire('Gagal Menghapus', err.message || String(err), 'error');
+      alert('Gagal menghapus data guru: ' + err.message);
     }
   }
 
   // ==========================================================================
-  // 5. MODAL PROFIL LENGKAP GURU (9 BAGIAN) + CETAK LANDSCAPE
+  // 9. MODAL LIHAT PROFIL LENGKAP GURU (+ MK JABATAN & SIMULASI PAK BKN)
   // ==========================================================================
-  function lihatProfilGuru(docId) {
-    initGuruProUI();
-    const d = typeof docId === 'number' ? guruCache[docId] : guruById[docId];
-    if (!d) return;
+  function renderInfoItem(k, v) {
+    return `<div class="profil-info-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(str(v) || '-')}</div></div>`;
+  }
 
-    const mkLive = hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan);
-    const bupLive = hitungBUPGuru(d.tanggalLahir);
-    const bupTampil = (bupLive.bulan && bupLive.tahun)
-      ? `${bupLive.bulan} ${bupLive.tahun}`
-      : (str(d.bupBulan) || str(d.bupTahun) ? `${str(d.bupBulan)} ${str(d.bupTahun)}`.trim() : '-');
+  function renderSubTable(headers, rowsHtml, emptyText) {
+    if (!rowsHtml) return `<div class="dyn-empty-info py-3">${escHtml(emptyText)}</div>`;
+    return `
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered profil-sub-table mb-0">
+          <thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
 
-    const pendList = Array.isArray(d.riwayatPendidikan) ? d.riwayatPendidikan : [];
-    const pekList = Array.isArray(d.riwayatPekerjaan) ? d.riwayatPekerjaan : [];
-    const presList = Array.isArray(d.riwayatPrestasi) ? d.riwayatPrestasi : [];
-    const hrgList = Array.isArray(d.riwayatPenghargaan) ? d.riwayatPenghargaan : [];
-    const karyaList = Array.isArray(d.riwayatHasilKarya) ? d.riwayatHasilKarya : [];
-    const diklatList = Array.isArray(d.riwayatDiklat) ? d.riwayatDiklat : [];
-    const p = d.pasangan || {};
-    const ortu = d.orangTua || {};
-    const ayah = ortu.ayah || {};
-    const ibu = ortu.ibu || {};
-    const anakList = Array.isArray(d.anak) ? d.anak : [];
+  function renderPanelSimulasiPakGuru(riwayatPak, containerId) {
+    const cid = containerId || 'profil-pak-sim-container';
+    const sim = hitungSimulasiPakBkn(riwayatPak, profilPakSimMode);
 
-    const item = (label, val) => `
-      <div class="profil-info-item">
-        <div class="k">${label}</div>
-        <div class="v">${escHtml(str(val) || '-')}</div>
-      </div>
-    `;
-
-    const buildTable = (list, emptyText, headers, rowFn) => {
-      if (!list.length) return `<div class="text-muted small py-2">${emptyText}</div>`;
+    if (!sim) {
       return `
-        <div class="table-responsive">
-          <table class="table table-sm table-bordered table-hover align-middle mb-0 profil-sub-table">
-            <thead>
-              <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
-            </thead>
-            <tbody>
-              ${list.map((r, i) => rowFn(r, i)).join('')}
-            </tbody>
-          </table>
+        <div id="${cid}" class="guru-pak-sim-box">
+          <div class="d-flex align-items-center gap-2 fw-bold text-primary mb-1">
+            <i class="fas fa-chart-line"></i> Simulasi Kenaikan Pangkat &amp; Kenaikan Jabatan (Perhitungan BKN)
+          </div>
+          <div class="small text-muted">
+            Tambahkan minimal 1 data <strong>Riwayat PAK</strong> (Golongan PNS, Tahun PAK, dan Total Kumulatif PAK) untuk menampilkan simulasi kenaikan pangkat dan kenaikan jabatan berdasarkan PermenPANRB No. 1/2023 &amp; PerBKN No. 3/2023.
+          </div>
+        </div>
+      `;
+    }
+
+    if (sim.error) {
+      return `
+        <div id="${cid}" class="guru-pak-sim-box">
+          <div class="d-flex align-items-center gap-2 fw-bold text-warning mb-1">
+            <i class="fas fa-exclamation-triangle"></i> Simulasi Kenaikan Pangkat &amp; Jabatan (BKN)
+          </div>
+          <div class="small text-muted">${escHtml(sim.error)}</div>
+        </div>
+      `;
+    }
+
+    const renderKartuTarget = (judul, subTarget, data, warna) => {
+      if (!data) {
+        return `
+          <div class="col-12 col-lg-6">
+            <div class="guru-pak-card h-100">
+              <div class="fw-bold text-dark mb-1"><i class="fas fa-crown text-warning me-1"></i> ${escHtml(judul)}</div>
+              <div class="small text-success fw-semibold">Sudah berada pada jenjang/pangkat puncak (${escHtml(sim.jabatan)} / ${escHtml(sim.golongan)}).</div>
+            </div>
+          </div>
+        `;
+      }
+      const badgeStatus = data.memenuhi
+        ? '<span class="badge bg-success rounded-pill">AK Memenuhi Syarat</span>'
+        : `<span class="badge bg-${warna} rounded-pill">Kurang ${escHtml(formatAngkaPak(data.kurang))} AK</span>`;
+      return `
+        <div class="col-12 col-lg-6">
+          <div class="guru-pak-card h-100">
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+              <div>
+                <div class="fw-bold text-dark">${escHtml(judul)}</div>
+                <div class="small text-muted">Target: <strong>${escHtml(subTarget)}</strong> (${escHtml(formatAngkaPak(data.targetAk))} AK)</div>
+              </div>
+              ${badgeStatus}
+            </div>
+            <div class="progress mb-2" style="height:10px; border-radius:999px;">
+              <div class="progress-bar bg-${data.memenuhi ? 'success' : warna}" style="width:${data.persen}%"></div>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mb-2">
+              <span>AK Saat Ini: <strong class="text-dark">${escHtml(formatAngkaPak(sim.kumulatif))}</strong></span>
+              <span><strong>${data.persen}%</strong> dari ${escHtml(formatAngkaPak(data.targetAk))} AK</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered mb-0" style="font-size:0.72rem;">
+                <thead class="table-light text-center">
+                  <tr>
+                    <th>Predikat Kinerja</th>
+                    <th>AK / Thn</th>
+                    <th>Estimasi Durasi</th>
+                    <th>Perkiraan Tahun</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${data.skenario.map(s => `
+                    <tr>
+                      <td class="fw-semibold">${escHtml(s.predikat)} <span class="text-muted">(${s.persenKoef}%)</span></td>
+                      <td class="text-center">${escHtml(s.akPerTahun)}</td>
+                      <td class="text-center">${escHtml(s.durasiTeks)}</td>
+                      <td class="text-center fw-bold text-${data.memenuhi ? 'success' : warna}">${escHtml(s.estimasiTahun)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       `;
     };
 
-    const tabelPend = buildTable(
-      pendList,
-      'Tidak ada riwayat pendidikan tercatat.',
-      ['No', 'Tingkat', 'Jurusan', 'PT / Sekolah', 'Thn Mulai', 'Thn Lulus', 'No Ijazah', 'Tempat', 'Pejabat Penandatangan', 'Gelar Depan', 'Gelar Belakang'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td><span class="badge bg-primary-subtle text-primary">${escHtml(r.tingkat || '-')}</span></td>
-          <td>${escHtml(r.jurusan || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.namaSekolah || '-')}</td>
-          <td class="text-center">${escHtml(r.tahunMulai || '-')}</td>
-          <td class="text-center">${escHtml(r.tahunLulus || '-')}</td>
-          <td>${escHtml(r.noIjazah || '-')}</td>
-          <td>${escHtml(r.tempat || '-')}</td>
-          <td>${escHtml(r.pejabatPenandatangan || '-')}</td>
-          <td>${escHtml(r.gelarDepan || '-')}</td>
-          <td>${escHtml(r.gelarBelakang || '-')}</td>
-        </tr>
-      `
-    );
+    const badgeCapaian = (val) => {
+      const tags = [];
+      if (sim.simKp && val >= sim.simKp.targetAk) tags.push('<span class="badge bg-primary ms-1" style="font-size:0.62rem;">KP ✓</span>');
+      if (sim.simKj && val >= sim.simKj.targetAk) tags.push('<span class="badge bg-success ms-1" style="font-size:0.62rem;">KJ ✓</span>');
+      return `${escHtml(formatAngkaPak(val))}${tags.join('')}`;
+    };
 
-    const tabelPek = buildTable(
-      pekList,
-      'Tidak ada riwayat pekerjaan tercatat.',
-      ['No', 'Skema', 'Pangkat', 'Golongan', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'Pejabat Mengangkat', 'No SK', 'Tanggal SK', 'Unit Kerja', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td>${escHtml(r.kategori || inferKategoriGolongan(r.golongan, ''))}</td>
-          <td class="fw-semibold">${escHtml(r.pangkat || '-')}</td>
-          <td class="text-center"><span class="badge bg-info-subtle text-dark">${escHtml(r.golongan || '-')}</span></td>
-          <td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td>
-          <td>${escHtml(formatTanggalIndo(r.tmtSelesai))}</td>
-          <td>${escHtml(formatRupiah(r.gajiPokok))}</td>
-          <td>${escHtml(r.pejabatMengangkat || '-')}</td>
-          <td>${escHtml(r.noSk || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSk))}</td>
-          <td>${escHtml(r.unitKerja || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelPres = buildTable(
-      presList,
-      'Tidak ada riwayat prestasi tercatat.',
-      ['No', 'Tahun', 'Jenis Prestasi', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${escHtml(r.jenis || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td>${escHtml(r.tingkat || '-')}</td>
-          <td>${escHtml(r.juara || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelHrg = buildTable(
-      hrgList,
-      'Tidak ada riwayat penghargaan tercatat.',
-      ['No', 'Tahun', 'Jenis Penghargaan', 'Nama Penghargaan', 'Tingkat', 'Juara / Predikat', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${escHtml(r.jenis || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td>${escHtml(r.tingkat || '-')}</td>
-          <td>${escHtml(r.juara || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelKarya = buildTable(
-      karyaList,
-      'Tidak ada riwayat hasil karya tercatat.',
-      ['No', 'Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tanggal Publikasi'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${r.statusPublikasi === 'Sudah Dipublikasikan'
-            ? '<span class="badge bg-success-subtle text-success">Sudah Dipublikasikan</span>'
-            : '<span class="badge bg-secondary-subtle text-secondary">' + escHtml(r.statusPublikasi || '-') + '</span>'}</td>
-          <td>${r.statusPublikasi === 'Sudah Dipublikasikan' ? escHtml(formatTanggalIndo(r.tanggalPublikasi)) : '-'}</td>
-        </tr>
-      `
-    );
-
-    const tabelDiklat = buildTable(
-      diklatList,
-      'Tidak ada riwayat diklat, seminar, workshop atau bimtek tercatat.',
-      ['No', 'Nama Diklat / Seminar / Workshop / Bimtek', 'Lama (JP)', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td class="text-center">${escHtml(r.lamaJp || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalPelaksanaan))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.penyelenggara || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelAnakHtml = buildTable(
-      anakList,
-      'Tidak ada data anak tercatat.',
-      ['No', 'Nama Anak', 'NIK Anak', 'Tempat, Tgl Lahir', 'Status Anak', 'Istri/Suami Ke', 'L/P', 'Tunjangan', 'Kawin', 'Bekerja', 'Sekolah/Kuliah', 'Petugas Pengadilan (aa)'],
-      (a, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(a.nama || '-')}</td>
-          <td>${escHtml(a.nik || '-')}</td>
-          <td>${escHtml(a.tempatLahir || '-')}, ${escHtml(formatTanggalIndo(a.tanggalLahir))}</td>
-          <td>${escHtml(a.statusAnak || '-')}</td>
-          <td class="text-center">${escHtml(a.dariPasanganKe || '-')}</td>
-          <td>${escHtml(a.jk || '-')}</td>
-          <td>${escHtml(a.tunjangan || '-')}</td>
-          <td>${escHtml(a.statusKawin || '-')}</td>
-          <td>${escHtml(a.statusBekerja || '-')}</td>
-          <td>${escHtml(a.statusSekolah || '-')}</td>
-          <td>${escHtml(a.petugasPengadilan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const htmlProfil = `
-      <div class="profil-banner mb-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div class="d-flex align-items-center gap-3">
-            <div class="profil-avatar">${renderAvatarContent(d.foto, d.nama)}</div>
-            <div>
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                <span class="badge bg-warning text-dark fw-bold px-2 py-1">Kode: ${escHtml(d.kodeGuru || d.kode || '-')}</span>
-                ${renderStatusBadge(d.status)}
-              </div>
-              <h4 class="fw-bold mb-1">${escHtml(d.nama || '-')}</h4>
-              <div class="small" style="opacity:.9;">
-                <i class="fas fa-briefcase me-1"></i> ${escHtml(d.jabatan || '-')}
-                &nbsp;|&nbsp;
-                <i class="fas fa-envelope me-1"></i> ${escHtml(d.email || '-')}
-                &nbsp;|&nbsp;
-                <i class="fas fa-phone me-1"></i> ${escHtml(d.noHp || '-')}
-              </div>
+    return `
+      <div id="${cid}" class="guru-pak-sim-box">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <div class="fw-bold text-dark" style="font-size:0.92rem;">
+              <i class="fas fa-chart-line text-primary me-1"></i> Simulasi Kenaikan Pangkat &amp; Kenaikan Jabatan (BKN)
+            </div>
+            <div class="small text-muted">
+              Dasar PAK Terakhir: <strong>Tahun ${escHtml(String(sim.tahunDasar))} (${escHtml(sim.periodeDasar)})</strong> &bull;
+              Gol. <strong>${escHtml(sim.golongan)}</strong> (${escHtml(sim.jabatan)}) &bull;
+              Koefisien <strong>${escHtml(formatAngkaPak(sim.koef))}/thn</strong> &bull;
+              Total Kumulatif: <strong class="text-primary">${escHtml(formatAngkaPak(sim.kumulatif))} AK</strong>
             </div>
           </div>
-          <div class="d-flex gap-2 flex-wrap">
-            <div class="px-3 py-2 rounded-3" style="background:rgba(255,255,255,0.14);">
-              <div style="font-size:.7rem;opacity:.85;text-transform:uppercase;">Masa Kerja Keseluruhan</div>
-              <div class="fw-bold">${mkLive.tahun} Tahun ${mkLive.bulan} Bulan</div>
-            </div>
-            <div class="px-3 py-2 rounded-3" style="background:rgba(255,255,255,0.14);">
-              <div style="font-size:.7rem;opacity:.85;text-transform:uppercase;">Batas Usia Pensiun (60 Thn)</div>
-              <div class="fw-bold">${escHtml(bupTampil)}</div>
-            </div>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Mode Simulasi PAK">
+            <button type="button" class="btn ${sim.mode === 'kumulatif' ? 'btn-primary' : 'btn-outline-primary'}" onclick="gantiModeSimulasiPakGuru('kumulatif')">
+              Kumulatif Jenjang
+            </button>
+            <button type="button" class="btn ${sim.mode === 'integrasi' ? 'btn-primary' : 'btn-outline-primary'}" onclick="gantiModeSimulasiPakGuru('integrasi')">
+              AK Integrasi (Mulai 0)
+            </button>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          ${renderKartuTarget('Simulasi Kenaikan Pangkat (KP)', `Golongan ${sim.kpTargetGol || '-'}`, sim.simKp, 'primary')}
+          ${renderKartuTarget('Simulasi Kenaikan Jabatan (KJ)', sim.kjTargetJab || 'Jenjang Tertinggi', sim.simKj, 'success')}
+        </div>
+
+        <div class="guru-pak-card">
+          <div class="fw-bold small text-dark mb-2">
+            <i class="fas fa-table text-secondary me-1"></i> Proyeksi Akumulasi Angka Kredit Tahunan
+            <span class="text-muted fw-normal">(KP ✓ = Memenuhi AK Kenaikan Pangkat, KJ ✓ = Memenuhi AK Kenaikan Jabatan)</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered text-center align-middle mb-0" style="font-size:0.74rem;">
+              <thead class="table-light">
+                <tr>
+                  <th>Tahun</th>
+                  <th>Predikat Sangat Baik (150%)</th>
+                  <th>Predikat Baik (100%)</th>
+                  <th>Predikat Cukup (75%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sim.proyeksi.map(p => `
+                  <tr>
+                    <td class="fw-bold">${p.tahun}</td>
+                    <td>${badgeCapaian(p.sangatBaik)}</td>
+                    <td>${badgeCapaian(p.baik)}</td>
+                    <td>${badgeCapaian(p.cukup)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div class="mt-2 text-muted" style="font-size:0.7rem;">
+            <i class="fas fa-info-circle me-1"></i>
+            Acuan: PermenPANRB No. 1/2023 &amp; PerBKN No. 3/2023. Catatan: Kenaikan Jabatan juga mensyaratkan kelulusan Uji Kompetensi &amp; ketersediaan formasi; Kenaikan Pangkat minimal 2 tahun dalam pangkat terakhir.
           </div>
         </div>
       </div>
+    `;
+  }
 
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-id-card"></i> Identitas Pribadi &amp; Alamat</div>
-        <div class="profil-info-grid">
-          ${item('NIP', d.nip)}
-          ${item('NIK', d.nik)}
-          ${item('NPWP', d.npwp)}
-          ${item('NUPTK', d.nuptk)}
-          ${item('No. Seri Karpeg', d.noSeriKarpeg)}
-          ${item('Jenis Kelamin', d.jk === 'L' ? 'Laki-laki' : (d.jk === 'P' ? 'Perempuan' : d.jk))}
-          ${item('Tempat, Tanggal Lahir', `${str(d.tempatLahir) || '-'}, ${formatTanggalIndo(d.tanggalLahir)}`)}
-          ${item('Agama', d.agama)}
-          ${item('Kebangsaan', d.kebangsaan)}
-          ${item('Email', d.email)}
-          ${item('No HP', d.noHp)}
+  function renderPanelSimulasiPakProfil(riwayatPak) {
+    return renderPanelSimulasiPakGuru(riwayatPak, 'profil-pak-sim-container');
+  }
+
+  function refreshSimulasiPakDiForm() {
+    const wrap = qGuru('#gp-form-pak-sim-wrap');
+    if (!wrap) return;
+    wrap.innerHTML = renderPanelSimulasiPakGuru(ambilPakDariForm(), 'form-pak-sim-container');
+  }
+
+  function gantiModeSimulasiPakGuru(mode) {
+    profilPakSimMode = mode === 'integrasi' ? 'integrasi' : 'kumulatif';
+
+    const profilEl = document.getElementById('profil-pak-sim-container');
+    if (profilEl && currentProfilDocId) {
+      const g = dataGuruList.find(x => x.id === currentProfilDocId);
+      if (g) profilEl.outerHTML = renderPanelSimulasiPakGuru(g.riwayatPak, 'profil-pak-sim-container');
+    }
+
+    refreshSimulasiPakDiForm();
+  }
+
+  function lihatProfilGuru(docId, keepOpen) {
+    initGuruProUI();
+    const g = dataGuruList.find(x => x.id === docId);
+    if (!g) { alert('Data guru tidak ditemukan.'); return; }
+    currentProfilDocId = g.id;
+
+    const usia = hitungUsiaRealtime(g.tanggalLahir);
+    const bup = hitungBUPGuru(g.tanggalLahir);
+    const bupTxt = bup.tampil !== '-' ? bup.tampil : ((g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : '-');
+    const bupLengkap = bup.sisaTeks ? `${bupTxt} (${bup.sisaTeks})` : bupTxt;
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+
+    const body = document.getElementById('bodyProfilGuruPro');
+    if (body) {
+      body.innerHTML = `
+        <div class="profil-banner mb-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 position-relative">
+            <div class="d-flex align-items-center gap-3">
+              <div class="profil-avatar">${renderAvatarContent(g.foto, g.nama)}</div>
+              <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                  <span class="badge bg-light text-dark fw-bold">Kode: ${escHtml(g.kodeGuru || '-')}</span>
+                  ${renderStatusBadge(g.status)}
+                </div>
+                <h4 class="fw-bold mb-1">${escHtml(g.nama)}</h4>
+                <div class="small" style="opacity:.92;">NIP: ${escHtml(g.nip || '-')} &bull; ${escHtml(g.jabatan || 'Guru')}</div>
+                <div class="small" style="opacity:.86;">${escHtml(g.pangkat || '-')} (${escHtml(g.golru || '-')})</div>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <div class="profil-mini-stat">
+                <div class="lbl">Usia Real-time</div>
+                <div class="val">${escHtml(usia.teks)}</div>
+              </div>
+              <div class="profil-mini-stat">
+                <div class="lbl">BUP (60 Thn)</div>
+                <div class="val">${escHtml(bupTxt)}</div>
+                ${bup.sisaTeks ? `<div class="sub">${escHtml(bup.sisaTeks)}</div>` : ''}
+              </div>
+              <div class="profil-mini-stat">
+                <div class="lbl">MK Keseluruhan</div>
+                <div class="val">${escHtml(mkTxt)}</div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="profil-info-item mt-2">
-          <div class="k">Alamat Lengkap</div>
-          <div class="v">${escHtml(susunAlamatLengkap(d))}</div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-id-card"></i> 1. Identitas &amp; Alamat</div>
+          <div class="profil-info-grid">
+            ${renderInfoItem('Kode Guru', g.kodeGuru)}
+            ${renderInfoItem('Nama Lengkap', g.nama)}
+            ${renderInfoItem('NIP', g.nip)}
+            ${renderInfoItem('NIK', g.nik)}
+            ${renderInfoItem('NPWP', g.npwp)}
+            ${renderInfoItem('NUPTK', g.nuptk)}
+            ${renderInfoItem('No. Seri Karpeg', g.noSeriKarpeg)}
+            ${renderInfoItem('No. Karis / Karsu', g.noKarisKarsu)}
+            ${renderInfoItem('Jenis Kelamin', g.jk)}
+            ${renderInfoItem('Tempat, Tgl Lahir', `${g.tempatLahir || '-'}, ${formatTanggalIndo(g.tanggalLahir)}`)}
+            ${renderInfoItem('Usia Saat Ini', usia.teks)}
+            ${renderInfoItem('Agama / Kebangsaan', `${g.agama || '-'} / ${g.kebangsaan || 'Indonesia'}`)}
+            ${renderInfoItem('Email', g.email)}
+            ${renderInfoItem('No. HP / WA', g.noHp)}
+            ${renderInfoItem('Alamat Lengkap', susunAlamatLengkap(g))}
+          </div>
         </div>
-      </div>
 
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-briefcase"></i> Data Kepegawaian &amp; Penggajian</div>
-        <div class="profil-info-grid">
-          ${item('Pangkat', d.pangkat)}
-          ${item('Golongan Ruang (Golru)', d.golru)}
-          ${item('TMT Pangkat Terakhir', formatTanggalIndo(d.tmtPangkatTerakhir))}
-          ${item('Jabatan', d.jabatan)}
-          ${item('Status Kepegawaian', d.status)}
-          ${item('TMT Capeg', formatTanggalIndo(d.tmtCapeg))}
-          ${item('TMT SK Berkala Terakhir', formatTanggalIndo(d.tmtSkBerkalaTerakhir))}
-          ${item('Tahun Sertifikasi', d.tahunSertifikasi)}
-          ${item('SK Terakhir Yang Dimiliki', d.skTerakhir)}
-          ${item('Digaji Menurut (PP/SK)', d.digajiMenurut)}
-          ${item('Gaji Pokok', formatRupiah(d.gajiPokok))}
-          ${item('Besarnya Penghasilan', formatRupiah(d.besarPenghasilan))}
-          ${item('Tanggungan Keluarga', d.tanggunganKeluarga)}
-          ${item('Masa Kerja Golongan', `${numInt(d.mkGolonganTahun)} Tahun ${numInt(d.mkGolonganBulan)} Bulan`)}
-          ${item('Masa Kerja CPNS', `${numInt(d.mkCpnsTahun)} Tahun ${numInt(d.mkCpnsBulan)} Bulan`)}
-          ${item('Masa Kerja Keseluruhan (Realtime)', `${mkLive.tahun} Tahun ${mkLive.bulan} Bulan`)}
-          ${item('Batas Usia Pensiun (60 Tahun)', bupTampil)}
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-user-tie"></i> 2. Kepegawaian &amp; Penggajian</div>
+          <div class="profil-info-grid">
+            ${renderInfoItem('Status Kepegawaian', g.status)}
+            ${renderInfoItem('Jabatan', g.jabatan)}
+            ${renderInfoItem('Pangkat / Golru', `${g.pangkat || '-'} (${g.golru || '-'})`)}
+            ${renderInfoItem('TMT Pangkat Terakhir', formatTanggalIndo(g.tmtPangkat))}
+            ${renderInfoItem('TMT Capeg', formatTanggalIndo(g.tmtCapeg))}
+            ${renderInfoItem('TMT SK Berkala Terakhir', formatTanggalIndo(g.tmtSkBerkala))}
+            ${renderInfoItem('Tahun Sertifikasi', g.tahunSertifikasi)}
+            ${renderInfoItem('Digaji Menurut', g.digajiMenurut)}
+            ${renderInfoItem('Gaji Pokok', formatRupiah(g.gajiPokok))}
+            ${renderInfoItem('Besarnya Penghasilan', formatRupiah(g.besarPenghasilan))}
+            ${renderInfoItem('Tanggungan Keluarga', g.tanggunganKeluarga)}
+            ${renderInfoItem('SK Terakhir', g.skTerakhir)}
+            ${renderInfoItem('MK Golongan', `${g.mkGolonganTahun || 0} Thn ${g.mkGolonganBulan || 0} Bln`)}
+            ${renderInfoItem('MK CPNS', `${g.mkCpnsTahun || 0} Thn ${g.mkCpnsBulan || 0} Bln`)}
+            ${renderInfoItem('MK Keseluruhan', mkTxt)}
+            ${renderInfoItem('BUP (60 Tahun)', bupLengkap)}
+          </div>
         </div>
-      </div>
 
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-graduation-cap"></i> Riwayat Pendidikan (${pendList.length})</div>
-        ${tabelPend}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-building"></i> Riwayat Pekerjaan (${pekList.length})</div>
-        ${tabelPek}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-trophy"></i> Riwayat Prestasi (${presList.length})</div>
-        ${tabelPres}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-medal"></i> Riwayat Penghargaan (${hrgList.length})</div>
-        ${tabelHrg}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-book-open"></i> Riwayat Hasil Karya (${karyaList.length})</div>
-        ${tabelKarya}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-chalkboard"></i> Riwayat Diklat, Seminar, Workshop atau Bimtek (${diklatList.length})</div>
-        ${tabelDiklat}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-ring"></i> Data Suami / Istri</div>
-        <div class="profil-info-grid">
-          ${item('Nama Suami / Istri', p.nama)}
-          ${item('Tempat, Tanggal Lahir', `${str(p.tempatLahir) || '-'}, ${formatTanggalIndo(p.tanggalLahir)}`)}
-          ${item('NIP / NIK', p.nipNik)}
-          ${item('Pekerjaan', p.pekerjaan)}
-          ${item('Tanggal Perkawinan', formatTanggalIndo(p.tanggalPerkawinan))}
-          ${item('Istri / Suami Ke', p.pasanganKe)}
-          ${item('Penghasilan', formatRupiah(p.penghasilan))}
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-graduation-cap"></i> 3. Riwayat Pendidikan (${g.riwayatPendidikan.length})</div>
+          ${renderSubTable(
+            ['No', 'Tingkat', 'Jurusan', 'Nama Sekolah / PT', 'Tahun', 'No. Ijazah', 'Tempat', 'Pejabat', 'Gelar'],
+            g.riwayatPendidikan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.jurusan)}</td><td>${escHtml(r.namaSekolah)}</td><td>${escHtml(r.tahunMulai)} - ${escHtml(r.tahunLulus)}</td><td>${escHtml(r.noIjazah)}</td><td>${escHtml(r.tempat || '-')}</td><td>${escHtml(r.pejabat || '-')}</td><td>${escHtml(`${r.gelarDepan} ${r.gelarBelakang}`.trim() || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat pendidikan.'
+          )}
         </div>
-      </div>
 
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-user-friends"></i> Data Orang Tua Pegawai</div>
-        <div class="table-responsive">
-          <table class="table table-sm table-bordered align-middle mb-0 profil-sub-table">
-            <thead>
-              <tr>
-                <th>Hubungan</th>
-                <th>NIK</th>
-                <th>Nama Orang Tua</th>
-                <th>Tempat Lahir</th>
-                <th>Tanggal Lahir</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="fw-semibold">Ayah</td>
-                <td>${escHtml(ayah.nik || '-')}</td>
-                <td class="fw-semibold">${escHtml(ayah.nama || '-')}</td>
-                <td>${escHtml(ayah.tempatLahir || '-')}</td>
-                <td>${escHtml(formatTanggalIndo(ayah.tanggalLahir))}</td>
-                <td>${escHtml(ayah.status || '-')}</td>
-              </tr>
-              <tr>
-                <td class="fw-semibold">Ibu</td>
-                <td>${escHtml(ibu.nik || '-')}</td>
-                <td class="fw-semibold">${escHtml(ibu.nama || '-')}</td>
-                <td>${escHtml(ibu.tempatLahir || '-')}</td>
-                <td>${escHtml(formatTanggalIndo(ibu.tanggalLahir))}</td>
-                <td>${escHtml(ibu.status || '-')}</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-briefcase"></i> 4. Riwayat Kepangkatan (${g.riwayatPekerjaan.length})</div>
+          ${renderSubTable(
+            ['No', 'Skema', 'Gol/Ruang', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK', 'Pejabat', 'No. SK', 'Tgl SK', 'Unit Kerja', 'Keterangan'],
+            g.riwayatPekerjaan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.skema)}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.pangkat)}</td><td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td><td>${escHtml(formatTanggalIndo(r.tmtSelesai))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td><td>${escHtml(r.pejabat || '-')}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.unitKerja)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat kepangkatan.'
+          )}
         </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-money-bill-wave"></i> 5. Riwayat Gaji Berkala (${g.riwayatGajiBerkala.length})</div>
+          ${renderSubTable(
+            ['No', 'Skema', 'Gol/Ruang', 'No. SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK'],
+            g.riwayatGajiBerkala.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.skema)}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(formatTanggalIndo(r.tmtSk))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td></tr>`).join(''),
+            'Belum ada riwayat gaji berkala.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-sitemap"></i> 6. Riwayat Jabatan (${g.riwayatJabatan.length})</div>
+          ${renderPanelRingkasanJabatanGuru(g.riwayatJabatan, 'profil-jabatan-ringkasan')}
+          ${renderSubTable(
+            ['No', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No. SK', 'MK Jabatan'],
+            g.riwayatJabatan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.jabatan)}</td><td>${escHtml(formatTanggalIndo(r.tmtJabatan))}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.noSk)}</td><td><b>${escHtml(r.mkTahun || 0)} Thn ${escHtml(r.mkBulan || 0)} Bln</b></td></tr>`).join(''),
+            'Belum ada riwayat jabatan.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-exchange-alt"></i> 7. Riwayat Mutasi (${g.riwayatMutasi.length})</div>
+          ${renderSubTable(
+            ['No', 'Unit Asal', 'Unit Baru', 'TMT Mutasi', 'Tgl SK', 'No. SK', 'Pejabat', 'Keterangan'],
+            g.riwayatMutasi.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.unitKerjaAsal)}</td><td>${escHtml(r.unitKerjaBaru)}</td><td>${escHtml(formatTanggalIndo(r.tmtMutasi))}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(r.pejabat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat mutasi.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-calculator"></i> 8. Riwayat Angka Kredit / PAK (${g.riwayatPak.length})</div>
+          ${renderPanelSimulasiPakProfil(g.riwayatPak)}
+          ${renderSubTable(
+            ['No', 'Gol', 'Jabatan', 'Tahun', 'Periode', 'Predikat', 'Nilai PAK', 'Kumulatif', 'Tgl PAK', 'No. SK PAK', 'Keterangan'],
+            g.riwayatPak.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.jabatan)}</td><td>${escHtml(r.tahunPak)}</td><td>${escHtml(r.periodePak)}</td><td>${escHtml(r.predikat)}</td><td><b>${escHtml(r.nilaiPak)}</b></td><td><b>${escHtml(r.totalKumulatif)}</b></td><td>${escHtml(formatTanggalIndo(r.tglPak))}</td><td>${escHtml(r.noSkPak)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat PAK.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-trophy"></i> 9 &amp; 10. Prestasi (${g.riwayatPrestasi.length}) &amp; Penghargaan (${g.riwayatPenghargaan.length})</div>
+          <div class="mb-2 fw-bold small">Riwayat Prestasi</div>
+          ${renderSubTable(
+            ['No', 'Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No. Sertifikat', 'Keterangan'],
+            g.riwayatPrestasi.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.jenis)}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.juara)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat prestasi.'
+          )}
+          <div class="mt-3 mb-2 fw-bold small">Riwayat Penghargaan</div>
+          ${renderSubTable(
+            ['No', 'Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Predikat', 'Tgl Sertifikat', 'No. Sertifikat', 'Keterangan'],
+            g.riwayatPenghargaan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.jenis)}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.juara)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat penghargaan.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-book-open"></i> 11 &amp; 12. Hasil Karya (${g.riwayatHasilKarya.length}) &amp; Diklat (${g.riwayatDiklat.length})</div>
+          <div class="mb-2 fw-bold small">Hasil Karya</div>
+          ${renderSubTable(
+            ['No', 'Nama Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+            g.riwayatHasilKarya.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.statusPublikasi)}</td><td>${escHtml(r.statusPublikasi === 'Belum Dipublikasikan' ? '-' : formatTanggalIndo(r.tglPublikasi))}</td></tr>`).join(''),
+            'Belum ada hasil karya.'
+          )}
+          <div class="mt-3 mb-2 fw-bold small">Riwayat Diklat &amp; Bimtek</div>
+          ${renderSubTable(
+            ['No', 'Nama Diklat', 'JP', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'],
+            g.riwayatDiklat.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.lamaJp)}</td><td>${escHtml(formatTanggalIndo(r.tglPelaksanaan))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.penyelenggara)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join(''),
+            'Belum ada riwayat diklat.'
+          )}
+        </div>
+
+        <div class="guru-section-box">
+          <div class="guru-section-title"><i class="fas fa-users"></i> 13. Data Keluarga (Anak: ${g.dataAnak.length})</div>
+          <div class="profil-info-grid mb-3">
+            ${renderInfoItem('Suami / Istri', g.namaPasangan)}
+            ${renderInfoItem('NIP / NIK Pasangan', g.nipNikPasangan)}
+            ${renderInfoItem('TTL Pasangan', `${g.tempatLahirPasangan || '-'}, ${formatTanggalIndo(g.tglLahirPasangan)}`)}
+            ${renderInfoItem('Pekerjaan Pasangan', g.pekerjaanPasangan)}
+            ${renderInfoItem('Tgl Perkawinan / Ke', `${formatTanggalIndo(g.tglPerkawinan)} / ${g.pasanganKe || '-'}`)}
+            ${renderInfoItem('Penghasilan Pasangan', formatRupiah(g.penghasilanPasangan))}
+            ${renderInfoItem('Ayah (NIK / Status)', `${g.namaAyah || '-'} (${g.nikAyah || '-'} / ${g.statusAyah || '-'})`)}
+            ${renderInfoItem('TTL Ayah', `${g.tempatLahirAyah || '-'}, ${formatTanggalIndo(g.tglLahirAyah)}`)}
+            ${renderInfoItem('Ibu (NIK / Status)', `${g.namaIbu || '-'} (${g.nikIbu || '-'} / ${g.statusIbu || '-'})`)}
+            ${renderInfoItem('TTL Ibu', `${g.tempatLahirIbu || '-'}, ${formatTanggalIndo(g.tglLahirIbu)}`)}
+          </div>
+          ${renderSubTable(
+            ['No', 'Nama Anak', 'NIK', 'Tempat Lahir', 'Tgl Lahir', 'Status Anak', 'Dari Pasangan Ke', 'JK', 'Tunjangan', 'Status Kawin', 'Status Bekerja', 'Sekolah/Kuliah', 'Petugas Pengadilan (aa)'],
+            g.dataAnak.map((a, i) => `<tr><td>${i + 1}</td><td>${escHtml(a.nama)}</td><td>${escHtml(a.nik)}</td><td>${escHtml(a.tempatLahir)}</td><td>${escHtml(formatTanggalIndo(a.tglLahir))}</td><td>${escHtml(a.statusAnak)}</td><td>${escHtml(a.dariPasanganKe || '-')}</td><td>${escHtml(a.jk || '-')}</td><td>${escHtml(a.tunjangan || '-')}</td><td>${escHtml(a.statusKawin || '-')}</td><td>${escHtml(a.statusBekerja || '-')}</td><td>${escHtml(a.statusSekolah || '-')}</td><td>${escHtml(a.petugasPengadilan || '-')}</td></tr>`).join(''),
+            'Belum ada data anak.'
+          )}
+        </div>
+      `;
+    }
+
+    const btnEdit = document.getElementById('btnEditDariProfil');
+    if (btnEdit) {
+      btnEdit.onclick = () => {
+        hideModalById('modalProfilGuruPro');
+        setTimeout(() => bukaModalGuru(g.id), 220);
+      };
+    }
+
+    const btnCetak = document.getElementById('btnCetakDariProfil');
+    if (btnCetak) btnCetak.onclick = () => cetakProfilGuru(g.id);
+
+    const btnPdf = document.getElementById('btnPdfDariProfil');
+    if (btnPdf) btnPdf.onclick = () => unduhPdfProfilGuru(g.id);
+
+    const btnExcel = document.getElementById('btnExcelDariProfil');
+    if (btnExcel) btnExcel.onclick = () => unduhExcelProfilGuru(g.id);
+
+    if (!keepOpen) showModalById('modalProfilGuruPro');
+  }
+
+  // ==========================================================================
+  // 9B. CETAK PROFIL (A4), UNDUH PDF (ANTI KOSONG) & UNDUH EXCEL PER GURU
+  // ==========================================================================
+  function loadScriptOnceGuru(url) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${url}"]`);
+      if (existing) {
+        if (existing.getAttribute('data-loaded') === '1') return resolve();
+        existing.addEventListener('load', () => resolve());
+        existing.addEventListener('error', () => reject(new Error('Gagal memuat ' + url)));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = url;
+      s.async = true;
+      s.onload = () => { s.setAttribute('data-loaded', '1'); resolve(); };
+      s.onerror = () => reject(new Error('Gagal memuat ' + url));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function ambilInfoSekolahUntukCetak() {
+    let sek = {
+      namaSekolah: 'SATUAN PENDIDIKAN',
+      tahunPelajaran: '-',
+      semester: '-',
+      statusKepalaSekolah: 'Definitif',
+      namaKepalaSekolah: '-',
+      nipKepalaSekolah: '-'
+    };
+    try {
+      const cached = localStorage.getItem('siipin_pengaturan_sekolah');
+      if (cached) sek = Object.assign(sek, JSON.parse(cached));
+    } catch (_) {}
+    try {
+      const snap = await getDB().collection('pengaturan').doc('sekolah').get();
+      if (snap.exists && snap.data()) {
+        sek = Object.assign(sek, snap.data());
+      }
+    } catch (_) {}
+    const low = str(sek.statusKepalaSekolah).toLowerCase();
+    sek.labelKepalaSekolah = (!low || low.includes('definitif'))
+      ? 'Kepala Sekolah'
+      : (low.includes('plt') || low.includes('pelaksana tugas') ? 'Plt. Kepala Sekolah' : str(sek.statusKepalaSekolah));
+    return sek;
+  }
+
+  function renderTabelDokumenGuru(headers, rowsHtml) {
+    const body = rowsHtml || `<tr><td colspan="${headers.length}" style="text-align:center;color:#64748b;">Tidak ada data</td></tr>`;
+    return `
+      <table class="arr-tbl">
+        <thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>`;
+  }
+
+  function bangunDokumenProfilGuru(g, sek) {
+    const usia = hitungUsiaRealtime(g.tanggalLahir);
+    const bup = hitungBUPGuru(g.tanggalLahir);
+    const bupTxt = bup.tampil !== '-' ? bup.tampil : ((g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : '-');
+    const bupLengkap = bup.sisaTeks ? `${bupTxt} (${bup.sisaTeks})` : bupTxt;
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+    const fotoUrl = safeImgSrc(g.foto);
+    const waktuCetak = new Date().toLocaleString('id-ID', {
+      day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+    const kvRow = (lbl, val) => `<tr><td class="lbl">${escHtml(lbl)}</td><td>${escHtml(str(val) || '-')}</td></tr>`;
+
+    let ringJabHtml = '';
+    const ringJab = hitungRingkasanMkJabatan(g.riwayatJabatan);
+    if (ringJab) {
+      const aktifTxt = ringJab.mkAktif ? `${ringJab.mkAktif.tahun} Thn ${ringJab.mkAktif.bulan} Bln` : '-';
+      const totalTxt = ringJab.mkTotal ? `${ringJab.mkTotal.tahun} Thn ${ringJab.mkTotal.bulan} Bln` : '-';
+      ringJabHtml = `
+        <div class="pak-note">
+          <strong>Ringkasan MK Jabatan:</strong>
+          Jabatan Terakhir: <strong>${escHtml(ringJab.jabatanTerakhir)}</strong> (TMT ${escHtml(ringJab.tmtTerakhir)}) &bull;
+          MK Jabatan Aktif s.d. Hari Ini: <strong>${escHtml(aktifTxt)}</strong> &bull;
+          Total MK Jabatan (sejak ${escHtml(ringJab.tmtPertama)}): <strong>${escHtml(totalTxt)}</strong>
+        </div>`;
+    }
+
+    let simPakHtml = '';
+    const simPrint = hitungSimulasiPakBkn(g.riwayatPak, profilPakSimMode);
+    if (simPrint && !simPrint.error) {
+      const kpTxt = simPrint.simKp
+        ? `Ke Gol. ${simPrint.kpTargetGol} (Target ${formatAngkaPak(simPrint.simKp.targetAk)} AK, ${simPrint.simKp.memenuhi ? 'Memenuhi' : `Kurang ${formatAngkaPak(simPrint.simKp.kurang)} AK`} | Predikat Baik: ${simPrint.simKp.skenario[1].estimasiTahun})`
+        : 'Pangkat Puncak';
+      const kjTxt = simPrint.simKj
+        ? `Ke ${simPrint.kjTargetJab} (Target ${formatAngkaPak(simPrint.simKj.targetAk)} AK, ${simPrint.simKj.memenuhi ? 'Memenuhi' : `Kurang ${formatAngkaPak(simPrint.simKj.kurang)} AK`} | Predikat Baik: ${simPrint.simKj.skenario[1].estimasiTahun})`
+        : 'Jenjang Puncak';
+      simPakHtml = `
+        <div class="pak-note">
+          <strong>Simulasi BKN (${simPrint.mode === 'integrasi' ? 'AK Integrasi' : 'Kumulatif Jenjang'}, Dasar ${escHtml(String(simPrint.tahunDasar))} &mdash; ${escHtml(formatAngkaPak(simPrint.kumulatif))} AK):</strong><br>
+          &bull; Kenaikan Pangkat: ${escHtml(kpTxt)}<br>
+          &bull; Kenaikan Jabatan: ${escHtml(kjTxt)}
+        </div>`;
+    }
+
+    const innerBody = `
+      <div class="kop">
+        <div class="kop-txt">
+          <h2>BIODATA PROFIL GURU</h2>
+          <div class="sub"><strong>${escHtml(sek.namaSekolah)}</strong></div>
+          <div class="sub">Tahun Pelajaran ${escHtml(sek.tahunPelajaran)} &bull; Semester ${escHtml(sek.semester)} &bull; Dicetak: ${escHtml(waktuCetak)}</div>
+        </div>
+        ${fotoUrl ? `<img class="pasfoto" src="${fotoUrl}" alt="Foto Guru" crossorigin="anonymous">` : ''}
       </div>
 
-      <div class="guru-section-box mb-0">
-        <div class="guru-section-title"><i class="fas fa-child"></i> Data Anak (${anakList.length})</div>
-        ${tabelAnakHtml}
+      <div class="meta-bar">
+        <span><strong>Kode Guru:</strong> ${escHtml(g.kodeGuru || '-')}</span>
+        <span><strong>Usia:</strong> ${escHtml(usia.teks)}</span>
+        <span><strong>MK Keseluruhan:</strong> ${escHtml(mkTxt)}</span>
+        <span><strong>BUP (60 Thn):</strong> ${escHtml(bupLengkap)}</span>
+      </div>
+
+      <h4>1. Identitas &amp; Alamat</h4>
+      <table class="kv-tbl">
+        ${kvRow('Nama Lengkap', g.nama)}
+        ${kvRow('NIP / NIK', `${g.nip || '-'} / ${g.nik || '-'}`)}
+        ${kvRow('NPWP / NUPTK', `${g.npwp || '-'} / ${g.nuptk || '-'}`)}
+        ${kvRow('No. Seri Karpeg / Karis-Karsu', `${g.noSeriKarpeg || '-'} / ${g.noKarisKarsu || '-'}`)}
+        ${kvRow('Jenis Kelamin', g.jk)}
+        ${kvRow('Tempat, Tanggal Lahir', `${g.tempatLahir || '-'}, ${formatTanggalIndo(g.tanggalLahir)}`)}
+        ${kvRow('Agama / Kebangsaan', `${g.agama || '-'} / ${g.kebangsaan || 'Indonesia'}`)}
+        ${kvRow('Email / No. HP', `${g.email || '-'} / ${g.noHp || '-'}`)}
+        ${kvRow('Alamat Lengkap', susunAlamatLengkap(g))}
+      </table>
+
+      <h4>2. Kepegawaian &amp; Penggajian</h4>
+      <table class="kv-tbl">
+        ${kvRow('Status Kepegawaian', g.status)}
+        ${kvRow('Jabatan', g.jabatan)}
+        ${kvRow('Pangkat / Golongan Ruang', `${g.pangkat || '-'} (${g.golru || '-'})`)}
+        ${kvRow('TMT Pangkat Terakhir', formatTanggalIndo(g.tmtPangkat))}
+        ${kvRow('TMT Capeg', formatTanggalIndo(g.tmtCapeg))}
+        ${kvRow('TMT SK Berkala Terakhir', formatTanggalIndo(g.tmtSkBerkala))}
+        ${kvRow('Tahun Sertifikasi', g.tahunSertifikasi)}
+        ${kvRow('Digaji Menurut', g.digajiMenurut)}
+        ${kvRow('Gaji Pokok / Penghasilan', `${formatRupiah(g.gajiPokok)} / ${formatRupiah(g.besarPenghasilan)}`)}
+        ${kvRow('Tanggungan Keluarga', g.tanggunganKeluarga)}
+        ${kvRow('SK Terakhir', g.skTerakhir)}
+        ${kvRow('MK Golongan / MK CPNS', `${g.mkGolonganTahun || 0} Thn ${g.mkGolonganBulan || 0} Bln / ${g.mkCpnsTahun || 0} Thn ${g.mkCpnsBulan || 0} Bln`)}
+      </table>
+
+      <h4>3. Riwayat Pendidikan</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Tingkat', 'Jurusan', 'Nama Sekolah / PT', 'Tahun', 'No. Ijazah', 'Tempat', 'Pejabat', 'Gelar'],
+        g.riwayatPendidikan.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.jurusan)}</td><td>${escHtml(r.namaSekolah)}</td><td>${escHtml(r.tahunMulai)} - ${escHtml(r.tahunLulus)}</td><td>${escHtml(r.noIjazah)}</td><td>${escHtml(r.tempat || '-')}</td><td>${escHtml(r.pejabat || '-')}</td><td>${escHtml(`${r.gelarDepan} ${r.gelarBelakang}`.trim() || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>4. Riwayat Kepangkatan</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Skema', 'Gol/Ruang', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK', 'Pejabat', 'No. SK', 'Tgl SK', 'Unit Kerja', 'Ket.'],
+        g.riwayatPekerjaan.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.skema)}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.pangkat)}</td><td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td><td>${escHtml(formatTanggalIndo(r.tmtSelesai))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td><td>${escHtml(r.pejabat || '-')}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.unitKerja)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>5. Riwayat Gaji Berkala (KGB)</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Skema', 'Gol/Ruang', 'No. SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK'],
+        g.riwayatGajiBerkala.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.skema)}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(formatTanggalIndo(r.tmtSk))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td></tr>`).join('')
+      )}
+
+      <h4>6. Riwayat Jabatan</h4>
+      ${ringJabHtml}
+      ${renderTabelDokumenGuru(
+        ['No', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No. SK', 'MK Jabatan'],
+        g.riwayatJabatan.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.jabatan)}</td><td>${escHtml(formatTanggalIndo(r.tmtJabatan))}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(r.mkTahun || 0)} Thn ${escHtml(r.mkBulan || 0)} Bln</td></tr>`).join('')
+      )}
+
+      <h4>7. Riwayat Mutasi</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Unit Asal', 'Unit Baru', 'TMT Mutasi', 'Tgl SK', 'No. SK', 'Pejabat', 'Keterangan'],
+        g.riwayatMutasi.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.unitKerjaAsal)}</td><td>${escHtml(r.unitKerjaBaru)}</td><td>${escHtml(formatTanggalIndo(r.tmtMutasi))}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.noSk)}</td><td>${escHtml(r.pejabat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>8. Riwayat Angka Kredit (PAK)</h4>
+      ${simPakHtml}
+      ${renderTabelDokumenGuru(
+        ['No', 'Gol', 'Jabatan', 'Tahun', 'Periode', 'Predikat', 'Nilai PAK', 'Kumulatif', 'Tgl PAK', 'No. SK PAK', 'Ket.'],
+        g.riwayatPak.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.golongan)}</td><td>${escHtml(r.jabatan)}</td><td>${escHtml(r.tahunPak)}</td><td>${escHtml(r.periodePak)}</td><td>${escHtml(r.predikat)}</td><td>${escHtml(r.nilaiPak)}</td><td>${escHtml(r.totalKumulatif)}</td><td>${escHtml(formatTanggalIndo(r.tglPak))}</td><td>${escHtml(r.noSkPak)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>9. Riwayat Prestasi</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No. Sertifikat', 'Ket.'],
+        g.riwayatPrestasi.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.jenis)}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.juara)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>10. Riwayat Penghargaan</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Predikat', 'Tgl Sertifikat', 'No. Sertifikat', 'Ket.'],
+        g.riwayatPenghargaan.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.jenis)}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tingkat)}</td><td>${escHtml(r.juara)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>11. Riwayat Hasil Karya</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Nama Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+        g.riwayatHasilKarya.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.tahun)}</td><td>${escHtml(r.statusPublikasi)}</td><td>${escHtml(r.statusPublikasi === 'Belum Dipublikasikan' ? '-' : formatTanggalIndo(r.tglPublikasi))}</td></tr>`).join('')
+      )}
+
+      <h4>12. Riwayat Diklat &amp; Bimtek</h4>
+      ${renderTabelDokumenGuru(
+        ['No', 'Nama Diklat', 'JP', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Ket.'],
+        g.riwayatDiklat.map((r, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(r.nama)}</td><td>${escHtml(r.lamaJp)}</td><td>${escHtml(formatTanggalIndo(r.tglPelaksanaan))}</td><td>${escHtml(r.noSertifikat)}</td><td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td><td>${escHtml(r.penyelenggara)}</td><td>${escHtml(r.keterangan || '-')}</td></tr>`).join('')
+      )}
+
+      <h4>13. Data Keluarga</h4>
+      <table class="kv-tbl">
+        ${kvRow('Suami / Istri', `${g.namaPasangan || '-'} (NIP/NIK: ${g.nipNikPasangan || '-'})`)}
+        ${kvRow('TTL / Pekerjaan Pasangan', `${g.tempatLahirPasangan || '-'}, ${formatTanggalIndo(g.tglLahirPasangan)} / ${g.pekerjaanPasangan || '-'}`)}
+        ${kvRow('Tgl Perkawinan / Ke / Penghasilan', `${formatTanggalIndo(g.tglPerkawinan)} / ${g.pasanganKe || '-'} / ${formatRupiah(g.penghasilanPasangan)}`)}
+        ${kvRow('Ayah (NIK / TTL / Status)', `${g.namaAyah || '-'} (${g.nikAyah || '-'} | ${g.tempatLahirAyah || '-'}, ${formatTanggalIndo(g.tglLahirAyah)} | ${g.statusAyah || '-'})`)}
+        ${kvRow('Ibu (NIK / TTL / Status)', `${g.namaIbu || '-'} (${g.nikIbu || '-'} | ${g.tempatLahirIbu || '-'}, ${formatTanggalIndo(g.tglLahirIbu)} | ${g.statusIbu || '-'})`)}
+      </table>
+      ${renderTabelDokumenGuru(
+        ['No', 'Nama Anak', 'NIK', 'TTL', 'Status Anak', 'Ke', 'JK', 'Tunjangan', 'Kawin', 'Bekerja', 'Sekolah/Kuliah', 'Pengadilan (aa)'],
+        g.dataAnak.map((a, i) => `<tr><td style="text-align:center">${i + 1}</td><td>${escHtml(a.nama)}</td><td>${escHtml(a.nik)}</td><td>${escHtml(a.tempatLahir)}, ${escHtml(formatTanggalIndo(a.tglLahir))}</td><td>${escHtml(a.statusAnak)}</td><td>${escHtml(a.dariPasanganKe || '-')}</td><td>${escHtml(a.jk || '-')}</td><td>${escHtml(a.tunjangan || '-')}</td><td>${escHtml(a.statusKawin || '-')}</td><td>${escHtml(a.statusBekerja || '-')}</td><td>${escHtml(a.statusSekolah || '-')}</td><td>${escHtml(a.petugasPengadilan || '-')}</td></tr>`).join('')
+      )}
+
+      <div class="ttd">
+        <div class="ttd-col">
+          <div>Mengetahui,</div>
+          <div style="font-weight:700;">${escHtml(sek.labelKepalaSekolah)}</div>
+          <div style="height:52px;"></div>
+          <div style="font-weight:700;text-decoration:underline;">${escHtml(sek.namaKepalaSekolah)}</div>
+          <div>NIP. ${escHtml(sek.nipKepalaSekolah)}</div>
+        </div>
+        <div class="ttd-col">
+          <div>Guru Yang Bersangkutan,</div>
+          <div style="font-weight:700;">${escHtml(g.jabatan || 'Guru')}</div>
+          <div style="height:52px;"></div>
+          <div style="font-weight:700;text-decoration:underline;">${escHtml(g.nama)}</div>
+          <div>NIP. ${escHtml(g.nip || '-')}</div>
+        </div>
       </div>
     `;
 
-    document.getElementById('body-profil-guru-pro').innerHTML = htmlProfil;
+    const cssDokumen = `
+      .guru-doc-paper { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 10px; line-height: 1.35; background: #ffffff; }
+      .guru-doc-paper * { box-sizing: border-box; }
+      .guru-doc-paper .kop { display: flex; justify-content: space-between; align-items: center; border-bottom: 2.5px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; gap: 12px; }
+      .guru-doc-paper .kop-txt h2 { margin: 0; font-size: 15px; text-transform: uppercase; color: #0f172a; }
+      .guru-doc-paper .kop-txt .sub { font-size: 10.5px; color: #475569; margin-top: 3px; }
+      .guru-doc-paper .pasfoto { width: 72px; height: 96px; border: 1.5px solid #334155; object-fit: cover; object-position: center top; border-radius: 6px; flex-shrink: 0; }
+      .guru-doc-paper .meta-bar { display: flex; flex-wrap: wrap; gap: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; font-size: 10px; }
+      .guru-doc-paper h4 { background: #f1f5f9; border-left: 4px solid #1d4ed8; padding: 5px 9px; margin: 11px 0 5px; font-size: 10.5px; color: #0f172a; }
+      .guru-doc-paper table { width: 100%; border-collapse: collapse; margin-bottom: 7px; table-layout: auto; }
+      .guru-doc-paper th, .guru-doc-paper td { border: 1px solid #cbd5e1; padding: 3.5px 5px; vertical-align: top; word-break: break-word; }
+      .guru-doc-paper table.kv-tbl td.lbl { width: 32%; background: #f8fafc; font-weight: 700; color: #334155; }
+      .guru-doc-paper table.arr-tbl { font-size: 8.2px; }
+      .guru-doc-paper table.arr-tbl th { background: #1e293b; color: #ffffff; text-align: center; font-weight: 700; }
+      .guru-doc-paper .pak-note { font-size: 8.8px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 5px 8px; margin-bottom: 6px; }
+      .guru-doc-paper .ttd { margin-top: 22px; display: flex; justify-content: space-between; page-break-inside: avoid; }
+      .guru-doc-paper .ttd-col { width: 44%; font-size: 10px; }
+    `;
 
-    document.getElementById('btn-edit-dari-profil').onclick = () => {
-      hideModalById('modalProfilGuruPro');
-      setTimeout(() => bukaModalGuru(d._id), 250);
-    };
+    return { innerBody, cssDokumen };
+  }
 
-    document.getElementById('btn-cetak-profil-guru').onclick = () => {
-      const win = window.open('', '_blank', 'width=1120,height=740');
-      win.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Profil Guru - ${escHtml(d.nama)}</title>
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
-          <style>
-            @page { size: A4 landscape; margin: 10mm; }
-            body { padding: 14px; font-family: Arial, sans-serif; color: #0f172a; font-size: 11px; }
-            .profil-banner { background: #1e3a8a !important; color: #fff !important; padding: 14px 18px; border-radius: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .profil-avatar { width: 24mm; height: 32mm; aspect-ratio: 3 / 4; border-radius: 0 !important; border: 2px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.18); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; overflow: hidden; flex-shrink: 0; }
-            .profil-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
-            .guru-section-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; page-break-inside: avoid; }
-            .guru-section-title { font-weight: 800; font-size: 0.78rem; text-transform: uppercase; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 8px; }
-            .profil-info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-            .profil-info-item { border: 1px solid #e2e8f0; border-radius: 5px; padding: 5px 8px; }
-            .profil-info-item .k { font-size: 0.65rem; color: #64748b; text-transform: uppercase; font-weight: 700; }
-            .profil-info-item .v { font-size: 0.78rem; font-weight: 600; }
-            .profil-sub-table { font-size: 0.68rem !important; }
-            .profil-sub-table th, .profil-sub-table td { padding: 3px 5px !important; }
-            .guru-badge { padding: 2px 7px; border-radius: 99px; font-size: 0.68rem; font-weight: 700; background: #fff; color: #1e3a8a; }
-          </style>
-        </head>
-        <body>${htmlProfil}</body>
-        </html>
-      `);
-      win.document.close();
-      setTimeout(() => win.print(), 450);
-    };
+  async function cetakProfilGuru(docId) {
+    const idTarget = str(docId) || currentProfilDocId;
+    const g = dataGuruList.find(x => x.id === idTarget);
+    if (!g) return alert('Data guru tidak ditemukan untuk dicetak.');
 
-    showModalById('modalProfilGuruPro');
+    const win = window.open('', '_blank', 'width=960,height=760');
+    if (!win) {
+      if (global.Swal) global.Swal.fire('Popup Diblokir', 'Izinkan popup browser untuk mencetak profil guru.', 'warning');
+      else alert('Popup diblokir. Izinkan popup browser untuk mencetak profil guru.');
+      return;
+    }
+    win.document.write('<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Menyiapkan Cetak...</title></head><body style="font-family:Segoe UI,Arial,sans-serif;padding:24px;">Menyiapkan dokumen cetak profil guru...</body></html>');
+
+    const sek = await ambilInfoSekolahUntukCetak();
+    const dok = bangunDokumenProfilGuru(g, sek);
+
+    win.document.open();
+    win.document.write(`
+      <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8">
+      <title>Biodata Profil Guru - ${escHtml(g.nama)}</title>
+      <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        body { margin: 0; padding: 0; background: #ffffff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        ${dok.cssDokumen}
+      </style></head><body>
+        <div class="guru-doc-paper">${dok.innerBody}</div>
+      </body></html>
+    `);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 350);
+  }
+
+  async function unduhPdfProfilGuru(docId) {
+    const idTarget = str(docId) || currentProfilDocId;
+    const g = dataGuruList.find(x => x.id === idTarget);
+    if (!g) return alert('Data guru tidak ditemukan untuk diunduh sebagai PDF.');
+
+    const tgl = new Date().toISOString().slice(0, 10);
+    const cleanNama = (str(g.nama) || 'Guru').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename = `Profil_Guru_${cleanNama}_${tgl}.pdf`;
+
+    if (global.Swal) {
+      global.Swal.fire({
+        title: 'Menyiapkan PDF...',
+        text: 'Sedang merender seluruh halaman biodata profil guru.',
+        allowOutsideClick: false,
+        didOpen: () => global.Swal.showLoading()
+      });
+    }
+
+    let overlay = null;
+    try {
+      if (typeof global.html2canvas === 'undefined') {
+        await loadScriptOnceGuru('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+      }
+      if (!((global.jspdf && global.jspdf.jsPDF) || global.jsPDF)) {
+        await loadScriptOnceGuru('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      }
+
+      const h2c = global.html2canvas;
+      const JsPdfCtor = (global.jspdf && global.jspdf.jsPDF) || global.jsPDF;
+      if (typeof h2c !== 'function' || typeof JsPdfCtor !== 'function') {
+        throw new Error('Library html2canvas / jsPDF tidak tersedia.');
+      }
+
+      const sek = await ambilInfoSekolahUntukCetak();
+      const dok = bangunDokumenProfilGuru(g, sek);
+
+      // Visible render stage agar hasil PDF tidak pernah kosong
+      overlay = document.createElement('div');
+      overlay.id = 'guru-pdf-render-stage';
+      overlay.style.cssText = [
+        'position:fixed', 'top:0', 'left:0', 'width:100vw', 'height:100vh',
+        'background:rgba(15,23,42,0.55)', 'z-index:9998', 'overflow:auto',
+        'padding:16px', 'display:flex', 'justify-content:center', 'align-items:flex-start'
+      ].join(';');
+
+      const styleTag = document.createElement('style');
+      styleTag.textContent = dok.cssDokumen;
+      overlay.appendChild(styleTag);
+
+      const paper = document.createElement('div');
+      paper.className = 'guru-doc-paper';
+      paper.style.cssText = 'width:794px; padding:28px 32px; background:#ffffff; box-shadow:0 12px 30px rgba(0,0,0,0.25);';
+      paper.innerHTML = dok.innerBody;
+      overlay.appendChild(paper);
+      document.body.appendChild(overlay);
+
+      const imgs = Array.from(paper.querySelectorAll('img'));
+      await Promise.all(imgs.map(img => {
+        if (img.complete) return Promise.resolve();
+        return new Promise(res => { img.onload = res; img.onerror = res; });
+      }));
+
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 180))));
+
+      const canvas = await h2c(paper, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: 0,
+        x: 0,
+        y: 0,
+        width: paper.offsetWidth,
+        height: paper.scrollHeight,
+        windowWidth: paper.offsetWidth + 80
+      });
+
+      if (!canvas || canvas.width === 0 || canvas.height === 0) {
+        throw new Error('Kanvas PDF kosong.');
+      }
+
+      const pdf = new JsPdfCtor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const marginMm = 10;
+      const contentWidthMm = 210 - marginMm * 2;
+      const contentHeightMm = 297 - marginMm * 2;
+      const pxPerMm = canvas.width / contentWidthMm;
+      const pageHeightPx = Math.floor(contentHeightMm * pxPerMm);
+
+      let offsetY = 0;
+      let pageNum = 0;
+      while (offsetY < canvas.height) {
+        const sliceH = Math.min(pageHeightPx, canvas.height - offsetY);
+        if (sliceH <= 4) break;
+
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceH;
+        const sCtx = sliceCanvas.getContext('2d');
+        sCtx.fillStyle = '#ffffff';
+        sCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+        sCtx.drawImage(canvas, 0, offsetY, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+
+        if (pageNum > 0) pdf.addPage();
+        const sliceHeightMm = sliceH / pxPerMm;
+        pdf.addImage(sliceCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', marginMm, marginMm, contentWidthMm, sliceHeightMm);
+
+        offsetY += sliceH;
+        pageNum++;
+      }
+
+      pdf.save(filename);
+      if (global.Swal) global.Swal.close();
+    } catch (err) {
+      console.error('[unduhPdfProfilGuru]', err);
+      if (global.Swal) {
+        global.Swal.fire('Gagal Membuat PDF', (err && err.message) || 'Terjadi kesalahan saat merender PDF.', 'error');
+      } else {
+        alert('Gagal membuat PDF: ' + ((err && err.message) || String(err)));
+      }
+    } finally {
+      if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+  }
+
+  async function unduhExcelProfilGuru(docId) {
+    const idTarget = str(docId) || currentProfilDocId;
+    const g = dataGuruList.find(x => x.id === idTarget);
+    if (!g) return alert('Data guru tidak ditemukan untuk diunduh sebagai Excel.');
+
+    const sek = await ambilInfoSekolahUntukCetak();
+    const usia = hitungUsiaRealtime(g.tanggalLahir);
+    const bup = hitungBUPGuru(g.tanggalLahir);
+    const bupTxt = bup.tampil !== '-' ? bup.tampil : ((g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : '-');
+    const bupLengkap = bup.sisaTeks ? `${bupTxt} (${bup.sisaTeks})` : bupTxt;
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+    const ringJab = hitungRingkasanMkJabatan(g.riwayatJabatan);
+    const mkJabAktifTxt = ringJab && ringJab.mkAktif ? `${ringJab.mkAktif.tahun} Thn ${ringJab.mkAktif.bulan} Bln (${ringJab.jabatanTerakhir})` : '-';
+    const mkJabTotalTxt = ringJab && ringJab.mkTotal ? `${ringJab.mkTotal.tahun} Thn ${ringJab.mkTotal.bulan} Bln (sejak ${ringJab.tmtPertama})` : '-';
+    const tgl = new Date().toISOString().slice(0, 10);
+    const cleanNama = (str(g.nama) || 'Guru').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename = `Profil_Guru_${cleanNama}_${tgl}.xlsx`;
+
+    const sim = hitungSimulasiPakBkn(g.riwayatPak, profilPakSimMode);
+    const simKpText = (sim && !sim.error && sim.simKp)
+      ? `Ke Gol. ${sim.kpTargetGol} | Target ${formatAngkaPak(sim.simKp.targetAk)} AK | ${sim.simKp.memenuhi ? 'Memenuhi' : 'Kurang ' + formatAngkaPak(sim.simKp.kurang) + ' AK'} | Est. Baik: ${sim.simKp.skenario[1].estimasiTahun}`
+      : (sim && !sim.error ? 'Pangkat Puncak' : '-');
+    const simKjText = (sim && !sim.error && sim.simKj)
+      ? `Ke ${sim.kjTargetJab} | Target ${formatAngkaPak(sim.simKj.targetAk)} AK | ${sim.simKj.memenuhi ? 'Memenuhi' : 'Kurang ' + formatAngkaPak(sim.simKj.kurang) + ' AK'} | Est. Baik: ${sim.simKj.skenario[1].estimasiTahun}`
+      : (sim && !sim.error ? 'Jenjang Puncak' : '-');
+
+    const biodataRows = [
+      ['Keterangan', 'Isian'],
+      ['Nama Sekolah', sek.namaSekolah],
+      ['Tahun Pelajaran / Semester', `${sek.tahunPelajaran} / ${sek.semester}`],
+      ['Kode Guru', g.kodeGuru || '-'],
+      ['Nama Lengkap', g.nama || '-'],
+      ['NIP', g.nip || '-'],
+      ['NIK', g.nik || '-'],
+      ['NPWP', g.npwp || '-'],
+      ['NUPTK', g.nuptk || '-'],
+      ['No. Seri Karpeg', g.noSeriKarpeg || '-'],
+      ['No. Karis / Karsu', g.noKarisKarsu || '-'],
+      ['Jenis Kelamin', g.jk || '-'],
+      ['Tempat, Tanggal Lahir', `${g.tempatLahir || '-'}, ${formatTanggalIndo(g.tanggalLahir)}`],
+      ['Usia Saat Ini', usia.teks],
+      ['Agama / Kebangsaan', `${g.agama || '-'} / ${g.kebangsaan || 'Indonesia'}`],
+      ['Email', g.email || '-'],
+      ['No. HP', g.noHp || '-'],
+      ['Alamat Lengkap', susunAlamatLengkap(g)],
+      ['Status Kepegawaian', g.status || '-'],
+      ['Jabatan', g.jabatan || '-'],
+      ['Pangkat / Golongan Ruang', `${g.pangkat || '-'} (${g.golru || '-'})`],
+      ['TMT Pangkat Terakhir', formatTanggalIndo(g.tmtPangkat)],
+      ['TMT Capeg', formatTanggalIndo(g.tmtCapeg)],
+      ['TMT SK Berkala Terakhir', formatTanggalIndo(g.tmtSkBerkala)],
+      ['Tahun Sertifikasi', g.tahunSertifikasi || '-'],
+      ['Digaji Menurut', g.digajiMenurut || '-'],
+      ['Gaji Pokok', formatRupiah(g.gajiPokok)],
+      ['Besar Penghasilan', formatRupiah(g.besarPenghasilan)],
+      ['Tanggungan Keluarga', g.tanggunganKeluarga || '-'],
+      ['SK Terakhir', g.skTerakhir || '-'],
+      ['MK Golongan', `${g.mkGolonganTahun || 0} Thn ${g.mkGolonganBulan || 0} Bln`],
+      ['MK CPNS', `${g.mkCpnsTahun || 0} Thn ${g.mkCpnsBulan || 0} Bln`],
+      ['MK Keseluruhan', mkTxt],
+      ['MK Jabatan Aktif (s.d. Hari Ini)', mkJabAktifTxt],
+      ['Total MK Jabatan', mkJabTotalTxt],
+      ['BUP (60 Thn)', bupLengkap],
+      ['Simulasi BKN - Kenaikan Pangkat', simKpText],
+      ['Simulasi BKN - Kenaikan Jabatan', simKjText],
+      ['Suami / Istri', `${g.namaPasangan || '-'} (NIP/NIK: ${g.nipNikPasangan || '-'})`],
+      ['TTL Pasangan', `${g.tempatLahirPasangan || '-'}, ${formatTanggalIndo(g.tglLahirPasangan)}`],
+      ['Pekerjaan / Penghasilan Pasangan', `${g.pekerjaanPasangan || '-'} / ${formatRupiah(g.penghasilanPasangan)}`],
+      ['Tanggal Perkawinan / Pasangan Ke', `${formatTanggalIndo(g.tglPerkawinan)} / ${g.pasanganKe || '-'}`],
+      ['Ayah (NIK / TTL / Status)', `${g.namaAyah || '-'} (${g.nikAyah || '-'} | ${g.tempatLahirAyah || '-'}, ${formatTanggalIndo(g.tglLahirAyah)} | ${g.statusAyah || '-'})`],
+      ['Ibu (NIK / TTL / Status)', `${g.namaIbu || '-'} (${g.nikIbu || '-'} | ${g.tempatLahirIbu || '-'}, ${formatTanggalIndo(g.tglLahirIbu)} | ${g.statusIbu || '-'})`]
+    ];
+
+    const sheetsSpec = [
+      {
+        name: '2_Pendidikan',
+        headers: ['No', 'Tingkat', 'Jurusan', 'Nama Sekolah / PT', 'Tahun Mulai', 'Tahun Lulus', 'No. Ijazah', 'Tempat', 'Pejabat', 'Gelar Depan', 'Gelar Belakang'],
+        rows: g.riwayatPendidikan.map((r, i) => [i + 1, r.tingkat, r.jurusan, r.namaSekolah, r.tahunMulai, r.tahunLulus, r.noIjazah, r.tempat, r.pejabat, r.gelarDepan, r.gelarBelakang])
+      },
+      {
+        name: '3_Kepangkatan',
+        headers: ['No', 'Skema', 'Gol/Ruang', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK Thn', 'MK Bln', 'Pejabat', 'No. SK', 'Tgl SK', 'Unit Kerja', 'Keterangan'],
+        rows: g.riwayatPekerjaan.map((r, i) => [i + 1, r.skema, r.golongan, r.pangkat, formatTanggalIndo(r.tmtMulai), formatTanggalIndo(r.tmtSelesai), formatRupiah(r.gajiPokok), r.mkTahun || 0, r.mkBulan || 0, r.pejabat, r.noSk, formatTanggalIndo(r.tglSk), r.unitKerja, r.keterangan])
+      },
+      {
+        name: '4_Gaji_Berkala',
+        headers: ['No', 'Skema', 'Gol/Ruang', 'No. SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK Thn', 'MK Bln'],
+        rows: g.riwayatGajiBerkala.map((r, i) => [i + 1, r.skema, r.golongan, r.noSk, formatTanggalIndo(r.tglSk), formatTanggalIndo(r.tmtSk), formatRupiah(r.gajiPokok), r.mkTahun || 0, r.mkBulan || 0])
+      },
+      {
+        name: '5_Jabatan',
+        headers: ['No', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No. SK', 'MK Jabatan Thn', 'MK Jabatan Bln'],
+        rows: g.riwayatJabatan.map((r, i) => [i + 1, r.jabatan, formatTanggalIndo(r.tmtJabatan), formatTanggalIndo(r.tglSk), r.noSk, r.mkTahun || 0, r.mkBulan || 0])
+      },
+      {
+        name: '6_Mutasi',
+        headers: ['No', 'Unit Asal', 'Unit Baru', 'TMT Mutasi', 'Tgl SK', 'No. SK', 'Pejabat', 'Keterangan'],
+        rows: g.riwayatMutasi.map((r, i) => [i + 1, r.unitKerjaAsal, r.unitKerjaBaru, formatTanggalIndo(r.tmtMutasi), formatTanggalIndo(r.tglSk), r.noSk, r.pejabat, r.keterangan])
+      },
+      {
+        name: '7_PAK',
+        headers: ['No', 'Golongan', 'Jabatan Guru', 'Tahun', 'Periode', 'Predikat', 'Nilai PAK', 'Kumulatif', 'Tgl PAK', 'No. SK PAK', 'Keterangan'],
+        rows: g.riwayatPak.map((r, i) => [i + 1, r.golongan, r.jabatan, r.tahunPak, r.periodePak, r.predikat, r.nilaiPak, r.totalKumulatif, formatTanggalIndo(r.tglPak), r.noSkPak, r.keterangan])
+      },
+      {
+        name: '8_Prestasi',
+        headers: ['No', 'Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No. Sertifikat', 'Keterangan'],
+        rows: g.riwayatPrestasi.map((r, i) => [i + 1, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, formatTanggalIndo(r.tglSertifikat), r.noSertifikat, r.keterangan])
+      },
+      {
+        name: '9_Penghargaan',
+        headers: ['No', 'Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Predikat', 'Tgl Sertifikat', 'No. Sertifikat', 'Keterangan'],
+        rows: g.riwayatPenghargaan.map((r, i) => [i + 1, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, formatTanggalIndo(r.tglSertifikat), r.noSertifikat, r.keterangan])
+      },
+      {
+        name: '10_Hasil_Karya',
+        headers: ['No', 'Nama Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+        rows: g.riwayatHasilKarya.map((r, i) => [i + 1, r.nama, r.tahun, r.statusPublikasi, r.statusPublikasi === 'Belum Dipublikasikan' ? '-' : formatTanggalIndo(r.tglPublikasi)])
+      },
+      {
+        name: '11_Diklat',
+        headers: ['No', 'Nama Diklat', 'JP', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'],
+        rows: g.riwayatDiklat.map((r, i) => [i + 1, r.nama, r.lamaJp, formatTanggalIndo(r.tglPelaksanaan), r.noSertifikat, formatTanggalIndo(r.tglSertifikat), r.penyelenggara, r.keterangan])
+      },
+      {
+        name: '12_Data_Anak',
+        headers: ['No', 'Nama Anak', 'NIK Anak', 'Tempat Lahir', 'Tgl Lahir', 'Status Anak', 'Dari Istri/Suami Ke', 'Jenis Kelamin', 'Tunjangan', 'Status Kawin', 'Status Bekerja', 'Status Sekolah/Kuliah', 'Petugas Pengadilan Khusus (aa)'],
+        rows: g.dataAnak.map((a, i) => [i + 1, a.nama, a.nik, a.tempatLahir, formatTanggalIndo(a.tglLahir), a.statusAnak, a.dariPasanganKe, a.jk, a.tunjangan, a.statusKawin, a.statusBekerja, a.statusSekolah, a.petugasPengadilan])
+      }
+    ];
+
+    // Prioritas 1: ExcelJS (styling rapi sesuai standar SI IPIN)
+    if (global.ExcelJS) {
+      try {
+        const wb = new global.ExcelJS.Workbook();
+        wb.creator = 'SI IPIN';
+        wb.created = new Date();
+
+        const wsBio = setupExcelSheet(wb, '1_Biodata_Guru', biodataRows[0], 'FF1E3A8A');
+        wsBio.getColumn(1).width = 34;
+        wsBio.getColumn(2).width = 64;
+        wsBio.getColumn(2).numFmt = '@';
+        biodataRows.slice(1).forEach(r => {
+          const row = wsBio.addRow(r);
+          row.getCell(1).font = { bold: true };
+          row.eachCell(c => {
+            c.border = {
+              top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+              left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+              bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+              right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+            };
+            c.alignment = { vertical: 'top', wrapText: true };
+          });
+        });
+
+        sheetsSpec.forEach(s => {
+          const ws = setupExcelSheet(wb, s.name, s.headers, 'FF0F172A');
+          applyTextFormatToSheetCols(ws, s.headers);
+          if (s.rows.length) {
+            s.rows.forEach(r => {
+              const row = ws.addRow(r.map(v => (v === undefined || v === null || v === '') ? '-' : v));
+              row.eachCell(c => {
+                c.border = {
+                  top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                  left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                  bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                  right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+                };
+                c.alignment = { vertical: 'top', wrapText: true };
+              });
+            });
+          } else {
+            ws.addRow(['-', 'Tidak ada data']);
+          }
+        });
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return;
+      } catch (err) {
+        console.error('[unduhExcelProfilGuru:ExcelJS]', err);
+      }
+    }
+
+    // Fallback: SheetJS (XLSX)
+    if (global.XLSX) {
+      const wb = global.XLSX.utils.book_new();
+      const wsBio = global.XLSX.utils.aoa_to_sheet(biodataRows);
+      wsBio['!cols'] = [{ wch: 34 }, { wch: 64 }];
+      global.XLSX.utils.book_append_sheet(wb, wsBio, '1_Biodata_Guru');
+
+      sheetsSpec.forEach(s => {
+        const aoa = [s.headers].concat(s.rows.length ? s.rows : [['-', 'Tidak ada data']]);
+        const ws = global.XLSX.utils.aoa_to_sheet(aoa);
+        ws['!cols'] = s.headers.map(h => ({ wch: Math.max(14, h.length + 5) }));
+        global.XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+      });
+
+      global.XLSX.writeFile(wb, filename);
+      return;
+    }
+
+    alert('Library ExcelJS maupun SheetJS (XLSX) belum dimuat pada halaman.');
   }
 
   // ==========================================================================
-  // 6. DOWNLOAD TEMPLATE EXCEL 8 SHEET (KOSONGAN / TERISI DATA GURU)
+  // 10. TEMPLATE EXCEL 12 SHEET (SELARAS PROFIL v2.3) & IMPOR PINTAR v3.4
   // ==========================================================================
-  const HEADER_SHEET_GURU = [
-    'Kode Guru', 'Nama Lengkap', 'NIP', 'NIK', 'NPWP', 'NUPTK', 'No. Seri Karpeg', 'Jenis Kelamin (L/P)',
-    'Tempat Lahir', 'Tanggal Lahir (YYYY-MM-DD)', 'Agama', 'Kebangsaan',
-    'Pangkat', 'Golru', 'TMT Pangkat Terakhir (YYYY-MM-DD)', 'Jabatan',
-    'Email', 'No HP', 'Status (PNS/PPPK/THL/Lainnya)',
-    'Dusun', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten',
-    'TMT Capeg (YYYY-MM-DD)', 'TMT SK Berkala Terakhir (YYYY-MM-DD)', 'Tahun Sertifikasi',
-    'Digaji Menurut (PP/SK)', 'Gaji Pokok',
-    'Besarnya Penghasilan', 'Tanggungan Keluarga', 'SK Terakhir Yang Dimiliki',
-    'MK Golongan (Tahun)', 'MK Golongan (Bulan)',
-    'MK CPNS (Tahun)', 'MK CPNS (Bulan)',
-    'MK Keseluruhan (Tahun)', 'MK Keseluruhan (Bulan)',
-    'BUP (Bulan)', 'BUP (Tahun)',
-    'Nama Suami/Istri', 'Tempat Lahir Pasangan', 'Tgl Lahir Pasangan (YYYY-MM-DD)',
-    'NIP/NIK Pasangan', 'Pekerjaan Pasangan', 'Tgl Perkawinan (YYYY-MM-DD)',
-    'Istri/Suami Ke', 'Penghasilan Pasangan',
-    'NIK Ayah', 'Nama Ayah', 'Tempat Lahir Ayah', 'Tgl Lahir Ayah (YYYY-MM-DD)', 'Status Ayah (Masih Hidup/Meninggal)',
-    'NIK Ibu', 'Nama Ibu', 'Tempat Lahir Ibu', 'Tgl Lahir Ibu (YYYY-MM-DD)', 'Status Ibu (Masih Hidup/Meninggal)'
-  ];
-
-  const HEADER_SHEET_PENDIDIKAN = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Tingkat Pendidikan', 'Jurusan', 'Nama Perguruan Tinggi/Sekolah',
-    'Tahun Mulai', 'Tahun Lulus', 'No Ijazah', 'Tempat',
-    'Pejabat Penandatangan', 'Gelar Depan', 'Gelar Belakang'
-  ];
-
-  const HEADER_SHEET_PEKERJAAN = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Skema (PNS/PPPK/Lainnya)', 'Pangkat', 'Golongan',
-    'TMT Gol Mulai (YYYY-MM-DD)', 'TMT Gol Selesai (YYYY-MM-DD)',
-    'Gaji Pokok', 'Pejabat yang Mengangkat', 'No SK',
-    'Tanggal SK (YYYY-MM-DD)', 'Unit Kerja', 'Keterangan'
-  ];
-
-  const HEADER_SHEET_PRESTASI = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Tahun', 'Jenis Prestasi', 'Nama Prestasi', 'Tingkat', 'Juara',
-    'Tanggal Sertifikat (YYYY-MM-DD)', 'No Sertifikat', 'Keterangan'
-  ];
-
-  const HEADER_SHEET_PENGHARGAAN = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Tahun', 'Jenis Penghargaan', 'Nama Penghargaan', 'Tingkat', 'Juara/Predikat',
-    'Tanggal Sertifikat (YYYY-MM-DD)', 'No Sertifikat', 'Keterangan'
-  ];
-
-  const HEADER_SHEET_KARYA = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Nama Hasil Karya', 'Tahun',
-    'Status Publikasi (Sudah Dipublikasikan/Belum Dipublikasikan)',
-    'Tanggal Publikasi (YYYY-MM-DD)'
-  ];
-
-  const HEADER_SHEET_DIKLAT = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Nama Diklat/Seminar/Workshop/Bimtek',
-    'Lama Bimtek/Sosialisasi/dll (JP)',
-    'Tanggal Pelaksanaan (YYYY-MM-DD)',
-    'No. Sertifikat', 'Tanggal Sertifikat (YYYY-MM-DD)',
-    'Penyelenggara', 'Keterangan'
-  ];
-
-  const HEADER_SHEET_ANAK = [
-    'Kode Guru', 'NIP Guru', 'NIK Guru', 'Nama Guru',
-    'Nama Anak', 'NIK Anak', 'Tempat Lahir Anak', 'Tgl Lahir Anak (YYYY-MM-DD)',
-    'Status Anak (Anak Kandung (ak)/Anak Tiri (at)/Anak Angkat (aa))',
-    'Dari Istri/Suami Ke', 'Jenis Kelamin (Laki-laki/Perempuan)',
-    'Dapat/Tidak Tunjangan (Dapat/Tidak)',
-    'Status Kawin (Belum Kawin/Sudah Kawin)',
-    'Status Bekerja (Belum Bekerja/Sudah Bekerja)',
-    'Status Sekolah/Kuliah (Masih Sekolah/Kuliah/Tidak Sekolah/Kuliah)',
-    'Petugas Pengadilan Khusus (aa)'
-  ];
-
-  function setupExcelSheet(wb, name, headers, fillArgb, textColsIdx1Based) {
-    const sheet = wb.addWorksheet(name);
-    const row = sheet.addRow(headers);
-    row.height = 30;
-    row.eachCell(cell => {
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
-      cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
-      };
-    });
+  function setupExcelSheet(wb, name, headers, fillArgb) {
+    const ws = wb.addWorksheet(name);
+    const row = ws.addRow(headers);
+    row.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+    row.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb || 'FF1E3A8A' } };
+    row.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    row.height = 26;
     headers.forEach((h, i) => {
-      const col = sheet.getColumn(i + 1);
-      col.width = Math.max(16, Math.min(34, h.length + 4));
-      if (textColsIdx1Based && textColsIdx1Based.includes(i + 1)) {
-        col.numFmt = '@';
+      ws.getColumn(i + 1).width = Math.max(16, Math.min(32, h.length + 5));
+    });
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    return ws;
+  }
+
+  const TEXT_COL_HEADERS = new Set([
+    'Kode Guru', 'NIP', 'NIK', 'NPWP', 'NUPTK', 'No Seri Karpeg', 'No Karis Karsu',
+    'No HP', 'RT', 'RW', 'NIP NIK Pasangan', 'NIK Ayah', 'NIK Ibu', 'NIK Anak',
+    'No Ijazah', 'No. Ijazah', 'No SK', 'No. SK', 'No SK PAK', 'No. SK PAK',
+    'No Sertifikat', 'No. Sertifikat'
+  ]);
+
+  function applyTextFormatToSheetCols(ws, headers) {
+    headers.forEach((h, idx) => {
+      if (TEXT_COL_HEADERS.has(h)) {
+        ws.getColumn(idx + 1).numFmt = '@';
       }
     });
-    sheet.views = [{ state: 'frozen', ySplit: 1 }];
-    return sheet;
   }
 
-  async function downloadTemplateGuru() {
-    initGuruProUI();
-    const pilihan = await Swal.fire({
-      title: 'Unduh Template Excel Guru (8 Sheet)',
-      text: 'Pilih jenis template Excel yang ingin diunduh:',
-      icon: 'question',
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonColor: '#2563eb',
-      denyButtonColor: '#059669',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: '<i class="fas fa-file me-1"></i> Template Kosongan',
-      denyButtonText: `<i class="fas fa-database me-1"></i> Terisi Data Guru (${guruCache.length})`,
-      cancelButtonText: 'Batal'
+  function tambahBarisExcelRapi(ws, values, rowIndex) {
+    const r = ws.addRow(values.map(v => (v === null || v === undefined ? '' : String(v))));
+    r.font = { size: 10 };
+    r.alignment = { vertical: 'middle', wrapText: false };
+    r.eachCell({ includeEmpty: true }, (cell) => {
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+      };
+      if (rowIndex % 2 === 1) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      }
     });
+  }
 
-    if (pilihan.isDismissed) return;
-    const isiData = pilihan.isDenied;
+  async function downloadTemplateGuru(mode) {
+    if (!global.ExcelJS) {
+      alert('Library ExcelJS belum dimuat di halaman.');
+      return;
+    }
+
+    if (!mode) {
+      if (global.Swal) {
+        const res = await global.Swal.fire({
+          title: 'Pilih Template Excel (12 Sheet)',
+          text: 'Ingin mengunduh template kosongan atau yang sudah terisi data guru saat ini?',
+          icon: 'question',
+          showDenyButton: true,
+          showCancelButton: true,
+          confirmButtonText: '<i class="fas fa-users me-1"></i> Template + Data Guru',
+          denyButtonText: '<i class="fas fa-file me-1"></i> Template Kosongan',
+          cancelButtonText: 'Batal',
+          confirmButtonColor: '#198754',
+          denyButtonColor: '#0d6efd'
+        });
+        if (res.isConfirmed) mode = 'isi';
+        else if (res.isDenied) mode = 'kosong';
+        else return;
+      } else {
+        const isi = confirm('Klik OK untuk mengunduh Template + Data Guru Saat Ini.\nKlik Cancel untuk mengunduh Template Kosongan.');
+        mode = isi ? 'isi' : 'kosong';
+      }
+    }
+
+    const withData = (mode === 'isi');
 
     try {
-      const wb = new ExcelJS.Workbook();
-      const wsGuru = setupExcelSheet(wb, 'Data_Guru', HEADER_SHEET_GURU, 'FF1E3A8A', [1, 3, 4, 5, 6, 7, 18, 21, 22, 45, 50, 55]);
-      const wsPend = setupExcelSheet(wb, 'Riwayat_Pendidikan', HEADER_SHEET_PENDIDIKAN, 'FF4338CA', [1, 2, 3, 10]);
-      const wsPek  = setupExcelSheet(wb, 'Riwayat_Pekerjaan', HEADER_SHEET_PEKERJAAN, 'FF0F766E', [1, 2, 3, 12]);
-      const wsPres = setupExcelSheet(wb, 'Riwayat_Prestasi', HEADER_SHEET_PRESTASI, 'FFB45309', [1, 2, 3, 11]);
-      const wsHrg  = setupExcelSheet(wb, 'Riwayat_Penghargaan', HEADER_SHEET_PENGHARGAAN, 'FFBE123C', [1, 2, 3, 11]);
-      const wsKarya = setupExcelSheet(wb, 'Riwayat_Hasil_Karya', HEADER_SHEET_KARYA, 'FF6D28D9', [1, 2, 3]);
-      const wsDiklat = setupExcelSheet(wb, 'Riwayat_Diklat', HEADER_SHEET_DIKLAT, 'FF047857', [1, 2, 3, 8]);
-      const wsAnak = setupExcelSheet(wb, 'Data_Anak', HEADER_SHEET_ANAK, 'FF0369A1', [1, 2, 3, 6]);
+      let sumberGuru = Array.isArray(dataGuruList) ? dataGuruList : [];
+      if (withData && !sumberGuru.length) {
+        await loadDataGuru();
+        sumberGuru = Array.isArray(dataGuruList) ? dataGuruList : [];
+      }
+      if (withData && !sumberGuru.length) {
+        if (global.Swal) {
+          global.Swal.fire({ icon: 'info', title: 'Data Guru Kosong', text: 'Belum ada data guru di database. Silakan pilih Template Kosongan.' });
+        } else {
+          alert('Belum ada data guru di database. Silakan pilih Template Kosongan.');
+        }
+        return;
+      }
 
-      if (isiData && guruCache.length) {
-        guruCache.forEach(d => {
-          const mk = hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan);
-          const bup = hitungBUPGuru(d.tanggalLahir);
-          const p = d.pasangan || {};
-          const ortu = d.orangTua || {};
-          const ayah = ortu.ayah || {};
-          const ibu = ortu.ibu || {};
-          const k = str(d.kodeGuru || d.kode);
-          const nip = str(d.nip);
-          const nik = str(d.nik);
-          const nama = str(d.nama);
+      const isRmd = document.body.classList.contains('siipin-theme-ramadhan');
+      const mainColor = isRmd ? 'FF065F46' : 'FF1E3A8A';
+      const subColor  = isRmd ? 'FF047857' : 'FF0F766E';
+      const wb = new global.ExcelJS.Workbook();
 
-          wsGuru.addRow([
-            k, nama, nip, nik, str(d.npwp), str(d.nuptk), str(d.noSeriKarpeg), str(d.jk),
-            str(d.tempatLahir), str(d.tanggalLahir), str(d.agama), str(d.kebangsaan),
-            str(d.pangkat), str(d.golru), str(d.tmtPangkatTerakhir), str(d.jabatan),
-            str(d.email), str(d.noHp), str(d.status),
-            str(d.dusun), str(d.rt), str(d.rw), str(d.desa), str(d.kecamatan), str(d.kabupaten),
-            str(d.tmtCapeg), str(d.tmtSkBerkalaTerakhir), str(d.tahunSertifikasi),
-            str(d.digajiMenurut), str(d.gajiPokok),
-            str(d.besarPenghasilan), str(d.tanggunganKeluarga), str(d.skTerakhir),
-            numInt(d.mkGolonganTahun), numInt(d.mkGolonganBulan),
-            numInt(d.mkCpnsTahun), numInt(d.mkCpnsBulan),
-            mk.tahun, mk.bulan,
-            bup.bulan || str(d.bupBulan), bup.tahun || str(d.bupTahun),
-            str(p.nama), str(p.tempatLahir), str(p.tanggalLahir),
-            str(p.nipNik), str(p.pekerjaan), str(p.tanggalPerkawinan),
-            str(p.pasanganKe), str(p.penghasilan),
-            str(ayah.nik), str(ayah.nama), str(ayah.tempatLahir), str(ayah.tanggalLahir), str(ayah.status),
-            str(ibu.nik), str(ibu.nama), str(ibu.tempatLahir), str(ibu.tanggalLahir), str(ibu.status)
-          ]);
+      // 60 Kolom Utama (selaras 100% Modul Profil Pro v2.3)
+      const h1 = [
+        'Kode Guru', 'Nama Lengkap', 'NIP', 'NIK', 'NPWP', 'NUPTK', 'No Seri Karpeg', 'No Karis Karsu',
+        'Jenis Kelamin', 'Tempat Lahir', 'Tanggal Lahir', 'Agama', 'Kebangsaan', 'Email', 'No HP',
+        'Dusun', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten',
+        'Status Kepegawaian', 'Jabatan', 'Pangkat', 'Golru', 'TMT Pangkat Terakhir', 'TMT Capeg',
+        'TMT SK Berkala Terakhir', 'Tahun Sertifikasi', 'Digaji Menurut', 'Gaji Pokok', 'Besarnya Penghasilan',
+        'Tanggungan Keluarga', 'SK Terakhir', 'MK Golongan Tahun', 'MK Golongan Bulan', 'MK CPNS Tahun', 'MK CPNS Bulan',
+        'MK Keseluruhan Tahun', 'MK Keseluruhan Bulan', 'BUP Bulan', 'BUP Tahun',
+        'Nama Pasangan', 'Tempat Lahir Pasangan', 'Tgl Lahir Pasangan', 'NIP NIK Pasangan', 'Pekerjaan Pasangan',
+        'Tgl Perkawinan', 'Pasangan Ke', 'Penghasilan Pasangan',
+        'NIK Ayah', 'Nama Ayah', 'Tempat Lahir Ayah', 'Tgl Lahir Ayah', 'Status Ayah',
+        'NIK Ibu', 'Nama Ibu', 'Tempat Lahir Ibu', 'Tgl Lahir Ibu', 'Status Ibu'
+      ];
+      const h2 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Tingkat', 'Jurusan', 'Nama Sekolah', 'Tahun Mulai', 'Tahun Lulus', 'No Ijazah', 'Tempat', 'Pejabat', 'Gelar Depan', 'Gelar Belakang'];
+      const h3 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Skema', 'Golongan', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK Tahun', 'MK Bulan', 'Pejabat', 'No SK', 'Tgl SK', 'Unit Kerja', 'Keterangan'];
+      const h4 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Skema', 'Golongan', 'No SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK Tahun', 'MK Bulan'];
+      const h5 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No SK', 'MK Jabatan Tahun', 'MK Jabatan Bulan'];
+      const h6 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Unit Kerja Asal', 'Unit Kerja Baru', 'TMT Mutasi', 'Tgl SK', 'No SK', 'Pejabat', 'Keterangan'];
+      const h7 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Golongan', 'Jabatan Guru', 'Tahun PAK', 'Periode PAK', 'Predikat', 'Nilai PAK', 'Total Kumulatif', 'Tgl PAK', 'No SK PAK', 'Keterangan'];
+      const h8 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'];
+      const h9 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'];
+      const h10 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Nama Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'];
+      const h11 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Nama Diklat', 'Lama JP', 'Tgl Pelaksanaan', 'No Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'];
+      // 16 Kolom Data Anak (4 kunci guru + 12 kolom resmi Profil)
+      const h12 = ['Kode Guru', 'NIP', 'NIK', 'Nama Guru', 'Nama Anak', 'NIK Anak', 'Tempat Lahir', 'Tgl Lahir', 'Status Anak', 'Dari Istri/Suami Ke', 'Jenis Kelamin', 'Tunjangan', 'Status Kawin', 'Status Bekerja', 'Status Sekolah/Kuliah', 'Petugas Pengadilan Khusus (aa)'];
 
-          (Array.isArray(d.riwayatPendidikan) ? d.riwayatPendidikan : []).forEach(r => {
-            wsPend.addRow([
-              k, nip, nik, nama,
-              str(r.tingkat), str(r.jurusan), str(r.namaSekolah),
-              str(r.tahunMulai), str(r.tahunLulus), str(r.noIjazah), str(r.tempat),
-              str(r.pejabatPenandatangan), str(r.gelarDepan), str(r.gelarBelakang)
-            ]);
-          });
+      const ws1  = setupExcelSheet(wb, '1_Data_Utama', h1, mainColor);
+      const ws2  = setupExcelSheet(wb, '2_Riwayat_Pendidikan', h2, subColor);
+      const ws3  = setupExcelSheet(wb, '3_Riwayat_Kepangkatan', h3, subColor);
+      const ws4  = setupExcelSheet(wb, '4_Riwayat_Gaji_Berkala', h4, subColor);
+      const ws5  = setupExcelSheet(wb, '5_Riwayat_Jabatan', h5, subColor);
+      const ws6  = setupExcelSheet(wb, '6_Riwayat_Mutasi', h6, subColor);
+      const ws7  = setupExcelSheet(wb, '7_Riwayat_PAK', h7, subColor);
+      const ws8  = setupExcelSheet(wb, '8_Riwayat_Prestasi', h8, subColor);
+      const ws9  = setupExcelSheet(wb, '9_Riwayat_Penghargaan', h9, subColor);
+      const ws10 = setupExcelSheet(wb, '10_Riwayat_Hasil_Karya', h10, subColor);
+      const ws11 = setupExcelSheet(wb, '11_Riwayat_Diklat', h11, subColor);
+      const ws12 = setupExcelSheet(wb, '12_Data_Anak', h12, subColor);
 
-          (Array.isArray(d.riwayatPekerjaan) ? d.riwayatPekerjaan : []).forEach(r => {
-            wsPek.addRow([
-              k, nip, nik, nama,
-              str(r.kategori || inferKategoriGolongan(r.golongan, '')),
-              str(r.pangkat), str(r.golongan),
-              str(r.tmtMulai), str(r.tmtSelesai), str(r.gajiPokok),
-              str(r.pejabatMengangkat), str(r.noSk), str(r.tanggalSk),
-              str(r.unitKerja), str(r.keterangan)
-            ]);
-          });
+      [[ws1, h1], [ws2, h2], [ws3, h3], [ws4, h4], [ws5, h5], [ws6, h6], [ws7, h7], [ws8, h8], [ws9, h9], [ws10, h10], [ws11, h11], [ws12, h12]]
+        .forEach(([ws, hdr]) => applyTextFormatToSheetCols(ws, hdr));
 
-          (Array.isArray(d.riwayatPrestasi) ? d.riwayatPrestasi : []).forEach(r => {
-            wsPres.addRow([
-              k, nip, nik, nama,
-              str(r.tahun), str(r.jenis), str(r.nama), str(r.tingkat), str(r.juara),
-              str(r.tanggalSertifikat), str(r.noSertifikat), str(r.keterangan)
-            ]);
-          });
+      if (withData) {
+        const cnt = { s2: 0, s3: 0, s4: 0, s5: 0, s6: 0, s7: 0, s8: 0, s9: 0, s10: 0, s11: 0, s12: 0 };
+        sumberGuru.forEach((g, idx) => {
+          const bup = hitungBUPGuru(g.tanggalLahir);
+          tambahBarisExcelRapi(ws1, [
+            g.kodeGuru, g.nama, g.nip, g.nik, g.npwp, g.nuptk, g.noSeriKarpeg, g.noKarisKarsu,
+            g.jk, g.tempatLahir, g.tanggalLahir, g.agama, g.kebangsaan || 'Indonesia', g.email, g.noHp,
+            g.dusun, g.rt, g.rw, g.desa, g.kecamatan, g.kabupaten,
+            g.status, g.jabatan, g.pangkat, g.golru, g.tmtPangkat, g.tmtCapeg,
+            g.tmtSkBerkala, g.tahunSertifikasi, g.digajiMenurut, g.gajiPokok, g.besarPenghasilan,
+            g.tanggunganKeluarga, g.skTerakhir, g.mkGolonganTahun, g.mkGolonganBulan, g.mkCpnsTahun, g.mkCpnsBulan,
+            g.mkKeseluruhanTahun, g.mkKeseluruhanBulan, bup.bulan || g.bupBulan, bup.tahun || g.bupTahun,
+            g.namaPasangan, g.tempatLahirPasangan, g.tglLahirPasangan, g.nipNikPasangan, g.pekerjaanPasangan,
+            g.tglPerkawinan, g.pasanganKe, g.penghasilanPasangan,
+            g.nikAyah, g.namaAyah, g.tempatLahirAyah, g.tglLahirAyah, g.statusAyah,
+            g.nikIbu, g.namaIbu, g.tempatLahirIbu, g.tglLahirIbu, g.statusIbu
+          ], idx);
 
-          (Array.isArray(d.riwayatPenghargaan) ? d.riwayatPenghargaan : []).forEach(r => {
-            wsHrg.addRow([
-              k, nip, nik, nama,
-              str(r.tahun), str(r.jenis), str(r.nama), str(r.tingkat), str(r.juara),
-              str(r.tanggalSertifikat), str(r.noSertifikat), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatHasilKarya) ? d.riwayatHasilKarya : []).forEach(r => {
-            wsKarya.addRow([
-              k, nip, nik, nama,
-              str(r.nama), str(r.tahun), str(r.statusPublikasi), str(r.tanggalPublikasi)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatDiklat) ? d.riwayatDiklat : []).forEach(r => {
-            wsDiklat.addRow([
-              k, nip, nik, nama,
-              str(r.nama), str(r.lamaJp), str(r.tanggalPelaksanaan),
-              str(r.noSertifikat), str(r.tanggalSertifikat),
-              str(r.penyelenggara), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.anak) ? d.anak : []).forEach(a => {
-            wsAnak.addRow([
-              k, nip, nik, nama,
-              str(a.nama), str(a.nik), str(a.tempatLahir), str(a.tanggalLahir),
-              str(a.statusAnak), str(a.dariPasanganKe), str(a.jk),
-              str(a.tunjangan), str(a.statusKawin), str(a.statusBekerja),
-              str(a.statusSekolah), str(a.petugasPengadilan)
-            ]);
-          });
+          (g.riwayatPendidikan || []).forEach(r => tambahBarisExcelRapi(ws2, [g.kodeGuru, g.nip, g.nik, g.nama, r.tingkat, r.jurusan, r.namaSekolah, r.tahunMulai, r.tahunLulus, r.noIjazah, r.tempat, r.pejabat, r.gelarDepan, r.gelarBelakang], cnt.s2++));
+          (g.riwayatPekerjaan || []).forEach(r => tambahBarisExcelRapi(ws3, [g.kodeGuru, g.nip, g.nik, g.nama, r.skema || r.kategori, r.golongan, r.pangkat, r.tmtMulai, r.tmtSelesai, r.gajiPokok, r.mkTahun, r.mkBulan, r.pejabat, r.noSk, r.tglSk, r.unitKerja, r.keterangan], cnt.s3++));
+          (g.riwayatGajiBerkala || []).forEach(r => tambahBarisExcelRapi(ws4, [g.kodeGuru, g.nip, g.nik, g.nama, r.skema, r.golongan, r.noSk, r.tglSk, r.tmtSk, r.gajiPokok, r.mkTahun, r.mkBulan], cnt.s4++));
+          (g.riwayatJabatan || []).forEach(r => tambahBarisExcelRapi(ws5, [g.kodeGuru, g.nip, g.nik, g.nama, r.jabatan, r.tmtJabatan, r.tglSk, r.noSk, r.mkTahun, r.mkBulan], cnt.s5++));
+          (g.riwayatMutasi || []).forEach(r => tambahBarisExcelRapi(ws6, [g.kodeGuru, g.nip, g.nik, g.nama, r.unitKerjaAsal, r.unitKerjaBaru, r.tmtMutasi, r.tglSk, r.noSk, r.pejabat, r.keterangan], cnt.s6++));
+          (g.riwayatPak || []).forEach(r => tambahBarisExcelRapi(ws7, [g.kodeGuru, g.nip, g.nik, g.nama, r.golongan, r.jabatan, r.tahunPak, r.periodePak, r.predikat, r.nilaiPak, r.totalKumulatif, r.tglPak, r.noSkPak, r.keterangan], cnt.s7++));
+          (g.riwayatPrestasi || []).forEach(r => tambahBarisExcelRapi(ws8, [g.kodeGuru, g.nip, g.nik, g.nama, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan], cnt.s8++));
+          (g.riwayatPenghargaan || []).forEach(r => tambahBarisExcelRapi(ws9, [g.kodeGuru, g.nip, g.nik, g.nama, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan], cnt.s9++));
+          (g.riwayatHasilKarya || []).forEach(r => tambahBarisExcelRapi(ws10, [g.kodeGuru, g.nip, g.nik, g.nama, r.nama, r.tahun, r.statusPublikasi, r.statusPublikasi === 'Belum Dipublikasikan' ? '' : r.tglPublikasi], cnt.s10++));
+          (g.riwayatDiklat || []).forEach(r => tambahBarisExcelRapi(ws11, [g.kodeGuru, g.nip, g.nik, g.nama, r.nama, r.lamaJp, r.tglPelaksanaan, r.noSertifikat, r.tglSertifikat, r.penyelenggara, r.keterangan], cnt.s11++));
+          (g.dataAnak || []).forEach(a => tambahBarisExcelRapi(ws12, [g.kodeGuru, g.nip, g.nik, g.nama, a.nama, a.nik, a.tempatLahir, a.tglLahir, a.statusAnak, a.dariPasanganKe, a.jk, a.tunjangan, a.statusKawin, a.statusBekerja, a.statusSekolah, a.petugasPengadilan], cnt.s12++));
         });
       }
 
@@ -11880,522 +14453,518 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = isiData ? 'Data_Guru_SI_IPIN_Lengkap_8Sheet.xlsx' : 'Template_Kosong_Data_Guru_SI_IPIN_8Sheet.xlsx';
-      document.body.appendChild(a);
+      const tgl = new Date().toISOString().slice(0, 10);
+      a.download = withData
+        ? `Template_Data_Guru_Terisi_SIIPIN_12Sheet_${tgl}.xlsx`
+        : 'Template_Kosong_Data_Guru_SIIPIN_12Sheet.xlsx';
       a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (err) {
-      console.error('[Template Guru]', err);
-      Swal.fire('Gagal Membuat Template', err.message || String(err), 'error');
+      alert('Gagal membuat template Excel: ' + err.message);
     }
   }
 
-  // ==========================================================================
-  // 7. IMPOR EXCEL CERDAS (DETEKSI HEADER, 8 SHEET, UPDATE OTOMATIS JIKA SAMA)
-  // ==========================================================================
   function createHeaderGetter(headerRow) {
     const map = {};
-    (headerRow || []).forEach((h, i) => {
-      const k = normHeader(h);
-      if (k && map[k] === undefined) map[k] = i;
+    headerRow.eachCell((cell, colNum) => {
+      const k = normHeader(cell.text || cell.value);
+      if (k) map[k] = colNum;
     });
-    return {
-      has(name) {
-        return map[normHeader(name)] !== undefined;
-      },
-      get(row, name, fallbackIdx) {
-        const key = normHeader(name);
-        if (map[key] !== undefined) return row[map[key]];
-        if (fallbackIdx !== undefined) return row[fallbackIdx];
-        return '';
+    return (row, aliases, isDate) => {
+      for (const a of aliases) {
+        const idx = map[normHeader(a)];
+        if (idx) {
+          const val = row.getCell(idx).value;
+          const raw = (val && typeof val === 'object' && val.text) ? val.text : val;
+          return isDate ? parseExcelDate(raw) : str(raw);
+        }
       }
+      return '';
     };
   }
 
   function bukaModalImpor() {
     initGuruProUI();
-    importedParsedData = [];
-    importedPresentSheets = {};
-    document.getElementById('input-file-impor-guru').value = '';
-    document.getElementById('impor-preview-box').classList.add('d-none');
-    document.getElementById('impor-preview-tbody').innerHTML = '';
-    document.getElementById('btn-proses-impor-guru').disabled = true;
+    imporPreviewList = [];
+    const st = document.getElementById('impor-guru-status');
+    const wrap = document.getElementById('impor-guru-preview-wrap');
+    const opt = document.getElementById('impor-opt-wrap');
+    const btn = document.getElementById('btnProsesImporGuru');
+    const chk = document.getElementById('chkImporOverwriteEmpty');
+    if (st) st.innerHTML = '';
+    if (wrap) wrap.classList.add('d-none');
+    if (opt) opt.classList.add('d-none');
+    if (btn) btn.classList.add('d-none');
+    if (chk) chk.checked = false;
     showModalById('modalImporGuruPro');
   }
 
-  async function handleFileImporSelected(e) {
-    const file = e.target.files[0];
-    if (!file) return;
+  function updateTombolImporSummary() {
+    const btn = document.getElementById('btnProsesImporGuru');
+    if (!btn) return;
+    const dipilih = imporPreviewList.filter(r => r.selected);
+    const nBaru = dipilih.filter(r => r.status === 'BARU').length;
+    const nUbah = dipilih.filter(r => r.status !== 'BARU').length;
 
-    const db = getDB();
-    const COL = getCol();
-    let existingList = guruCache.slice();
-    if (db) {
-      try {
-        const freshSnap = await db.collection(COL.GURU).get();
-        existingList = freshSnap.docs.map(doc => Object.assign({ _id: doc.id }, doc.data()));
-        guruCache = existingList;
-        guruById = {};
-        existingList.forEach(item => { guruById[item._id] = item; });
-      } catch (_) {}
+    btn.classList.toggle('d-none', !imporPreviewList.length);
+    btn.disabled = dipilih.length === 0;
+    btn.innerHTML = `<i class="fas fa-database me-1"></i> Terapkan Impor (${nBaru} Baru, ${nUbah} Perubahan)`;
+
+    const chkAll = document.getElementById('chkPilihSemuaImporGuru');
+    if (chkAll && imporPreviewList.length) {
+      chkAll.checked = imporPreviewList.every(r => r.selected);
+    }
+  }
+
+  function renderTabelPreviewImporGuru() {
+    const tbody = document.getElementById('body-preview-impor-guru');
+    const st = document.getElementById('impor-guru-status');
+    if (!tbody) return;
+
+    const totalBaru = imporPreviewList.filter(r => r.status === 'BARU').length;
+    const totalUbah = imporPreviewList.filter(r => r.status === 'UBAH').length;
+    const totalSama = imporPreviewList.filter(r => r.status === 'SAMA').length;
+
+    if (st) {
+      st.innerHTML = `
+        <div class="alert alert-light border py-2 px-3 small d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
+          <div>Terbaca <b>${imporPreviewList.length}</b> baris guru:</div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-user-plus me-1"></i>${totalBaru} Tambah Data Baru</span>
+            <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1"><i class="fas fa-edit me-1"></i>${totalUbah} Ajukan Perubahan</span>
+            <span class="badge bg-secondary-subtle text-secondary border px-2 py-1"><i class="fas fa-check me-1"></i>${totalSama} Tidak Berubah (dilewati)</span>
+          </div>
+        </div>`;
     }
 
-    const reader = new FileReader();
-    reader.onload = function (evt) {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const wb = XLSX.read(data, { type: 'array' });
+    tbody.innerHTML = imporPreviewList.map((row, idx) => {
+      const it = row.item;
+      let badge = '';
+      let rincian = '';
 
-        const sheetGuruName = wb.SheetNames.includes('Data_Guru') ? 'Data_Guru' : wb.SheetNames[0];
-        const rowsGuru = XLSX.utils.sheet_to_json(wb.Sheets[sheetGuruName], { header: 1, defval: '' });
-        if (!rowsGuru.length) {
-          Swal.fire('File Kosong', 'Sheet Data_Guru tidak memiliki baris header.', 'warning');
-          return;
-        }
-
-        const hg = createHeaderGetter(rowsGuru[0]);
-        const hasNpwpCol = hg.has('NPWP');
-
-        const parsed = [];
-        for (let i = 1; i < rowsGuru.length; i++) {
-          const r = rowsGuru[i];
-          if (!r) continue;
-          const kodeGuru = str(hg.get(r, 'Kode Guru', 0));
-          const nama = str(hg.get(r, 'Nama Lengkap', 1));
-          if (!kodeGuru && !nama) continue;
-
-          const nip = str(hg.get(r, 'NIP', 2));
-          const nik = str(hg.get(r, 'NIK', 3));
-          const tglLahir = parseExcelDate(hg.get(r, 'Tanggal Lahir (YYYY-MM-DD)'));
-          const tmtCapeg = parseExcelDate(hg.get(r, 'TMT Capeg (YYYY-MM-DD)'));
-          const mkCpnsThn = numInt(hg.get(r, 'MK CPNS (Tahun)'));
-          const mkCpnsBln = numInt(hg.get(r, 'MK CPNS (Bulan)'));
-          const mkTotal = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-          const bup = hitungBUPGuru(tglLahir);
-
-          const item = {
-            kodeGuru: kodeGuru,
-            kode: kodeGuru,
-            nama: nama,
-            nip: nip,
-            nik: nik,
-            jk: str(hg.get(r, 'Jenis Kelamin (L/P)')),
-            tempatLahir: str(hg.get(r, 'Tempat Lahir')),
-            tanggalLahir: tglLahir,
-            agama: str(hg.get(r, 'Agama')),
-            kebangsaan: str(hg.get(r, 'Kebangsaan')),
-            pangkat: str(hg.get(r, 'Pangkat')),
-            golru: str(hg.get(r, 'Golru')),
-            tmtPangkatTerakhir: parseExcelDate(hg.get(r, 'TMT Pangkat Terakhir (YYYY-MM-DD)')),
-            jabatan: str(hg.get(r, 'Jabatan')),
-            email: str(hg.get(r, 'Email')),
-            noHp: str(hg.get(r, 'No HP')),
-            status: str(hg.get(r, 'Status (PNS/PPPK/THL/Lainnya)')),
-            dusun: str(hg.get(r, 'Dusun')),
-            rt: str(hg.get(r, 'RT')),
-            rw: str(hg.get(r, 'RW')),
-            desa: str(hg.get(r, 'Desa')),
-            kecamatan: str(hg.get(r, 'Kecamatan')),
-            kabupaten: str(hg.get(r, 'Kabupaten')),
-            tmtCapeg: tmtCapeg,
-            digajiMenurut: str(hg.get(r, 'Digaji Menurut (PP/SK)')),
-            gajiPokok: str(hg.get(r, 'Gaji Pokok')),
-            besarPenghasilan: str(hg.get(r, 'Besarnya Penghasilan')),
-            tanggunganKeluarga: str(hg.get(r, 'Tanggungan Keluarga')),
-            skTerakhir: str(hg.get(r, 'SK Terakhir Yang Dimiliki')),
-            mkGolonganTahun: numInt(hg.get(r, 'MK Golongan (Tahun)')),
-            mkGolonganBulan: numInt(hg.get(r, 'MK Golongan (Bulan)')),
-            mkCpnsTahun: mkCpnsThn,
-            mkCpnsBulan: mkCpnsBln,
-            mkKeseluruhanTahun: mkTotal.tahun,
-            mkKeseluruhanBulan: mkTotal.bulan,
-            bupBulan: bup.bulan || str(hg.get(r, 'BUP (Bulan)')),
-            bupTahun: bup.tahun || str(hg.get(r, 'BUP (Tahun)')),
-            pasangan: {
-              nama: str(hg.get(r, 'Nama Suami/Istri')),
-              tempatLahir: str(hg.get(r, 'Tempat Lahir Pasangan')),
-              tanggalLahir: parseExcelDate(hg.get(r, 'Tgl Lahir Pasangan (YYYY-MM-DD)')),
-              nipNik: str(hg.get(r, 'NIP/NIK Pasangan')),
-              pekerjaan: str(hg.get(r, 'Pekerjaan Pasangan')),
-              tanggalPerkawinan: parseExcelDate(hg.get(r, 'Tgl Perkawinan (YYYY-MM-DD)')),
-              pasanganKe: str(hg.get(r, 'Istri/Suami Ke')),
-              penghasilan: str(hg.get(r, 'Penghasilan Pasangan'))
-            },
-            updatedAt: Date.now()
-          };
-
-          if (hasNpwpCol) item.npwp = str(hg.get(r, 'NPWP'));
-          if (hg.has('NUPTK')) item.nuptk = str(hg.get(r, 'NUPTK'));
-          if (hg.has('No. Seri Karpeg')) item.noSeriKarpeg = str(hg.get(r, 'No. Seri Karpeg'));
-          if (hg.has('TMT SK Berkala Terakhir (YYYY-MM-DD)')) {
-            item.tmtSkBerkalaTerakhir = parseExcelDate(hg.get(r, 'TMT SK Berkala Terakhir (YYYY-MM-DD)'));
-          }
-          if (hg.has('Tahun Sertifikasi')) item.tahunSertifikasi = str(hg.get(r, 'Tahun Sertifikasi'));
-          if (hg.has('NIK Ayah') || hg.has('Nama Ayah') || hg.has('NIK Ibu') || hg.has('Nama Ibu')) {
-            item.orangTua = {
-              ayah: {
-                nik: str(hg.get(r, 'NIK Ayah')),
-                nama: str(hg.get(r, 'Nama Ayah')),
-                tempatLahir: str(hg.get(r, 'Tempat Lahir Ayah')),
-                tanggalLahir: parseExcelDate(hg.get(r, 'Tgl Lahir Ayah (YYYY-MM-DD)')),
-                status: str(hg.get(r, 'Status Ayah (Masih Hidup/Meninggal)'))
-              },
-              ibu: {
-                nik: str(hg.get(r, 'NIK Ibu')),
-                nama: str(hg.get(r, 'Nama Ibu')),
-                tempatLahir: str(hg.get(r, 'Tempat Lahir Ibu')),
-                tanggalLahir: parseExcelDate(hg.get(r, 'Tgl Lahir Ibu (YYYY-MM-DD)')),
-                status: str(hg.get(r, 'Status Ibu (Masih Hidup/Meninggal)'))
-              }
-            };
-          }
-
-          // Cek kecocokan guru eksisting (Kode Guru, NIP, NIK)
-          const match = cariGuruEksisting(item, existingList);
-          item._matchId = match ? match.doc._id : null;
-          item._matchAlasan = match ? match.alasan : '';
-          item._oldNip = match ? str(match.doc.nip) : '';
-
-          parsed.push(item);
-        }
-
-        const maps = buildGuruLookupMaps(parsed);
-        const present = {
-          riwayatPendidikan: wb.SheetNames.includes('Riwayat_Pendidikan'),
-          riwayatPekerjaan: wb.SheetNames.includes('Riwayat_Pekerjaan'),
-          riwayatPrestasi: wb.SheetNames.includes('Riwayat_Prestasi'),
-          riwayatPenghargaan: wb.SheetNames.includes('Riwayat_Penghargaan'),
-          riwayatHasilKarya: wb.SheetNames.includes('Riwayat_Hasil_Karya'),
-          riwayatDiklat: wb.SheetNames.includes('Riwayat_Diklat'),
-          anak: wb.SheetNames.includes('Data_Anak')
-        };
-
-        // Inisialisasi array kosong HANYA untuk sheet yang hadir di workbook (agar sheet yang tidak ada tidak menghapus data lama di Firestore)
-        parsed.forEach(item => {
-          Object.keys(present).forEach(field => {
-            if (present[field]) item[field] = [];
-          });
-        });
-
-        // Parse Sheet 2: Riwayat_Pendidikan
-        if (present.riwayatPendidikan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Pendidikan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tingkat: str(h.get(r, 'Tingkat Pendidikan')),
-              jurusan: str(h.get(r, 'Jurusan')),
-              namaSekolah: str(h.get(r, 'Nama Perguruan Tinggi/Sekolah')),
-              tahunMulai: str(h.get(r, 'Tahun Mulai')),
-              tahunLulus: str(h.get(r, 'Tahun Lulus')),
-              noIjazah: str(h.get(r, 'No Ijazah')),
-              tempat: str(h.get(r, 'Tempat')),
-              pejabatPenandatangan: str(h.get(r, 'Pejabat Penandatangan')),
-              gelarDepan: str(h.get(r, 'Gelar Depan')),
-              gelarBelakang: str(h.get(r, 'Gelar Belakang'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatPendidikan', obj);
-          }
-        }
-
-        // Parse Sheet 3: Riwayat_Pekerjaan
-        if (present.riwayatPekerjaan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Pekerjaan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const gol = str(h.get(r, 'Golongan'));
-            const kat = inferKategoriGolongan(gol, str(h.get(r, 'Skema (PNS/PPPK/Lainnya)')));
-            const pangkatRaw = str(h.get(r, 'Pangkat'));
-            const pangkatAuto = pangkatRaw || (kat === 'PNS' ? (MAP_PANGKAT_PNS[gol] || '') : (kat === 'PPPK' ? (MAP_PANGKAT_PPPK[gol] || '') : ''));
-            const obj = {
-              kategori: kat,
-              pangkat: pangkatAuto,
-              golongan: gol,
-              tmtMulai: parseExcelDate(h.get(r, 'TMT Gol Mulai (YYYY-MM-DD)')),
-              tmtSelesai: parseExcelDate(h.get(r, 'TMT Gol Selesai (YYYY-MM-DD)')),
-              gajiPokok: str(h.get(r, 'Gaji Pokok')),
-              pejabatMengangkat: str(h.get(r, 'Pejabat yang Mengangkat')),
-              noSk: str(h.get(r, 'No SK')),
-              tanggalSk: parseExcelDate(h.get(r, 'Tanggal SK (YYYY-MM-DD)')),
-              unitKerja: str(h.get(r, 'Unit Kerja')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!obj.pangkat && !obj.golongan && !obj.noSk && !obj.unitKerja && !obj.tmtMulai) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatPekerjaan', obj);
-          }
-        }
-
-        // Parse Sheet 4: Riwayat_Prestasi
-        if (present.riwayatPrestasi) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Prestasi'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tahun: str(h.get(r, 'Tahun')),
-              jenis: str(h.get(r, 'Jenis Prestasi')),
-              nama: str(h.get(r, 'Nama Prestasi')),
-              tingkat: str(h.get(r, 'Tingkat')),
-              juara: str(h.get(r, 'Juara')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No Sertifikat')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatPrestasi', obj);
-          }
-        }
-
-        // Parse Sheet 5: Riwayat_Penghargaan
-        if (present.riwayatPenghargaan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Penghargaan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tahun: str(h.get(r, 'Tahun')),
-              jenis: str(h.get(r, 'Jenis Penghargaan')),
-              nama: str(h.get(r, 'Nama Penghargaan')),
-              tingkat: str(h.get(r, 'Tingkat')),
-              juara: str(h.get(r, 'Juara/Predikat')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No Sertifikat')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatPenghargaan', obj);
-          }
-        }
-
-        // Parse Sheet 6: Riwayat_Hasil_Karya
-        if (present.riwayatHasilKarya) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Hasil_Karya'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const statusPub = str(h.get(r, 'Status Publikasi (Sudah Dipublikasikan/Belum Dipublikasikan)'));
-            const obj = {
-              nama: str(h.get(r, 'Nama Hasil Karya')),
-              tahun: str(h.get(r, 'Tahun')),
-              statusPublikasi: statusPub,
-              tanggalPublikasi: statusPub === 'Sudah Dipublikasikan' ? parseExcelDate(h.get(r, 'Tanggal Publikasi (YYYY-MM-DD)')) : ''
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatHasilKarya', obj);
-          }
-        }
-
-        // Parse Sheet 7: Riwayat_Diklat
-        if (present.riwayatDiklat) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Diklat'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              nama: str(h.get(r, 'Nama Diklat/Seminar/Workshop/Bimtek')),
-              lamaJp: str(h.get(r, 'Lama Bimtek/Sosialisasi/dll (JP)')),
-              tanggalPelaksanaan: parseExcelDate(h.get(r, 'Tanggal Pelaksanaan (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No. Sertifikat')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              penyelenggara: str(h.get(r, 'Penyelenggara')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'riwayatDiklat', obj);
-          }
-        }
-
-        // Parse Sheet 8: Data_Anak (+ NIK Anak)
-        if (present.anak) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Data_Anak'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              nama: str(h.get(r, 'Nama Anak')),
-              nik: h.has('NIK Anak') ? str(h.get(r, 'NIK Anak')) : '',
-              tempatLahir: str(h.get(r, 'Tempat Lahir Anak')),
-              tanggalLahir: parseExcelDate(h.get(r, 'Tgl Lahir Anak (YYYY-MM-DD)')),
-              statusAnak: str(h.get(r, 'Status Anak (Anak Kandung (ak)/Anak Tiri (at)/Anak Angkat (aa))')),
-              dariPasanganKe: str(h.get(r, 'Dari Istri/Suami Ke')),
-              jk: str(h.get(r, 'Jenis Kelamin (Laki-laki/Perempuan)')),
-              tunjangan: str(h.get(r, 'Dapat/Tidak Tunjangan (Dapat/Tidak)')),
-              statusKawin: str(h.get(r, 'Status Kawin (Belum Kawin/Sudah Kawin)')),
-              statusBekerja: str(h.get(r, 'Status Bekerja (Belum Bekerja/Sudah Bekerja)')),
-              statusSekolah: str(h.get(r, 'Status Sekolah/Kuliah (Masih Sekolah/Kuliah/Tidak Sekolah/Kuliah)')),
-              petugasPengadilan: str(h.get(r, 'Petugas Pengadilan Khusus (aa)'))
-            };
-            if (!obj.nama && !obj.nik && !obj.tanggalLahir) continue;
-            pushToMatchedGuru(maps, h.get(r, 'Kode Guru'), h.get(r, 'NIP Guru'), h.get(r, 'NIK Guru'), h.get(r, 'Nama Guru'), 'anak', obj);
-          }
-        }
-
-        importedParsedData = parsed;
-        importedPresentSheets = present;
-
-        const previewBox = document.getElementById('impor-preview-box');
-        const tbody = document.getElementById('impor-preview-tbody');
-        const summary = document.getElementById('impor-summary-text');
-        const btn = document.getElementById('btn-proses-impor-guru');
-
-        if (!parsed.length) {
-          Swal.fire('File Kosong', 'Tidak ditemukan baris data guru pada file Excel tersebut.', 'warning');
-          previewBox.classList.add('d-none');
-          btn.disabled = true;
-          return;
-        }
-
-        const jmlUpdate = parsed.filter(x => !!x._matchId).length;
-        const jmlBaru = parsed.length - jmlUpdate;
-        summary.innerHTML = `<i class="fas fa-check-circle me-1"></i> Berhasil membaca <strong>${parsed.length} guru</strong> (<strong class="text-primary">${jmlUpdate} UPDATE</strong> data lama, <strong class="text-success">${jmlBaru} BARU</strong>). Siap disimpan ke Cloud Firestore.`;
-
-        tbody.innerHTML = parsed.slice(0, 100).map(item => {
-          const aksiBadge = item._matchId
-            ? `<span class="badge badge-impor-update" title="${escHtml(item._matchAlasan)}">UPDATE</span>`
-            : `<span class="badge badge-impor-baru">BARU</span>`;
-          const infoArr = [];
-          if (present.riwayatPendidikan) infoArr.push(`Pend:${item.riwayatPendidikan.length}`);
-          if (present.riwayatPekerjaan) infoArr.push(`Pek:${item.riwayatPekerjaan.length}`);
-          if (present.riwayatPrestasi) infoArr.push(`Pres:${item.riwayatPrestasi.length}`);
-          if (present.riwayatPenghargaan) infoArr.push(`Hrg:${item.riwayatPenghargaan.length}`);
-          if (present.riwayatHasilKarya) infoArr.push(`Karya:${item.riwayatHasilKarya.length}`);
-          if (present.riwayatDiklat) infoArr.push(`Diklat:${item.riwayatDiklat.length}`);
-          if (present.anak) infoArr.push(`Anak:${item.anak.length}`);
-          return `
-            <tr>
-              <td class="text-center">${aksiBadge}</td>
-              <td>${escHtml(item.kodeGuru || '-')}</td>
-              <td class="fw-semibold">${escHtml(item.nama)}</td>
-              <td>${escHtml(item.nip || '-')}</td>
-              <td>${escHtml(item.nik || '-')}</td>
-              <td>${escHtml(item.status || '-')}</td>
-              <td class="small text-muted">${escHtml(infoArr.join(' · ') || 'Hanya Data_Guru')}</td>
-            </tr>
-          `;
-        }).join('');
-
-        previewBox.classList.remove('d-none');
-        btn.disabled = false;
-      } catch (err) {
-        console.error('[Baca Excel]', err);
-        Swal.fire('Format File Tidak Valid', err.message || String(err), 'error');
+      if (row.status === 'BARU') {
+        badge = `<span class="badge bg-success">TAMBAH BARU</span><div class="small text-muted mt-1" style="font-size:.72rem;">Kode/NIP/NIK baru</div>`;
+        const riw = IMPOR_ARRAY_FIELDS
+          .map(([k, lbl]) => (it[k] && it[k].length ? `${lbl.replace('Riwayat ', '')}: ${it[k].length}` : ''))
+          .filter(Boolean).join(', ');
+        rincian = `<div class="small text-success fw-semibold">Data guru baru</div><div class="small text-muted">${escHtml(riw || 'Data Utama')}</div>`;
+      } else if (row.status === 'UBAH') {
+        badge = `<span class="badge bg-warning text-dark">AJUKAN PERUBAHAN</span><div class="small text-muted mt-1" style="font-size:.72rem;">Cocok: ${escHtml(row.matchBy)}</div>`;
+        const maxShow = 4;
+        const listHtml = row.changes.slice(0, maxShow).map(c =>
+          `<div class="small"><b>${escHtml(c.label)}:</b> <span class="text-decoration-line-through text-danger">${escHtml(c.from)}</span> <i class="fas fa-arrow-right mx-1 text-muted" style="font-size:.7rem;"></i> <span class="text-success fw-semibold">${escHtml(c.to)}</span></div>`
+        ).join('');
+        const sisa = row.changes.length > maxShow ? `<div class="small text-primary">+${row.changes.length - maxShow} perubahan lainnya</div>` : '';
+        rincian = listHtml + sisa;
+      } else {
+        badge = `<span class="badge bg-secondary">TIDAK BERUBAH</span><div class="small text-muted mt-1" style="font-size:.72rem;">Cocok: ${escHtml(row.matchBy)}</div>`;
+        rincian = `<span class="small text-muted">100% sama dengan data di database</span>`;
       }
-    };
-    reader.readAsArrayBuffer(file);
+
+      const rowClass = row.status === 'SAMA' ? 'table-light text-muted' : '';
+      return `
+        <tr class="${rowClass}">
+          <td class="text-center">
+            <input type="checkbox" class="form-check-input" ${row.selected ? 'checked' : ''} onchange="toggleBarisImporGuru(${idx}, this.checked)">
+          </td>
+          <td>${idx + 1}</td>
+          <td class="text-nowrap">${badge}</td>
+          <td class="text-nowrap">${escHtml(it.kodeGuru || '-')}</td>
+          <td class="fw-semibold">${escHtml(it.nama)}</td>
+          <td class="small text-nowrap">
+            <div>NIP: ${escHtml(it.nip || '-')}</div>
+            <div class="text-muted">NIK: ${escHtml(it.nik || '-')}</div>
+          </td>
+          <td style="min-width:240px;">${rincian}</td>
+        </tr>`;
+    }).join('');
+
+    updateTombolImporSummary();
+  }
+
+  function recalcPreviewImporGuru() {
+    const overwriteEmpty = !!document.getElementById('chkImporOverwriteEmpty')?.checked;
+    imporPreviewList = imporPreviewList.map(row => {
+      const diff = gabungkanDanHitungPerubahanGuru(row.item, row.existing, overwriteEmpty);
+      return {
+        ...row,
+        merged: diff.merged,
+        changes: diff.changes,
+        status: diff.status,
+        selected: diff.status === 'BARU' || diff.status === 'UBAH'
+      };
+    });
+    renderTabelPreviewImporGuru();
+  }
+
+  function toggleBarisImporGuru(idx, checked) {
+    if (imporPreviewList[idx]) {
+      imporPreviewList[idx].selected = !!checked;
+      updateTombolImporSummary();
+    }
+  }
+
+  function togglePilihSemuaImporGuru(checked) {
+    imporPreviewList.forEach(r => { r.selected = !!checked; });
+    renderTabelPreviewImporGuru();
+  }
+
+  async function handleFileImporSelected(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!global.ExcelJS) { alert('Library ExcelJS belum tersedia.'); return; }
+
+    const st = document.getElementById('impor-guru-status');
+    if (st) st.innerHTML = `<div class="alert alert-info py-2 small"><i class="fas fa-spinner fa-spin me-2"></i>Membaca file <b>${escHtml(file.name)}</b>...</div>`;
+
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = new global.ExcelJS.Workbook();
+      await wb.xlsx.load(buf);
+
+      const wsMain = wb.worksheets[0];
+      if (!wsMain) throw new Error('File Excel tidak memiliki sheet.');
+
+      const getMain = createHeaderGetter(wsMain.getRow(1));
+      const parsed = [];
+
+      wsMain.eachRow((row, rowNum) => {
+        if (rowNum === 1) return;
+        const nama = getMain(row, ['Nama Lengkap', 'Nama Guru', 'Nama']);
+        if (!nama) return;
+
+        parsed.push({
+          kodeGuru: getMain(row, ['Kode Guru', 'Kode']),
+          nama,
+          nip: getMain(row, ['NIP']),
+          nik: getMain(row, ['NIK']),
+          npwp: getMain(row, ['NPWP']),
+          nuptk: getMain(row, ['NUPTK']),
+          noSeriKarpeg: getMain(row, ['No Seri Karpeg', 'No. Seri Karpeg', 'Karpeg']),
+          noKarisKarsu: getMain(row, ['No Karis Karsu', 'No. Karis / Karsu', 'No Karis/Karsu', 'Karis Karsu']),
+          jk: normJk(getMain(row, ['Jenis Kelamin', 'JK'])),
+          tempatLahir: getMain(row, ['Tempat Lahir']),
+          tanggalLahir: getMain(row, ['Tanggal Lahir', 'Tgl Lahir'], true),
+          agama: getMain(row, ['Agama']),
+          kebangsaan: getMain(row, ['Kebangsaan']) || 'Indonesia',
+          email: getMain(row, ['Email']),
+          noHp: getMain(row, ['No HP', 'No. HP', 'No WA', 'HP']),
+          dusun: getMain(row, ['Dusun']),
+          rt: getMain(row, ['RT']),
+          rw: getMain(row, ['RW']),
+          desa: getMain(row, ['Desa', 'Desa / Kelurahan', 'Desa/Kelurahan']),
+          kecamatan: getMain(row, ['Kecamatan']),
+          kabupaten: getMain(row, ['Kabupaten', 'Kabupaten / Kota', 'Kabupaten/Kota']),
+          status: getMain(row, ['Status Kepegawaian', 'Status']),
+          jabatan: getMain(row, ['Jabatan']),
+          pangkat: getMain(row, ['Pangkat']),
+          golru: getMain(row, ['Golru', 'Golongan']),
+          tmtPangkat: getMain(row, ['TMT Pangkat Terakhir', 'TMT Pangkat'], true),
+          tmtCapeg: getMain(row, ['TMT Capeg'], true),
+          tmtSkBerkala: getMain(row, ['TMT SK Berkala Terakhir', 'TMT SK Berkala'], true),
+          tahunSertifikasi: getMain(row, ['Tahun Sertifikasi']),
+          digajiMenurut: getMain(row, ['Digaji Menurut']),
+          gajiPokok: getMain(row, ['Gaji Pokok']),
+          besarPenghasilan: getMain(row, ['Besarnya Penghasilan', 'Besar Penghasilan']),
+          tanggunganKeluarga: getMain(row, ['Tanggungan Keluarga']),
+          skTerakhir: getMain(row, ['SK Terakhir', 'SK Terakhir Yang Dimiliki']),
+          mkGolonganTahun: getMain(row, ['MK Golongan Tahun', 'MK Gol Tahun']),
+          mkGolonganBulan: getMain(row, ['MK Golongan Bulan', 'MK Gol Bulan']),
+          mkCpnsTahun: getMain(row, ['MK CPNS Tahun']),
+          mkCpnsBulan: getMain(row, ['MK CPNS Bulan']),
+          namaPasangan: getMain(row, ['Nama Pasangan', 'Nama Suami/Istri']),
+          tempatLahirPasangan: getMain(row, ['Tempat Lahir Pasangan']),
+          tglLahirPasangan: getMain(row, ['Tgl Lahir Pasangan', 'Tanggal Lahir Pasangan'], true),
+          nipNikPasangan: getMain(row, ['NIP NIK Pasangan', 'NIP/NIK Pasangan']),
+          pekerjaanPasangan: getMain(row, ['Pekerjaan Pasangan']),
+          tglPerkawinan: getMain(row, ['Tgl Perkawinan', 'Tanggal Perkawinan'], true),
+          pasanganKe: getMain(row, ['Pasangan Ke', 'Istri/Suami Ke']),
+          penghasilanPasangan: getMain(row, ['Penghasilan Pasangan']),
+          nikAyah: getMain(row, ['NIK Ayah']),
+          namaAyah: getMain(row, ['Nama Ayah']),
+          tempatLahirAyah: getMain(row, ['Tempat Lahir Ayah']),
+          tglLahirAyah: getMain(row, ['Tgl Lahir Ayah', 'Tanggal Lahir Ayah'], true),
+          statusAyah: getMain(row, ['Status Ayah']),
+          nikIbu: getMain(row, ['NIK Ibu']),
+          namaIbu: getMain(row, ['Nama Ibu']),
+          tempatLahirIbu: getMain(row, ['Tempat Lahir Ibu']),
+          tglLahirIbu: getMain(row, ['Tgl Lahir Ibu', 'Tanggal Lahir Ibu'], true),
+          statusIbu: getMain(row, ['Status Ibu']),
+          riwayatPendidikan: [], riwayatPekerjaan: [], riwayatGajiBerkala: [],
+          riwayatJabatan: [], riwayatMutasi: [], riwayatPak: [],
+          riwayatPrestasi: [], riwayatPenghargaan: [], riwayatHasilKarya: [],
+          riwayatDiklat: [], dataAnak: []
+        });
+      });
+
+      const maps = buildGuruLookupMaps(parsed);
+
+      const bacaSheetRiwayat = (nameContains, fieldName, mapper) => {
+        const ws = wb.worksheets.find(s => normHeader(s.name).includes(normHeader(nameContains)));
+        if (!ws) return;
+        const get = createHeaderGetter(ws.getRow(1));
+        ws.eachRow((row, rn) => {
+          if (rn === 1) return;
+          const k = get(row, ['Kode Guru', 'Kode']);
+          const nip = get(row, ['NIP']);
+          const nik = get(row, ['NIK']);
+          const nm = get(row, ['Nama Guru', 'Nama Lengkap', 'Nama']);
+          const item = mapper(get, row);
+          if (item && Object.values(item).some(Boolean)) {
+            pushToMatchedGuru(maps, k, nip, nik, nm, fieldName, item);
+          }
+        });
+      };
+
+      bacaSheetRiwayat('pendidikan', 'riwayatPendidikan', (g, r) => ({
+        tingkat: g(r, ['Tingkat', 'Tingkat Pendidikan']), jurusan: g(r, ['Jurusan']), namaSekolah: g(r, ['Nama Sekolah', 'Nama Perguruan Tinggi/Sekolah']),
+        tahunMulai: g(r, ['Tahun Mulai']), tahunLulus: g(r, ['Tahun Lulus']), noIjazah: g(r, ['No Ijazah', 'No. Ijazah']),
+        tempat: g(r, ['Tempat']), pejabat: g(r, ['Pejabat', 'Pejabat Penandatangan']), gelarDepan: g(r, ['Gelar Depan']), gelarBelakang: g(r, ['Gelar Belakang'])
+      }));
+      bacaSheetRiwayat('kepangkatan', 'riwayatPekerjaan', (g, r) => {
+        const gol = g(r, ['Golongan', 'Gol / Ruang', 'Gol/Ruang']);
+        const sk = inferKategoriGolongan(gol, g(r, ['Skema', 'Kategori']));
+        return {
+          skema: sk, kategori: sk, golongan: gol, pangkat: g(r, ['Pangkat']) || getPangkatDariGol(sk, gol),
+          tmtMulai: g(r, ['TMT Mulai', 'TMT Gol Mulai'], true), tmtSelesai: g(r, ['TMT Selesai', 'TMT Gol Selesai'], true), gajiPokok: g(r, ['Gaji Pokok']),
+          mkTahun: g(r, ['MK Tahun']), mkBulan: g(r, ['MK Bulan']), pejabat: g(r, ['Pejabat', 'Pejabat yang Mengangkat']),
+          noSk: g(r, ['No SK', 'No. SK']), tglSk: g(r, ['Tgl SK', 'Tanggal SK'], true), unitKerja: g(r, ['Unit Kerja']), keterangan: g(r, ['Keterangan'])
+        };
+      });
+      bacaSheetRiwayat('gajiberkala', 'riwayatGajiBerkala', (g, r) => {
+        const gol = g(r, ['Golongan', 'Gol / Ruang', 'Gol/Ruang']);
+        return {
+          skema: inferKategoriGolongan(gol, g(r, ['Skema', 'Kategori'])), golongan: gol,
+          noSk: g(r, ['No SK', 'No. SK']), tglSk: g(r, ['Tgl SK', 'Tanggal SK'], true), tmtSk: g(r, ['TMT SK'], true),
+          gajiPokok: g(r, ['Gaji Pokok']), mkTahun: g(r, ['MK Tahun']), mkBulan: g(r, ['MK Bulan'])
+        };
+      });
+      bacaSheetRiwayat('jabatan', 'riwayatJabatan', (g, r) => ({
+        jabatan: g(r, ['Jabatan']), tmtJabatan: g(r, ['TMT Jabatan'], true), tglSk: g(r, ['Tgl SK', 'Tanggal SK'], true), noSk: g(r, ['No SK', 'No. SK']),
+        mkTahun: g(r, ['MK Jabatan Tahun', 'MK Tahun']), mkBulan: g(r, ['MK Jabatan Bulan', 'MK Bulan'])
+      }));
+      bacaSheetRiwayat('mutasi', 'riwayatMutasi', (g, r) => ({
+        unitKerjaAsal: g(r, ['Unit Kerja Asal']), unitKerjaBaru: g(r, ['Unit Kerja Baru']),
+        tmtMutasi: g(r, ['TMT Mutasi'], true), tglSk: g(r, ['Tgl SK', 'Tanggal SK'], true), noSk: g(r, ['No SK', 'No. SK']),
+        pejabat: g(r, ['Pejabat', 'Pejabat Penandatangan SK']), keterangan: g(r, ['Keterangan'])
+      }));
+      bacaSheetRiwayat('pak', 'riwayatPak', (g, r) => {
+        const gol = g(r, ['Golongan']);
+        const per = g(r, ['Periode PAK', 'Periode']);
+        const pred = g(r, ['Predikat']);
+        const calc = hitungNilaiPakBaris(gol, per, pred);
+        return {
+          golongan: gol, jabatan: calc.jabatan || g(r, ['Jabatan Guru', 'Jabatan']),
+          tahunPak: g(r, ['Tahun PAK', 'Tahun']), periodePak: per, predikat: pred,
+          nilaiPak: calc.nilai || g(r, ['Nilai PAK']), totalKumulatif: g(r, ['Total Kumulatif', 'Total Kumulatif PAK']),
+          tglPak: g(r, ['Tgl PAK', 'Tanggal PAK'], true),
+          noSkPak: g(r, ['No SK PAK', 'No. SK PAK']), keterangan: g(r, ['Keterangan'])
+        };
+      });
+      bacaSheetRiwayat('prestasi', 'riwayatPrestasi', (g, r) => ({
+        tahun: g(r, ['Tahun']), jenis: g(r, ['Jenis', 'Jenis Prestasi']), nama: g(r, ['Nama Prestasi']), tingkat: g(r, ['Tingkat']),
+        juara: g(r, ['Juara']), tglSertifikat: g(r, ['Tgl Sertifikat', 'Tanggal Sertifikat'], true), noSertifikat: g(r, ['No Sertifikat', 'No. Sertifikat']), keterangan: g(r, ['Keterangan'])
+      }));
+      bacaSheetRiwayat('penghargaan', 'riwayatPenghargaan', (g, r) => ({
+        tahun: g(r, ['Tahun']), jenis: g(r, ['Jenis', 'Jenis Penghargaan']), nama: g(r, ['Nama Penghargaan']), tingkat: g(r, ['Tingkat']),
+        juara: g(r, ['Juara', 'Predikat', 'Juara/Predikat']), tglSertifikat: g(r, ['Tgl Sertifikat', 'Tanggal Sertifikat'], true), noSertifikat: g(r, ['No Sertifikat', 'No. Sertifikat']), keterangan: g(r, ['Keterangan'])
+      }));
+      bacaSheetRiwayat('karya', 'riwayatHasilKarya', (g, r) => {
+        const stPub = g(r, ['Status Publikasi']);
+        return {
+          nama: g(r, ['Nama Karya', 'Nama Hasil Karya']),
+          tahun: g(r, ['Tahun']),
+          statusPublikasi: stPub,
+          tglPublikasi: stPub === 'Belum Dipublikasikan' ? '' : g(r, ['Tgl Publikasi', 'Tanggal Publikasi'], true)
+        };
+      });
+      bacaSheetRiwayat('diklat', 'riwayatDiklat', (g, r) => ({
+        nama: g(r, ['Nama Diklat']), lamaJp: g(r, ['Lama JP', 'JP']), tglPelaksanaan: g(r, ['Tgl Pelaksanaan', 'Tanggal Pelaksanaan'], true),
+        noSertifikat: g(r, ['No Sertifikat', 'No. Sertifikat']), tglSertifikat: g(r, ['Tgl Sertifikat', 'Tanggal Sertifikat'], true), penyelenggara: g(r, ['Penyelenggara']), keterangan: g(r, ['Keterangan'])
+      }));
+      // Backward-compatible: dukung format v3.4 (16 kolom) & v3.3 (13 kolom)
+      bacaSheetRiwayat('anak', 'dataAnak', (g, r) => ({
+        nama: g(r, ['Nama Anak']),
+        nik: g(r, ['NIK Anak']),
+        tempatLahir: g(r, ['Tempat Lahir']),
+        tglLahir: g(r, ['Tgl Lahir', 'Tanggal Lahir'], true),
+        statusAnak: g(r, ['Status Anak']),
+        dariPasanganKe: g(r, ['Dari Istri/Suami Ke', 'Dari Pasangan Ke', 'Pasangan Ke']),
+        jk: normJk(g(r, ['Jenis Kelamin', 'JK'])),
+        tunjangan: normTunjanganAnak(g(r, ['Tunjangan'])),
+        statusKawin: g(r, ['Status Kawin']),
+        statusBekerja: g(r, ['Status Bekerja', 'Pekerjaan']),
+        statusSekolah: g(r, ['Status Sekolah/Kuliah', 'Status Sekolah', 'Pendidikan']),
+        petugasPengadilan: g(r, ['Petugas Pengadilan Khusus (aa)', 'Petugas Pengadilan Khusus', 'Petugas Pengadilan'])
+      }));
+
+      // Hitung ulang MK Jabatan otomatis dari seluruh baris yang diimpor
+      parsed.forEach(item => {
+        if (Array.isArray(item.riwayatJabatan) && item.riwayatJabatan.length) {
+          item.riwayatJabatan = hitungUlangMkRiwayatJabatan(item.riwayatJabatan);
+        }
+      });
+
+      const overwriteEmpty = !!document.getElementById('chkImporOverwriteEmpty')?.checked;
+      imporPreviewList = parsed.map(item => {
+        const found = cariGuruEksisting(item, dataGuruList);
+        const existing = found ? found.match : null;
+        const diff = gabungkanDanHitungPerubahanGuru(item, existing, overwriteEmpty);
+        return {
+          item,
+          existing,
+          matchBy: found ? found.by : '',
+          merged: diff.merged,
+          changes: diff.changes,
+          status: diff.status,
+          selected: diff.status === 'BARU' || diff.status === 'UBAH'
+        };
+      });
+
+      document.getElementById('impor-opt-wrap')?.classList.toggle('d-none', !imporPreviewList.length);
+      document.getElementById('impor-guru-preview-wrap')?.classList.toggle('d-none', !imporPreviewList.length);
+      renderTabelPreviewImporGuru();
+    } catch (err) {
+      if (st) st.innerHTML = `<div class="alert alert-danger py-2 small">Gagal membaca file Excel: ${escHtml(err.message)}</div>`;
+    } finally {
+      e.target.value = '';
+    }
   }
 
   async function prosesSimpanImporFirestore() {
-    if (!importedParsedData.length) return;
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
+    const dipilih = imporPreviewList.filter(r => r.selected);
+    if (!dipilih.length) {
+      alert('Pilih minimal satu data baru atau pengajuan perubahan untuk disimpan.');
+      return;
+    }
 
-    const btn = document.getElementById('btn-proses-impor-guru');
-    btn.disabled = true;
-    Swal.fire({ title: 'Menyimpan ke Firestore...', html: 'Mohon tunggu hingga proses pembaruan selesai.', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const btn = document.getElementById('btnProsesImporGuru');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+    }
 
     try {
-      let jmlBaru = 0;
-      let jmlUpdate = 0;
-      const CHUNK = 350;
+      const col = getCol();
+      let cntBaru = 0, cntUpdate = 0;
+      const cntSkip = imporPreviewList.length - dipilih.length;
 
-      for (let i = 0; i < importedParsedData.length; i += CHUNK) {
-        const batch = db.batch();
-        const slice = importedParsedData.slice(i, i + CHUNK);
-        slice.forEach(rawItem => {
-          const existId = rawItem._matchId;
-          const payload = Object.assign({}, rawItem);
-          delete payload._matchId;
-          delete payload._matchAlasan;
-          delete payload._oldNip;
-
-          const ref = existId ? db.collection(COL.GURU).doc(existId) : db.collection(COL.GURU).doc();
-          if (existId) {
-            jmlUpdate++;
-          } else {
-            payload.createdAt = Date.now();
-            jmlBaru++;
-          }
-          batch.set(ref, payload, { merge: true });
-        });
-        await batch.commit();
-      }
-
-      for (const rawItem of importedParsedData) {
-        if (rawItem.nip && rawItem.nip !== '-') {
-          await sinkronAkunGuru(rawItem.nip, rawItem.nama, rawItem._oldNip || '');
+      for (const row of dipilih) {
+        const ex = row.existing;
+        const payload = bangunPayloadFirestoreGuru(row.merged);
+        if (ex) {
+          await col.doc(ex.id).set(payload, { merge: true });
+          cntUpdate++;
+        } else {
+          payload.createdAt = new Date().toISOString();
+          await col.add(payload);
+          cntBaru++;
         }
+        await sinkronAkunGuru(payload.nip, payload.nama, ex ? ex.nip : '');
       }
 
       hideModalById('modalImporGuruPro');
       await loadDataGuru();
-      Swal.fire('Impor Selesai', `Berhasil memperbarui ${jmlUpdate} data guru dan menambahkan ${jmlBaru} data guru baru ke Cloud Firestore.`, 'success');
+      const ringkasan = `${cntBaru} guru baru ditambahkan, ${cntUpdate} pengajuan perubahan diterapkan, ${cntSkip} data dilewati.`;
+      if (global.Swal) {
+        global.Swal.fire({ icon: 'success', title: 'Impor Selesai!', text: ringkasan });
+      } else {
+        alert('Impor selesai: ' + ringkasan);
+      }
     } catch (err) {
-      console.error('[Impor Firestore]', err);
-      Swal.fire('Gagal Impor', err.message || String(err), 'error');
+      alert('Gagal menyimpan impor: ' + err.message);
     } finally {
-      btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        updateTombolImporSummary();
+      }
     }
   }
 
   // ==========================================================================
-  // 8. EKSPOR FUNGSI GLOBAL AGAR LANGSUNG TERHUBUNG KE TOMBOL HTML
+  // 11. EKSPOR GLOBAL & INISIALISASI OTOMATIS
   // ==========================================================================
   global.loadDataGuru = loadDataGuru;
   global.bukaModalGuru = bukaModalGuru;
   global.editGuru = editGuru;
   global.hapusGuru = hapusGuru;
   global.lihatProfilGuru = lihatProfilGuru;
+  global.cetakProfilGuru = cetakProfilGuru;
+  global.unduhPdfProfilGuru = unduhPdfProfilGuru;
+  global.unduhExcelProfilGuru = unduhExcelProfilGuru;
+  global.simpanDataGuruForm = simpanDataGuruForm;
   global.downloadTemplateGuru = downloadTemplateGuru;
   global.bukaModalImpor = bukaModalImpor;
+  global.prosesSimpanImporFirestore = prosesSimpanImporFirestore;
+  global.recalcPreviewImporGuru = recalcPreviewImporGuru;
+  global.toggleBarisImporGuru = toggleBarisImporGuru;
+  global.togglePilihSemuaImporGuru = togglePilihSemuaImporGuru;
+  global.gantiModeSimulasiPakGuru = gantiModeSimulasiPakGuru;
+  global.simpanTabAktifGuru = simpanTabAktifGuru;
+  global.refreshSimulasiPakDiForm = refreshSimulasiPakDiForm;
+  global.hapusFotoFormGuru = () => setFotoPreviewGuru('');
+  global.hapusKartuDinamisGuru = hapusKartuDinamis;
 
+  global.tambahKartuPendidikan = tambahKartuPendidikan;
+  global.tambahKartuPekerjaan = tambahKartuPekerjaan;
+  global.tambahKartuKgb = tambahKartuKgb;
+  global.tambahKartuJabatan = tambahKartuJabatan;
+  global.tambahKartuMutasi = tambahKartuMutasi;
+  global.tambahKartuPak = tambahKartuPak;
+  global.tambahKartuPrestasi = tambahKartuPrestasi;
+  global.tambahKartuPenghargaan = tambahKartuPenghargaan;
+  global.tambahKartuKarya = tambahKartuKarya;
+  global.tambahKartuDiklat = tambahKartuDiklat;
+  global.tambahKartuAnak = tambahKartuAnak;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initGuruProUI);
+  } else {
+    initGuruProUI();
+  }
 })(window);
+
+
 
 /**
  * ============================================================================
- * SI IPIN - MODUL MANAJEMEN DATA TENDIK PRO (CLOUD FIRESTORE)
- * Fitur Lengkap (Sama Persis dengan Data Guru Pro):
- * - Tanpa Kode Guru + Kolom "Tugas Sebagai" tepat di sebelah kanan Jabatan
- * - Tabel Modern (13 Kolom) + Kartu Statistik + Filter/Pencarian DataTables
- * - Modal Form 9 Tab Scrollable:
- *   1. Identitas & Alamat (+ NPWP, NUPTK, No. Seri Karpeg)
- *   2. Kepegawaian & Penggajian (+ Tugas Sebagai, Masa Kerja Realtime & BUP Otomatis)
- *   3. Riwayat Pendidikan (Dinamis)
- *   4. Riwayat Pekerjaan (Dinamis + Golongan PNS/PPPK Otomatis & Lainnya)
- *   5. Riwayat Prestasi (Dinamis)
- *   6. Riwayat Penghargaan (Dinamis)
- *   7. Riwayat Hasil Karya (Dinamis + Tanggal Publikasi Kondisional)
- *   8. Riwayat Diklat, Seminar, Workshop atau Bimtek (Dinamis)
- *   9. Data Keluarga (Suami/Istri + Orang Tua Pegawai + Data Anak Dinamis + NIK Anak)
- * - Lihat Profil Lengkap Elegan + Cetak Profil (A4 Landscape)
- * - Template Excel 8 Sheet (Pilihan Kosongan / Terisi Data Tendik)
- * - Impor Excel Cerdas (Update otomatis jika NIP/NIK cocok)
- * - Hapus Permanen dari Aplikasi & Cloud Firestore (termasuk akun login)
+ * SI IPIN - MODUL DATA TENDIK SINKRON PRO v3.4
+ * ----------------------------------------------------------------------------
+ * PEMBARUAN v3.4:
+ *   1. SINKRON PENUH 12 TAB DENGAN modul-profil-pro-v2.3.js:
+ *      - 1. Identitas & Alamat (TANPA Kode Guru/Tendik, + No. Karis/Karsu, Foto 3x4)
+ *      - 2. Kepegawaian & Penggajian (+ Tugas Sebagai, Tahun Sertifikasi, MK Otomatis, BUP 58 Thn)
+ *      - 3. Riwayat Pendidikan
+ *      - 4. Riwayat Kepangkatan (Skema PNS / PPPK / THL / Lainnya)
+ *      - 5. Riwayat Gaji Berkala (KGB)
+ *      - 6. Riwayat Jabatan (+ MK Jabatan Otomatis Thn/Bln)
+ *      - 7. Riwayat Mutasi
+ *      - 8. Riwayat Prestasi
+ *      - 9. Riwayat Penghargaan
+ *      - 10. Riwayat Hasil Karya
+ *      - 11. Riwayat Diklat & Bimtek
+ *      - 12. Data Keluarga (Suami/Istri, Ayah, Ibu, Data Anak 12 kolom lengkap)
+ *   2. ISOLASI ID DOM & FUNGSI GLOBAL 100% (ANTI-BENTROK DENGAN MODUL GURU):
+ *      - Seluruh tombol Edit, Cetak A4, Unduh PDF, Unduh Excel di Modal Lihat Profil
+ *        & tombol Tambah/Hapus di setiap tab 100% berfungsi normal
+ *   3. TABEL HALAMAN UTAMA RINGKAS (7 KOLOM):
+ *      - No, Nama Lengkap, NIP, Jabatan, Tugas Sebagai, Status, Aksi
+ *   4. TEMPLATE EXCEL 11 SHEET (KOSONGAN & ISI DATA TENDIK) DI MODAL IMPOR:
+ *      - Kolom & isian 100% sinkron 12 tab Profil Tendik (tanpa Kode Guru & PAK)
+ *      - Deteksi cerdas BARU / UBAH (rincian nilai lama -> baru) / SAMA via NIP/NIK
+ *   5. SINKRON TEMA TERANG (ORIGINAL) & TEMA RAMADHAN (body.siipin-theme-ramadhan)
  * ============================================================================
  */
 (function (global) {
   'use strict';
 
-  // Ubah ke 58 jika BUP Tendik ingin diset 58 tahun (default 60 agar sama persis dengan Data Guru)
-  const BUP_USIA_TENDIK = 60;
-
+  // ==========================================================================
+  // 1. KONSTANTA & REFERENSI RESMI (IDENTIK DENGAN MODUL PROFIL PRO v2.3)
+  // ==========================================================================
   const NAMA_BULAN = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
-
-  const STATUS_STANDAR = ['PNS', 'PPPK', 'THL'];
 
   const TINGKAT_PENDIDIKAN_OPTS = [
     'SD', 'MI', 'SMP', 'MTs', 'SMA', 'SMK', 'MA',
@@ -12405,6 +14974,15 @@
   const TINGKAT_PRESTASI_OPTS = [
     'Sekolah', 'Kecamatan', 'Kabupaten', 'Provinsi', 'Nasional', 'Internasional', 'Lainnya'
   ];
+
+  const STATUS_KEPEGAWAIAN_OPTS = ['PNS', 'PPPK', 'THL', 'Lainnya'];
+  const AGAMA_OPTS = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+  const STATUS_ANAK_OPTS = ['Anak Kandung (ak)', 'Anak Tiri (at)', 'Anak Angkat (aa)'];
+  const JK_OPTS = ['Laki-laki', 'Perempuan'];
+  const TUNJANGAN_OPTS = ['Dapat', 'Tidak'];
+  const STATUS_KAWIN_OPTS = ['Belum Kawin', 'Sudah Kawin'];
+  const STATUS_BEKERJA_OPTS = ['Belum Bekerja', 'Sudah Bekerja'];
+  const STATUS_SEKOLAH_OPTS = ['Masih Sekolah/Kuliah', 'Tidak Sekolah/Kuliah'];
 
   const GOLONGAN_PNS = [
     { gol: 'I/a', pangkat: 'Juru Muda' },
@@ -12427,24 +15005,9 @@
   ];
 
   const GOLONGAN_PPPK = [
-    { gol: 'I', pangkat: 'Golongan I' },
-    { gol: 'II', pangkat: 'Golongan II' },
-    { gol: 'III', pangkat: 'Golongan III' },
-    { gol: 'IV', pangkat: 'Golongan IV' },
-    { gol: 'V', pangkat: 'Golongan V' },
-    { gol: 'VI', pangkat: 'Golongan VI' },
-    { gol: 'VII', pangkat: 'Golongan VII' },
-    { gol: 'VIII', pangkat: 'Golongan VIII' },
-    { gol: 'IX', pangkat: 'Golongan IX' },
-    { gol: 'X', pangkat: 'Golongan X' },
-    { gol: 'XI', pangkat: 'Golongan XI' },
-    { gol: 'XII', pangkat: 'Golongan XII' },
-    { gol: 'XIII', pangkat: 'Golongan XIII' },
-    { gol: 'XIV', pangkat: 'Golongan XIV' },
-    { gol: 'XV', pangkat: 'Golongan XV' },
-    { gol: 'XVI', pangkat: 'Golongan XVI' },
-    { gol: 'XVII', pangkat: 'Golongan XVII' }
-  ];
+    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII',
+    'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII'
+  ].map(g => ({ gol: g, pangkat: `Golongan ${g}` }));
 
   const MAP_PANGKAT_PNS = {};
   GOLONGAN_PNS.forEach(x => { MAP_PANGKAT_PNS[x.gol] = x.pangkat; });
@@ -12452,42 +15015,39 @@
   const MAP_PANGKAT_PPPK = {};
   GOLONGAN_PPPK.forEach(x => { MAP_PANGKAT_PPPK[x.gol] = x.pangkat; });
 
-  let tendikCache = [];
-  let tendikById = {};
-  let importedTendikData = [];
-  let importedTendikSheets = {};
-  let tendikUiInitialized = false;
+  let dataTendikList = [];
+  let dtTendik = null;
+  let imporTendikPreviewList = [];
+  let currentTendikProfilDocId = '';
 
   // ==========================================================================
-  // 1. HELPER UMUM, FORMATTER & PERHITUNGAN OTOMATIS
+  // 2. UTILITAS DASAR & HELPER KALKULASI
   // ==========================================================================
   function getDB() {
     if (global.SIIPIN_DB) return global.SIIPIN_DB;
-    if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
-      return firebase.firestore();
+    if (global.db) return global.db;
+    if (global.firebase && typeof global.firebase.firestore === 'function') {
+      return global.firebase.firestore();
     }
-    return null;
+    throw new Error('Koneksi Firebase Firestore belum tersedia.');
   }
 
   function getCol() {
-    const base = global.SIIPIN_COL || {};
-    return {
-      TENDIK: base.TENDIK || 'tendik',
-      AKUN: base.AKUN || 'akun'
-    };
+    const colName = (global.SIIPIN_COL && global.SIIPIN_COL.TENDIK) ? global.SIIPIN_COL.TENDIK : 'tendik';
+    return getDB().collection(colName);
   }
 
   function str(v) {
-    return (v === undefined || v === null) ? '' : String(v).trim();
+    if (v === null || v === undefined) return '';
+    return String(v).trim();
   }
 
   function normId(v) {
-    const s = str(v).replace(/\s+/g, '').toLowerCase();
-    return (!s || s === '-') ? '' : s;
+    return str(v).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   }
 
   function normHeader(v) {
-    return str(v).toLowerCase().replace(/\s+/g, ' ');
+    return str(v).toLowerCase().replace(/[^a-z0-9]/g, '');
   }
 
   function escHtml(text) {
@@ -12500,240 +15060,359 @@
   }
 
   function numInt(v) {
-    const n = parseInt(String(v || '').replace(/[^\d-]/g, ''), 10);
+    const n = parseInt(String(v ?? '').replace(/[^0-9-]/g, ''), 10);
     return isNaN(n) ? 0 : n;
   }
 
-  function formatTanggalIndo(iso) {
-    const s = str(iso);
-    if (!s) return '-';
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (!m) return s;
-    const bln = NAMA_BULAN[parseInt(m[2], 10) - 1];
-    return bln ? `${parseInt(m[3], 10)} ${bln} ${m[1]}` : s;
+  function pickFirst(obj, keys) {
+    if (!obj || typeof obj !== 'object') return '';
+    for (const k of keys) {
+      if (obj[k] !== undefined && obj[k] !== null && str(obj[k]) !== '') {
+        return obj[k];
+      }
+    }
+    return '';
   }
 
-  function formatRupiah(val) {
-    const s = str(val);
-    if (!s) return '-';
-    const angka = parseInt(s.replace(/[^\d]/g, ''), 10);
-    if (isNaN(angka)) return s;
-    return 'Rp ' + angka.toLocaleString('id-ID');
+  function pickFirstArray(obj, keys) {
+    if (!obj || typeof obj !== 'object') return [];
+    for (const k of keys) {
+      if (Array.isArray(obj[k]) && obj[k].length > 0) return obj[k];
+    }
+    for (const k of keys) {
+      if (Array.isArray(obj[k])) return obj[k];
+    }
+    return [];
   }
 
-  function parseExcelDate(val) {
-    if (!val && val !== 0) return '';
+  function parseTanggalISO(val) {
+    if (!val) return '';
     if (val instanceof Date && !isNaN(val.getTime())) {
       const y = val.getFullYear();
       const m = String(val.getMonth() + 1).padStart(2, '0');
       const d = String(val.getDate()).padStart(2, '0');
       return `${y}-${m}-${d}`;
     }
-    if (typeof val === 'number' && val > 20000 && val < 80000) {
+    if (typeof val === 'number' && val > 20000 && val < 90000) {
       const utcDays = Math.floor(val - 25569);
       const dt = new Date(utcDays * 86400 * 1000);
-      const y = dt.getUTCFullYear();
-      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-      const d = String(dt.getUTCDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+      if (!isNaN(dt.getTime())) {
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(dt.getUTCDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
     }
     const s = str(val);
-    if (/^\d{4}-\d{1,2}-\d{1,2}/.test(s)) {
-      const p = s.slice(0, 10).split('-');
-      return `${p[0]}-${p[1].padStart(2, '0')}-${p[2].padStart(2, '0')}`;
-    }
-    const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
-    if (dmy) {
-      return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
-    }
+    if (!s) return '';
+    let m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
     return s;
   }
 
-  // Hitung Masa Kerja Keseluruhan REALTIME: (Hari Ini - TMT Capeg) + Masa Kerja CPNS
-  function hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln) {
-    let totalBulan = 0;
-    const s = str(tmtCapeg);
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (m) {
-      const capeg = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
-      const now = new Date();
-      let diffBulan = (now.getFullYear() - capeg.getFullYear()) * 12 + (now.getMonth() - capeg.getMonth());
-      if (now.getDate() < capeg.getDate()) diffBulan -= 1;
-      if (diffBulan > 0) totalBulan += diffBulan;
+  function formatTanggalIndo(iso) {
+    const s = parseTanggalISO(iso);
+    if (!s) return '-';
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return s;
+    const bln = NAMA_BULAN[parseInt(m[2], 10) - 1] || m[2];
+    return `${parseInt(m[3], 10)} ${bln} ${m[1]}`;
+  }
+
+  function formatRupiah(val) {
+    const s = str(val);
+    if (!s) return '-';
+    const angka = parseInt(s.replace(/[^0-9]/g, ''), 10);
+    if (isNaN(angka) || angka <= 0) return s;
+    return 'Rp ' + angka.toLocaleString('id-ID');
+  }
+
+  function hitungUsiaRealtime(tglLahir) {
+    const s = parseTanggalISO(tglLahir);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return { tahun: 0, bulan: 0, hari: 0, teks: '-' };
+    const lahir = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+    const now = new Date();
+    if (lahir > now) return { tahun: 0, bulan: 0, hari: 0, teks: '-' };
+    let tahun = now.getFullYear() - lahir.getFullYear();
+    let bulan = now.getMonth() - lahir.getMonth();
+    let hari = now.getDate() - lahir.getDate();
+    if (hari < 0) {
+      bulan--;
+      hari += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
     }
-    totalBulan += Math.max(0, numInt(mkCpnsThn)) * 12 + Math.max(0, numInt(mkCpnsBln));
-    if (totalBulan < 0) totalBulan = 0;
+    if (bulan < 0) {
+      tahun--;
+      bulan += 12;
+    }
+    return { tahun, bulan, hari, teks: `${tahun} Thn ${bulan} Bln ${hari} Hr` };
+  }
+
+  function hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln) {
+    let totalBln = 0;
+    const s = parseTanggalISO(tmtCapeg);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (m) {
+      const start = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+      const now = new Date();
+      let diffBln = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+      if (now.getDate() < start.getDate()) diffBln -= 1;
+      if (diffBln > 0) totalBln += diffBln;
+    }
+    totalBln += Math.max(0, numInt(mkCpnsThn)) * 12 + Math.max(0, numInt(mkCpnsBln));
+    if (totalBln < 0) totalBln = 0;
+    return { tahun: Math.floor(totalBln / 12), bulan: totalBln % 12 };
+  }
+
+  // Identik dengan hitungBUPPegawai(tglRaw, 'tendik') pada modul-profil-pro-v2.3.js (BUP 58 Thn)
+  function hitungBUPTendik(tglLahir) {
+    const s = parseTanggalISO(tglLahir);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return { bulan: '', tahun: '', tampil: '-', sisaTeks: '-' };
+    const lahirYear = parseInt(m[1], 10);
+    const lahirMonthIdx = parseInt(m[2], 10) - 1;
+    const bupYear = lahirYear + 58;
+    const bupMonthName = NAMA_BULAN[lahirMonthIdx] || '';
+
+    const tmtPensiun = new Date(bupYear, lahirMonthIdx + 1, 1);
+    const now = new Date();
+    let sisaTeks = 'Sudah Mencapai BUP';
+    if (tmtPensiun > now) {
+      let diffBln = (tmtPensiun.getFullYear() - now.getFullYear()) * 12 + (tmtPensiun.getMonth() - now.getMonth());
+      if (now.getDate() > 1) diffBln = Math.max(0, diffBln - 1);
+      const sThn = Math.floor(diffBln / 12);
+      const sBln = diffBln % 12;
+      const parts = [];
+      if (sThn > 0) parts.push(`${sThn} Thn`);
+      if (sBln > 0) parts.push(`${sBln} Bln`);
+      sisaTeks = parts.length ? `${parts.join(' ')} lagi` : 'Kurang dari 1 Bln';
+    }
+
     return {
-      tahun: Math.floor(totalBulan / 12),
-      bulan: totalBulan % 12
+      bulan: bupMonthName,
+      tahun: String(bupYear),
+      tampil: `${bupMonthName} ${bupYear}`,
+      sisaTeks
     };
   }
 
-  // Hitung Batas Usia Pensiun (BUP) Tendik
-  function hitungBUPTendik(tglLahir) {
-    const s = str(tglLahir);
-    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (!m) return { bulan: '', tahun: '' };
-    const thn = parseInt(m[1], 10);
-    const blnIdx = parseInt(m[2], 10) - 1;
-    if (blnIdx < 0 || blnIdx > 11) return { bulan: '', tahun: '' };
+  function hitungSelisihTahunBulan(isoStart, isoEnd) {
+    const ms = parseTanggalISO(isoStart).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!ms) return null;
+    const d1 = new Date(parseInt(ms[1], 10), parseInt(ms[2], 10) - 1, parseInt(ms[3], 10));
+    let d2 = new Date();
+    if (isoEnd instanceof Date) {
+      d2 = isoEnd;
+    } else if (isoEnd) {
+      const me = parseTanggalISO(isoEnd).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!me) return null;
+      d2 = new Date(parseInt(me[1], 10), parseInt(me[2], 10) - 1, parseInt(me[3], 10));
+    }
+    let totalBulan = (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
+    if (d2.getDate() < d1.getDate()) totalBulan -= 1;
+    if (totalBulan < 0) totalBulan = 0;
     return {
-      bulan: NAMA_BULAN[blnIdx],
-      tahun: String(thn + BUP_USIA_TENDIK)
+      tahun: Math.floor(totalBulan / 12),
+      bulan: totalBulan % 12,
+      totalBulan
+    };
+  }
+
+  // Identik dengan hitungUlangMkRiwayatJabatan pada modul-profil-pro-v2.3.js
+  function hitungUlangMkRiwayatJabatan(list) {
+    if (!Array.isArray(list)) return [];
+    let prevTmt = null;
+    list.forEach((row, idx) => {
+      if (!row || typeof row !== 'object') return;
+      const tmtIso = parseTanggalISO(row.tmtJabatan);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tmtIso)) {
+        row.mkTahun = '';
+        row.mkBulan = '';
+        return;
+      }
+      if (idx === 0 || !prevTmt) {
+        row.mkTahun = '0';
+        row.mkBulan = '0';
+      } else {
+        const diff = hitungSelisihTahunBulan(prevTmt, tmtIso);
+        row.mkTahun = diff ? String(diff.tahun) : '0';
+        row.mkBulan = diff ? String(diff.bulan) : '0';
+      }
+      prevTmt = tmtIso;
+    });
+    return list;
+  }
+
+  function hitungRingkasanMkJabatan(list) {
+    const valid = (Array.isArray(list) ? list : [])
+      .map(r => ({ jabatan: str(r && r.jabatan), tmtRaw: parseTanggalISO(r && r.tmtJabatan) }))
+      .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.tmtRaw));
+    if (!valid.length) return null;
+    const now = new Date();
+    const first = valid[0];
+    const last = valid[valid.length - 1];
+    return {
+      jabatanTerakhir: last.jabatan || '-',
+      tmtTerakhir: formatTanggalIndo(last.tmtRaw),
+      tmtPertama: formatTanggalIndo(first.tmtRaw),
+      mkAktif: hitungSelisihTahunBulan(last.tmtRaw, now),
+      mkTotal: hitungSelisihTahunBulan(first.tmtRaw, now)
     };
   }
 
   function inferKategoriGolongan(gol, kategori) {
     const k = str(kategori).toUpperCase();
-    if (k === 'PNS' || k === 'PPPK') return k;
+    if (k === 'PNS' || k === 'PPPK' || k === 'THL') return k;
     if (k === 'LAINNYA') return 'Lainnya';
     const g = str(gol);
-    if (!g) return 'PNS';
     if (MAP_PANGKAT_PNS[g]) return 'PNS';
     if (MAP_PANGKAT_PPPK[g]) return 'PPPK';
-    return 'Lainnya';
+    return g ? 'THL' : '';
+  }
+
+  function getPangkatDariGol(skema, gol) {
+    const g = str(gol);
+    if (skema === 'PNS' && MAP_PANGKAT_PNS[g]) return MAP_PANGKAT_PNS[g];
+    if (skema === 'PPPK' && MAP_PANGKAT_PPPK[g]) return MAP_PANGKAT_PPPK[g];
+    return '';
   }
 
   function showModalById(id) {
     const el = document.getElementById(id);
-    if (!el) return;
-    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-      bootstrap.Modal.getOrCreateInstance(el).show();
-    } else if (typeof $ !== 'undefined' && $.fn.modal) {
-      $(el).modal('show');
+    if (!el || !global.bootstrap) return;
+    global.bootstrap.Modal.getOrCreateInstance(el).show();
+  }
+
+  function bersihkanBackdropYatimTendik() {
+    const masihAdaModalTerbuka = document.querySelector('.modal.show');
+    if (!masihAdaModalTerbuka) {
+      document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+      document.body.classList.remove('modal-open');
+      document.body.style.removeProperty('overflow');
+      document.body.style.removeProperty('padding-right');
     }
   }
 
   function hideModalById(id) {
     const el = document.getElementById(id);
-    if (!el) return;
-    if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
-      const inst = bootstrap.Modal.getInstance(el);
+    if (el && global.bootstrap) {
+      const inst = global.bootstrap.Modal.getInstance(el) || global.bootstrap.Modal.getOrCreateInstance(el);
       if (inst) inst.hide();
-    } else if (typeof $ !== 'undefined' && $.fn.modal) {
-      $(el).modal('hide');
     }
+    // Pengaman ekstra setelah animasi fade Bootstrap (300ms) selesai
+    setTimeout(bersihkanBackdropYatimTendik, 360);
   }
 
   function getInitials(nama) {
     const parts = str(nama).split(/\s+/).filter(Boolean);
     if (!parts.length) return 'TD';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
   function safeImgSrc(v) {
     const s = str(v);
-    if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(s)) return s;
+    if (!s) return '';
+    if (s.startsWith('data:image/') || s.startsWith('https://') || s.startsWith('http://')) return s;
     return '';
   }
 
   function renderAvatarContent(foto, nama) {
     const src = safeImgSrc(foto);
     if (src) {
-      return `<img src="${escHtml(src)}" alt="${escHtml(nama || 'Foto Profil')}">`;
+      return `<img src="${escHtml(src)}" alt="${escHtml(nama || 'Foto Tendik')}">`;
     }
-    return escHtml(getInitials(nama));
+    return `<span>${escHtml(getInitials(nama))}</span>`;
   }
 
-  function compressImageTo3x4DataUrl(file, targetW = 300, targetH = 400, quality = 0.78) {
+  function compressTendikImageTo3x4DataUrl(file, targetW = 300, targetH = 400, quality = 0.78) {
     return new Promise((resolve, reject) => {
-      const isImgType = file && file.type && file.type.startsWith('image/');
-      const isImgExt = file && /\.(jpe?g|png|webp)$/i.test(file.name || '');
-      if (!file || (!isImgType && !isImgExt)) {
-        return reject(new Error('File harus berupa gambar (JPG/PNG/WEBP).'));
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        return reject(new Error('Ukuran gambar maksimal 5 MB.'));
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        return reject(new Error('File harus berupa gambar (JPG/PNG/WebP).'));
       }
       const reader = new FileReader();
-      reader.onload = function (ev) {
+      reader.onerror = () => reject(new Error('Gagal membaca file foto.'));
+      reader.onload = ev => {
         const img = new Image();
-        img.onload = function () {
-          if (!img.width || !img.height) {
-            return reject(new Error('Dimensi gambar tidak valid.'));
-          }
-          const targetRatio = targetW / targetH;
-          const srcRatio = img.width / img.height;
-          let sx = 0, sy = 0, sw = img.width, sh = img.height;
-
-          if (srcRatio > targetRatio) {
-            sw = img.height * targetRatio;
-            sx = (img.width - sw) / 2;
-          } else if (srcRatio < targetRatio) {
-            sh = img.width / targetRatio;
-            sy = (img.height - sh) * 0.15;
-          }
-
+        img.onerror = () => reject(new Error('Gambar tidak valid atau rusak.'));
+        img.onload = () => {
           const canvas = document.createElement('canvas');
           canvas.width = targetW;
           canvas.height = targetH;
           const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, targetW, targetH);
-          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
 
-          let dataUrl = canvas.toDataURL('image/jpeg', quality);
-          if (dataUrl.length > 180000) {
-            dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+          const srcRatio = img.width / img.height;
+          const dstRatio = targetW / targetH;
+          let sx = 0, sy = 0, sw = img.width, sh = img.height;
+          if (srcRatio > dstRatio) {
+            sw = img.height * dstRatio;
+            sx = (img.width - sw) / 2;
+          } else {
+            sh = img.width / dstRatio;
+            sy = Math.max(0, (img.height - sh) * 0.18);
           }
-          resolve(dataUrl);
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+          let out = canvas.toDataURL('image/jpeg', quality);
+          if (out.length > 180000) out = canvas.toDataURL('image/jpeg', 0.65);
+          resolve(out);
         };
-        img.onerror = () => reject(new Error('Gagal membaca file gambar.'));
         img.src = ev.target.result;
       };
-      reader.onerror = () => reject(new Error('Gagal memuat file gambar.'));
       reader.readAsDataURL(file);
     });
   }
 
   function setFotoPreviewTendik(fotoVal) {
-    const src = safeImgSrc(fotoVal);
-    const hidden = document.getElementById('tendik-foto-data');
-    const preview = document.getElementById('tendik-foto-preview');
-    const btnHapus = document.getElementById('btn-tendik-hapus-foto');
-    const inpFile = document.getElementById('tendik-foto-input');
-
-    if (hidden) hidden.value = src;
-    if (inpFile && !src) inpFile.value = '';
-    if (preview) {
-      preview.innerHTML = src
-        ? `<img src="${escHtml(src)}" alt="Preview Foto Tendik">`
-        : '<i class="fas fa-user fa-2x text-secondary opacity-50"></i>';
+    const hid = document.getElementById('tendik-foto-data');
+    const box = document.getElementById('tendik-foto-preview');
+    const info = document.getElementById('tendik-foto-info');
+    if (hid) hid.value = safeImgSrc(fotoVal);
+    if (box) {
+      const src = safeImgSrc(fotoVal);
+      if (src) {
+        box.innerHTML = `<img src="${escHtml(src)}" alt="Preview Foto 3x4">`;
+        if (info) info.textContent = 'Foto 3x4 siap disimpan.';
+      } else {
+        box.innerHTML = `<div class="text-center text-muted small px-2"><i class="fas fa-user fa-2x mb-1 d-block opacity-50"></i>3x4</div>`;
+        if (info) info.textContent = 'Belum ada foto. Pilih JPG/PNG, otomatis crop 3x4 & kompres.';
+      }
     }
-    if (btnHapus) btnHapus.classList.toggle('d-none', !src);
   }
 
   function renderStatusBadge(status) {
-    const s = str(status) || '-';
+    const s = str(status);
     const up = s.toUpperCase();
-    let cls = 'guru-badge-other';
-    if (up === 'PNS') cls = 'guru-badge-pns';
-    else if (up === 'PPPK') cls = 'guru-badge-pppk';
-    else if (up === 'THL') cls = 'guru-badge-thl';
-    return `<span class="guru-badge ${cls}">${escHtml(s)}</span>`;
+    if (!s) return '<span class="tendik-badge tendik-badge-other">-</span>';
+    if (up.includes('PNS') && !up.includes('CPNS')) return `<span class="tendik-badge tendik-badge-pns">${escHtml(s)}</span>`;
+    if (up.includes('PPPK') || up.includes('P3K')) return `<span class="tendik-badge tendik-badge-pppk">${escHtml(s)}</span>`;
+    if (up.includes('THL') || up.includes('HONOR') || up.includes('PTT')) return `<span class="tendik-badge tendik-badge-thl">${escHtml(s)}</span>`;
+    return `<span class="tendik-badge tendik-badge-other">${escHtml(s)}</span>`;
   }
 
   function susunAlamatLengkap(d) {
-    const bagian = [];
-    if (str(d.dusun)) bagian.push('Dusun ' + str(d.dusun));
-    const rtRw = [str(d.rt) ? 'RT ' + str(d.rt) : '', str(d.rw) ? 'RW ' + str(d.rw) : ''].filter(Boolean).join('/');
-    if (rtRw) bagian.push(rtRw);
-    if (str(d.desa)) bagian.push('Desa ' + str(d.desa));
-    if (str(d.kecamatan)) bagian.push('Kec. ' + str(d.kecamatan));
-    if (str(d.kabupaten)) bagian.push('Kab. ' + str(d.kabupaten));
-    return bagian.length ? bagian.join(', ') : '-';
+    const parts = [];
+    if (str(d.dusun)) parts.push(`Dsn. ${str(d.dusun)}`);
+    if (str(d.rt) || str(d.rw)) parts.push(`RT ${str(d.rt) || '-'} / RW ${str(d.rw) || '-'}`);
+    if (str(d.desa)) parts.push(`Desa/Kel. ${str(d.desa)}`);
+    if (str(d.kecamatan)) parts.push(`Kec. ${str(d.kecamatan)}`);
+    if (str(d.kabupaten)) parts.push(str(d.kabupaten));
+    return parts.length ? parts.join(', ') : (str(d.alamat) || '-');
   }
 
-  function buildSelectOptions(optionsList, selectedVal) {
+  function buildSelectOptions(optionsList, selectedVal, placeholder = '-- Pilih --') {
     const sel = str(selectedVal);
+    let html = `<option value="">${escHtml(placeholder)}</option>`;
     let found = false;
-    let html = '<option value="">-- Pilih --</option>';
     optionsList.forEach(opt => {
-      const isSel = opt === sel;
+      const val = typeof opt === 'string' ? opt : opt.value;
+      const lbl = typeof opt === 'string' ? opt : opt.label;
+      const isSel = val === sel;
       if (isSel) found = true;
-      html += `<option value="${escHtml(opt)}" ${isSel ? 'selected' : ''}>${escHtml(opt)}</option>`;
+      html += `<option value="${escHtml(val)}" ${isSel ? 'selected' : ''}>${escHtml(lbl)}</option>`;
     });
     if (sel && !found) {
       html += `<option value="${escHtml(sel)}" selected>${escHtml(sel)}</option>`;
@@ -12741,139 +15420,872 @@
     return html;
   }
 
-  function buildGolonganOptions(kategori, selectedGol) {
-    const sel = str(selectedGol);
-    const list = kategori === 'PPPK' ? GOLONGAN_PPPK : GOLONGAN_PNS;
-    let found = false;
-    let html = '<option value="">-- Pilih Golongan --</option>';
-    list.forEach(item => {
-      const isSel = item.gol === sel;
-      if (isSel) found = true;
-      const label = kategori === 'PPPK' ? `Golongan ${item.gol}` : `${item.gol} - ${item.pangkat}`;
-      html += `<option value="${escHtml(item.gol)}" ${isSel ? 'selected' : ''}>${escHtml(label)}</option>`;
-    });
-    if (sel && !found) {
-      html += `<option value="${escHtml(sel)}" selected>${escHtml(sel)}</option>`;
+  function buildGolonganControlHtml(skema, selectedGol, extraClass, onChangeAttr) {
+    const s = str(skema);
+    const val = str(selectedGol);
+    if (s === 'PNS' || s === 'PPPK') {
+      const list = s === 'PPPK'
+        ? GOLONGAN_PPPK.map(x => ({ value: x.gol, label: `${x.gol} (${x.pangkat})` }))
+        : GOLONGAN_PNS.map(x => ({ value: x.gol, label: `${x.gol} - ${x.pangkat}` }));
+      return `<select class="form-select form-select-sm ${extraClass}" ${onChangeAttr || ''}>${buildSelectOptions(list, val, '-- Pilih Gol/Ruang --')}</select>`;
     }
-    return html;
+    return `<input type="text" class="form-control form-control-sm ${extraClass}" value="${escHtml(val)}" placeholder="Isi Gol / Ruang (bebas)">`;
   }
 
-  // Pencocokan tendik eksisting saat Impor Excel (tanpa Kode Guru)
+  // ==========================================================================
+  // 3. NORMALISASI DATA 2 ARAH (SINKRON PENUH DENGAN MODUL PROFIL PRO v2.3)
+  // ==========================================================================
+  function normalisasiDocTendik(rawDoc, docId) {
+    const raw = rawDoc || {};
+    const kel = raw.keluarga || {};
+    const pas = (raw.pasangan && typeof raw.pasangan === 'object') ? raw.pasangan : (kel.pasangan || {});
+    const ortu = (raw.orangTua && typeof raw.orangTua === 'object') ? raw.orangTua : (kel.orangTua || {});
+    const ayah = (ortu.ayah && typeof ortu.ayah === 'object') ? ortu.ayah : (raw.ayah || {});
+    const ibu = (ortu.ibu && typeof ortu.ibu === 'object') ? ortu.ibu : (raw.ibu || {});
+
+    let jkVal = str(pickFirst(raw, ['jk', 'JK', 'jenisKelamin']));
+    if (jkVal.toUpperCase() === 'L') jkVal = 'Laki-laki';
+    if (jkVal.toUpperCase() === 'P') jkVal = 'Perempuan';
+
+    const status = str(pickFirst(raw, ['status', 'statusKepegawaian', 'kepegawaian']));
+    const tugasSebagai = str(pickFirst(raw, ['tugasSebagai', 'tugas_sebagai', 'Tugas Sebagai', 'jenisTendik', 'tugasTambahan']));
+    const tahunSertifikasi = str(pickFirst(raw, ['tahunSertifikasi', 'thnSertifikasi']));
+    const tmtPangkat = parseTanggalISO(pickFirst(raw, ['tmtPangkatTerakhir', 'tmtPangkat', 'tmtGolongan']));
+    const tmtSkBerkala = parseTanggalISO(pickFirst(raw, ['tmtSkBerkalaTerakhir', 'tmtSkBerkala', 'tmtBerkala', 'tmtKgb']));
+    const tanggalLahir = parseTanggalISO(pickFirst(raw, ['tanggalLahir', 'tglLahir', 'tgl']));
+    const tmtCapeg = parseTanggalISO(pickFirst(raw, ['tmtCapeg', 'tmt_capeg', 'tmtCpns', 'tmtAwal']));
+    const mkCpnsTahun = str(pickFirst(raw, ['mkCpnsTahun']));
+    const mkCpnsBulan = str(pickFirst(raw, ['mkCpnsBulan']));
+
+    const mkAuto = (tmtCapeg || mkCpnsTahun || mkCpnsBulan)
+      ? hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsTahun, mkCpnsBulan)
+      : null;
+    const bupAuto = hitungBUPTendik(tanggalLahir);
+
+    const riwayatPendidikan = pickFirstArray(raw, ['riwayatPendidikan', 'pendidikanRiwayat', 'pendidikan']).map(r => ({
+      tingkat: str(pickFirst(r, ['tingkat', 'jenjang', 'tingkatPendidikan'])),
+      jurusan: str(pickFirst(r, ['jurusan', 'prodi'])),
+      namaSekolah: str(pickFirst(r, ['namaSekolah', 'sekolah', 'perguruanTinggi', 'institusi', 'namaPT'])),
+      tahunMulai: str(pickFirst(r, ['tahunMulai', 'thnMulai'])),
+      tahunLulus: str(pickFirst(r, ['tahunLulus', 'thnLulus'])),
+      noIjazah: str(pickFirst(r, ['noIjazah', 'nomorIjazah'])),
+      tempat: str(pickFirst(r, ['tempat', 'kota'])),
+      pejabat: str(pickFirst(r, ['pejabatPenandatangan', 'pejabat'])),
+      gelarDepan: str(pickFirst(r, ['gelarDepan'])),
+      gelarBelakang: str(pickFirst(r, ['gelarBelakang']))
+    }));
+
+    const riwayatPekerjaan = pickFirstArray(raw, ['riwayatPekerjaan', 'riwayatKepangkatan', 'riwayatPangkat']).map(r => {
+      const gol = str(pickFirst(r, ['golongan', 'golru', 'gol']));
+      const skema = inferKategoriGolongan(gol, pickFirst(r, ['skema', 'kategori', 'jenis']));
+      let pangkat = str(pickFirst(r, ['pangkat']));
+      if (skema === 'PNS' && !pangkat && MAP_PANGKAT_PNS[gol]) pangkat = MAP_PANGKAT_PNS[gol];
+      return {
+        skema,
+        kategori: skema,
+        golongan: gol,
+        pangkat,
+        tmtMulai: parseTanggalISO(pickFirst(r, ['tmtMulai', 'tmtGolMulai', 'tmt'])),
+        tmtSelesai: parseTanggalISO(pickFirst(r, ['tmtSelesai', 'tmtGolSelesai'])),
+        gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln'])),
+        pejabat: str(pickFirst(r, ['pejabatMengangkat', 'pejabat', 'pejabatPengangkat'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        tglSk: parseTanggalISO(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        unitKerja: str(pickFirst(r, ['unitKerja', 'instansi'])),
+        keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+      };
+    });
+
+    const riwayatGajiBerkala = pickFirstArray(raw, ['riwayatGajiBerkala', 'riwayatKgb', 'gajiBerkala', 'kgb']).map(r => {
+      const gol = str(pickFirst(r, ['golongan', 'gol', 'golru']));
+      const skema = inferKategoriGolongan(gol, pickFirst(r, ['skema', 'kategori', 'status']));
+      return {
+        skema,
+        golongan: gol,
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk', 'no_sk'])),
+        tglSk: parseTanggalISO(pickFirst(r, ['tanggalSk', 'tglSk', 'tgl_sk'])),
+        tmtSk: parseTanggalISO(pickFirst(r, ['tmtSk', 'tmt', 'tmtBerkala', 'tmt_sk'])),
+        gajiPokok: str(pickFirst(r, ['gajiPokok', 'gapok', 'gaji_pokok'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'masaKerjaTahun', 'mkThn'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'masaKerjaBulan', 'mkBln']))
+      };
+    });
+
+    const riwayatJabatan = hitungUlangMkRiwayatJabatan(
+      pickFirstArray(raw, ['riwayatJabatan', 'jabatanRiwayat']).map(r => ({
+        jabatan: str(pickFirst(r, ['jabatan', 'namaJabatan'])),
+        tmtJabatan: parseTanggalISO(pickFirst(r, ['tmtJabatan', 'tmt'])),
+        tglSk: parseTanggalISO(pickFirst(r, ['tanggalSk', 'tglSk'])),
+        noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+        mkTahun: str(pickFirst(r, ['mkTahun', 'mkJabatanTahun'])),
+        mkBulan: str(pickFirst(r, ['mkBulan', 'mkJabatanBulan']))
+      }))
+    );
+
+    const riwayatMutasi = pickFirstArray(raw, ['riwayatMutasi', 'mutasiRiwayat', 'mutasi']).map(r => ({
+      unitKerjaAsal: str(pickFirst(r, ['unitKerjaAsal', 'unitAsal', 'asal'])),
+      unitKerjaBaru: str(pickFirst(r, ['unitKerjaBaru', 'unitBaru', 'tujuan'])),
+      tmtMutasi: parseTanggalISO(pickFirst(r, ['tmtMutasi', 'tmt'])),
+      tglSk: parseTanggalISO(pickFirst(r, ['tanggalSk', 'tglSk'])),
+      noSk: str(pickFirst(r, ['noSk', 'nomorSk'])),
+      pejabat: str(pickFirst(r, ['pejabat', 'pejabatPenandatangan', 'pejabatSk'])),
+      keterangan: str(pickFirst(r, ['keterangan', 'ket']))
+    }));
+
+    const riwayatPrestasi = pickFirstArray(raw, ['riwayatPrestasi', 'prestasi']).map(r => ({
+      tahun: str(pickFirst(r, ['tahun'])),
+      jenis: str(pickFirst(r, ['jenis', 'jenisPrestasi'])),
+      nama: str(pickFirst(r, ['nama', 'namaPrestasi'])),
+      tingkat: str(pickFirst(r, ['tingkat'])),
+      juara: str(pickFirst(r, ['juara', 'peringkat'])),
+      tglSertifikat: parseTanggalISO(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const riwayatPenghargaan = pickFirstArray(raw, ['riwayatPenghargaan', 'penghargaan']).map(r => ({
+      tahun: str(pickFirst(r, ['tahun'])),
+      jenis: str(pickFirst(r, ['jenis', 'jenisPenghargaan'])),
+      nama: str(pickFirst(r, ['nama', 'namaPenghargaan'])),
+      tingkat: str(pickFirst(r, ['tingkat'])),
+      juara: str(pickFirst(r, ['juara', 'predikat', 'juaraPredikat'])),
+      tglSertifikat: parseTanggalISO(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const riwayatHasilKarya = pickFirstArray(raw, ['riwayatHasilKarya', 'hasilKarya', 'karya']).map(r => ({
+      nama: str(pickFirst(r, ['nama', 'namaKarya', 'namaHasilKarya', 'judul'])),
+      tahun: str(pickFirst(r, ['tahun'])),
+      statusPublikasi: str(pickFirst(r, ['statusPublikasi', 'publikasi'])),
+      tglPublikasi: parseTanggalISO(pickFirst(r, ['tanggalPublikasi', 'tglPublikasi']))
+    }));
+
+    const riwayatDiklat = pickFirstArray(raw, ['riwayatDiklat', 'diklat']).map(r => ({
+      nama: str(pickFirst(r, ['nama', 'namaDiklat', 'namaKegiatan'])),
+      lamaJp: str(pickFirst(r, ['lamaJp', 'jp', 'lama', 'durasi'])),
+      tglPelaksanaan: parseTanggalISO(pickFirst(r, ['tanggalPelaksanaan', 'tglPelaksanaan'])),
+      noSertifikat: str(pickFirst(r, ['noSertifikat', 'nomorSertifikat'])),
+      tglSertifikat: parseTanggalISO(pickFirst(r, ['tanggalSertifikat', 'tglSertifikat'])),
+      penyelenggara: str(pickFirst(r, ['penyelenggara'])),
+      keterangan: str(pickFirst(r, ['keterangan']))
+    }));
+
+    const rawAnak = pickFirstArray(raw, ['anak', 'dataAnak', 'riwayatAnak', 'riwayatKeluarga']);
+    const anakSource = rawAnak.length ? rawAnak : (Array.isArray(kel.anak) ? kel.anak : []);
+    const dataAnak = anakSource.map(a => {
+      let jkA = str(pickFirst(a, ['jk', 'jenisKelamin']));
+      if (jkA.toUpperCase() === 'L') jkA = 'Laki-laki';
+      if (jkA.toUpperCase() === 'P') jkA = 'Perempuan';
+      return {
+        nama: str(pickFirst(a, ['nama', 'namaAnak'])),
+        nik: str(pickFirst(a, ['nik', 'nikAnak'])),
+        tempatLahir: str(pickFirst(a, ['tempatLahir', 'tempatLahirAnak'])),
+        tglLahir: parseTanggalISO(pickFirst(a, ['tanggalLahir', 'tglLahir', 'tglLahirAnak'])),
+        statusAnak: str(pickFirst(a, ['statusAnak', 'status', 'hubungan'])),
+        dariPasanganKe: str(pickFirst(a, ['dariPasanganKe', 'pasanganKe', 'istriSuamiKe'])),
+        jk: jkA,
+        tunjangan: str(pickFirst(a, ['tunjangan', 'dapatTunjangan'])),
+        statusKawin: str(pickFirst(a, ['statusKawin'])),
+        statusBekerja: str(pickFirst(a, ['statusBekerja'])),
+        statusSekolah: str(pickFirst(a, ['statusSekolah', 'statusPendidikan', 'pendidikan', 'pekerjaan'])),
+        petugasPengadilan: str(pickFirst(a, ['petugasPengadilan', 'petugasPengadilanKhusus']))
+      };
+    });
+
+    const normalized = {
+      id: docId || raw.id || '',
+      nama: str(pickFirst(raw, ['nama', 'namaLengkap'])),
+      nip: str(pickFirst(raw, ['nip', 'NIP'])),
+      nik: str(pickFirst(raw, ['nik', 'NIK'])),
+      npwp: str(pickFirst(raw, ['npwp', 'NPWP'])),
+      nuptk: str(pickFirst(raw, ['nuptk', 'NUPTK'])),
+      noSeriKarpeg: str(pickFirst(raw, ['noSeriKarpeg', 'noKarpeg', 'karpeg'])),
+      noKarisKarsu: str(pickFirst(raw, ['noKarisKarsu', 'karisKarsu', 'noKaris', 'noKarsu'])),
+      jk: jkVal,
+      tempatLahir: str(pickFirst(raw, ['tempatLahir', 'tempat'])),
+      tanggalLahir,
+      agama: str(raw.agama),
+      kebangsaan: str(pickFirst(raw, ['kebangsaan', 'kewarganegaraan'])) || 'Indonesia',
+      email: str(raw.email),
+      noHp: str(pickFirst(raw, ['noHp', 'hp', 'noWa', 'telepon'])),
+      dusun: str(raw.dusun),
+      rt: str(raw.rt),
+      rw: str(raw.rw),
+      desa: str(pickFirst(raw, ['desa', 'kelurahan'])),
+      kecamatan: str(raw.kecamatan),
+      kabupaten: str(raw.kabupaten),
+      alamat: str(raw.alamat),
+      foto: safeImgSrc(pickFirst(raw, ['foto', 'photoURL', 'avatar'])),
+
+      status,
+      statusKepegawaian: status,
+      jabatan: str(raw.jabatan),
+      tugasSebagai,
+      pangkat: str(raw.pangkat),
+      golru: str(pickFirst(raw, ['golru', 'golongan', 'gol'])),
+      tmtPangkat,
+      tmtPangkatTerakhir: tmtPangkat,
+      tmtCapeg,
+      tmtSkBerkala,
+      tmtSkBerkalaTerakhir: tmtSkBerkala,
+      tahunSertifikasi,
+      digajiMenurut: str(pickFirst(raw, ['digajiMenurut', 'dasarGaji'])),
+      gajiPokok: str(pickFirst(raw, ['gajiPokok', 'gapok'])),
+      besarPenghasilan: str(pickFirst(raw, ['besarPenghasilan', 'besarnyaPenghasilan', 'penghasilan'])),
+      tanggunganKeluarga: str(pickFirst(raw, ['tanggunganKeluarga', 'tanggungan'])),
+      skTerakhir: str(pickFirst(raw, ['skTerakhir', 'skTerakhirYangDimiliki', 'noSkPengangkatan'])),
+      mkGolonganTahun: str(pickFirst(raw, ['mkGolonganTahun', 'mkGolTahun'])),
+      mkGolonganBulan: str(pickFirst(raw, ['mkGolonganBulan', 'mkGolBulan'])),
+      mkCpnsTahun,
+      mkCpnsBulan,
+      mkKeseluruhanTahun: mkAuto ? String(mkAuto.tahun) : str(raw.mkKeseluruhanTahun),
+      mkKeseluruhanBulan: mkAuto ? String(mkAuto.bulan) : str(raw.mkKeseluruhanBulan),
+      bupBulan: bupAuto.bulan || str(raw.bupBulan),
+      bupTahun: bupAuto.tahun || str(raw.bupTahun),
+
+      riwayatPendidikan,
+      riwayatPekerjaan,
+      riwayatGajiBerkala,
+      riwayatJabatan,
+      riwayatMutasi,
+      riwayatPrestasi,
+      riwayatPenghargaan,
+      riwayatHasilKarya,
+      riwayatDiklat,
+
+      namaPasangan: str(pickFirst(pas, ['nama', 'namaPasangan']) || pickFirst(raw, ['namaPasangan', 'namaSuamiIstri'])),
+      tempatLahirPasangan: str(pickFirst(pas, ['tempatLahir']) || pickFirst(raw, ['tempatLahirPasangan'])),
+      tglLahirPasangan: parseTanggalISO(pickFirst(pas, ['tanggalLahir', 'tglLahir']) || pickFirst(raw, ['tglLahirPasangan', 'tanggalLahirPasangan'])),
+      nipNikPasangan: str(pickFirst(pas, ['nipNik', 'nip', 'nik']) || pickFirst(raw, ['nipNikPasangan', 'nipPasangan', 'nikPasangan'])),
+      pekerjaanPasangan: str(pickFirst(pas, ['pekerjaan']) || pickFirst(raw, ['pekerjaanPasangan'])),
+      tglPerkawinan: parseTanggalISO(pickFirst(pas, ['tanggalPerkawinan', 'tglPerkawinan', 'tglNikah']) || pickFirst(raw, ['tglPerkawinan', 'tanggalPerkawinan', 'tglNikah'])),
+      pasanganKe: str(pickFirst(pas, ['pasanganKe', 'ke', 'istriSuamiKe']) || pickFirst(raw, ['pasanganKe', 'istriSuamiKe'])),
+      penghasilanPasangan: str(pickFirst(pas, ['penghasilan']) || pickFirst(raw, ['penghasilanPasangan'])),
+
+      nikAyah: str(pickFirst(ayah, ['nik']) || pickFirst(ortu, ['nikAyah']) || pickFirst(raw, ['nikAyah'])),
+      namaAyah: str(pickFirst(ayah, ['nama']) || pickFirst(ortu, ['namaAyah']) || pickFirst(raw, ['namaAyah'])),
+      tempatLahirAyah: str(pickFirst(ayah, ['tempatLahir']) || pickFirst(ortu, ['tempatLahirAyah']) || pickFirst(raw, ['tempatLahirAyah'])),
+      tglLahirAyah: parseTanggalISO(pickFirst(ayah, ['tanggalLahir', 'tglLahir']) || pickFirst(ortu, ['tglLahirAyah']) || pickFirst(raw, ['tglLahirAyah', 'tanggalLahirAyah'])),
+      statusAyah: str(pickFirst(ayah, ['status']) || pickFirst(ortu, ['statusAyah']) || pickFirst(raw, ['statusAyah', 'statusHidupAyah'])),
+
+      nikIbu: str(pickFirst(ibu, ['nik']) || pickFirst(ortu, ['nikIbu']) || pickFirst(raw, ['nikIbu'])),
+      namaIbu: str(pickFirst(ibu, ['nama']) || pickFirst(ortu, ['namaIbu']) || pickFirst(raw, ['namaIbu', 'namaIbuKandung'])),
+      tempatLahirIbu: str(pickFirst(ibu, ['tempatLahir']) || pickFirst(ortu, ['tempatLahirIbu']) || pickFirst(raw, ['tempatLahirIbu'])),
+      tglLahirIbu: parseTanggalISO(pickFirst(ibu, ['tanggalLahir', 'tglLahir']) || pickFirst(ortu, ['tglLahirIbu']) || pickFirst(raw, ['tglLahirIbu', 'tanggalLahirIbu'])),
+      statusIbu: str(pickFirst(ibu, ['status']) || pickFirst(ortu, ['statusIbu']) || pickFirst(raw, ['statusIbu', 'statusHidupIbu'])),
+
+      dataAnak
+    };
+
+    if (!normalized.alamat) {
+      const sAlamat = susunAlamatLengkap(normalized);
+      normalized.alamat = sAlamat === '-' ? '' : sAlamat;
+    }
+
+    return normalized;
+  }
+
+  function bangunPayloadFirestoreTendik(d) {
+    const mkAuto = (d.tmtCapeg || d.mkCpnsTahun || d.mkCpnsBulan)
+      ? hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan)
+      : { tahun: numInt(d.mkKeseluruhanTahun), bulan: numInt(d.mkKeseluruhanBulan) };
+    const bupAuto = hitungBUPTendik(d.tanggalLahir);
+    const alamatGabung = susunAlamatLengkap(d);
+    const alamatFinal = alamatGabung !== '-' ? alamatGabung : str(d.alamat);
+
+    const riwayatPendidikan = (d.riwayatPendidikan || []).map(r => {
+      const pjb = str(r.pejabat);
+      return {
+        tingkat: str(r.tingkat),
+        jurusan: str(r.jurusan),
+        namaSekolah: str(r.namaSekolah),
+        tahunMulai: str(r.tahunMulai),
+        tahunLulus: str(r.tahunLulus),
+        noIjazah: str(r.noIjazah),
+        tempat: str(r.tempat),
+        pejabatPenandatangan: pjb,
+        pejabat: pjb,
+        gelarDepan: str(r.gelarDepan),
+        gelarBelakang: str(r.gelarBelakang)
+      };
+    });
+
+    const riwayatPekerjaan = (d.riwayatPekerjaan || []).map(r => {
+      const kat = str(r.skema || r.kategori);
+      const gol = str(r.golongan);
+      const pkt = (kat === 'PNS' && !str(r.pangkat) && MAP_PANGKAT_PNS[gol]) ? MAP_PANGKAT_PNS[gol] : str(r.pangkat);
+      const pjb = str(r.pejabat);
+      const tSk = parseTanggalISO(r.tglSk);
+      return {
+        kategori: kat,
+        skema: kat,
+        golongan: gol,
+        pangkat: pkt,
+        tmtMulai: parseTanggalISO(r.tmtMulai),
+        tmtSelesai: parseTanggalISO(r.tmtSelesai),
+        gajiPokok: str(r.gajiPokok),
+        mkTahun: str(r.mkTahun),
+        mkBulan: str(r.mkBulan),
+        pejabatMengangkat: pjb,
+        pejabat: pjb,
+        noSk: str(r.noSk),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        unitKerja: str(r.unitKerja),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const riwayatGajiBerkala = (d.riwayatGajiBerkala || []).map(r => {
+      const gol = str(r.golongan);
+      const tSk = parseTanggalISO(r.tglSk);
+      return {
+        skema: str(r.skema),
+        golongan: gol,
+        gol: gol,
+        noSk: str(r.noSk),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        tmtSk: parseTanggalISO(r.tmtSk),
+        gajiPokok: str(r.gajiPokok),
+        mkTahun: str(r.mkTahun),
+        mkBulan: str(r.mkBulan)
+      };
+    });
+
+    const riwayatJabatan = hitungUlangMkRiwayatJabatan(
+      (d.riwayatJabatan || []).map(r => {
+        const tSk = parseTanggalISO(r.tglSk);
+        return {
+          jabatan: str(r.jabatan),
+          tmtJabatan: parseTanggalISO(r.tmtJabatan),
+          tanggalSk: tSk,
+          tglSk: tSk,
+          noSk: str(r.noSk),
+          mkTahun: str(r.mkTahun),
+          mkBulan: str(r.mkBulan)
+        };
+      })
+    );
+
+    const riwayatMutasi = (d.riwayatMutasi || []).map(r => {
+      const tSk = parseTanggalISO(r.tglSk);
+      return {
+        unitKerjaAsal: str(r.unitKerjaAsal),
+        unitKerjaBaru: str(r.unitKerjaBaru),
+        tmtMutasi: parseTanggalISO(r.tmtMutasi),
+        tanggalSk: tSk,
+        tglSk: tSk,
+        noSk: str(r.noSk),
+        pejabat: str(r.pejabat),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const mapPrest = arr => (arr || []).map(r => {
+      const tSert = parseTanggalISO(r.tglSertifikat);
+      return {
+        tahun: str(r.tahun),
+        jenis: str(r.jenis),
+        nama: str(r.nama),
+        tingkat: str(r.tingkat),
+        juara: str(r.juara),
+        tanggalSertifikat: tSert,
+        tglSertifikat: tSert,
+        noSertifikat: str(r.noSertifikat),
+        keterangan: str(r.keterangan)
+      };
+    });
+    const riwayatPrestasi = mapPrest(d.riwayatPrestasi);
+    const riwayatPenghargaan = mapPrest(d.riwayatPenghargaan);
+
+    const riwayatHasilKarya = (d.riwayatHasilKarya || []).map(r => {
+      const pub = str(r.statusPublikasi);
+      const tPub = pub === 'Sudah Dipublikasikan' ? parseTanggalISO(r.tglPublikasi) : '';
+      return {
+        nama: str(r.nama),
+        tahun: str(r.tahun),
+        statusPublikasi: pub,
+        tanggalPublikasi: tPub,
+        tglPublikasi: tPub
+      };
+    });
+
+    const riwayatDiklat = (d.riwayatDiklat || []).map(r => {
+      const tPel = parseTanggalISO(r.tglPelaksanaan);
+      const tSert = parseTanggalISO(r.tglSertifikat);
+      return {
+        nama: str(r.nama),
+        lamaJp: str(r.lamaJp),
+        tanggalPelaksanaan: tPel,
+        tglPelaksanaan: tPel,
+        noSertifikat: str(r.noSertifikat),
+        tanggalSertifikat: tSert,
+        tglSertifikat: tSert,
+        penyelenggara: str(r.penyelenggara),
+        keterangan: str(r.keterangan)
+      };
+    });
+
+    const anakNorm = (d.dataAnak || []).map(a => {
+      const tL = parseTanggalISO(a.tglLahir);
+      return {
+        nama: str(a.nama),
+        nik: str(a.nik),
+        tempatLahir: str(a.tempatLahir),
+        tanggalLahir: tL,
+        tglLahir: tL,
+        statusAnak: str(a.statusAnak),
+        dariPasanganKe: str(a.dariPasanganKe),
+        jk: str(a.jk),
+        tunjangan: str(a.tunjangan),
+        statusKawin: str(a.statusKawin),
+        statusBekerja: str(a.statusBekerja),
+        statusSekolah: str(a.statusSekolah),
+        petugasPengadilan: str(a.petugasPengadilan)
+      };
+    });
+
+    const pasanganObj = {
+      nama: str(d.namaPasangan),
+      tempatLahir: str(d.tempatLahirPasangan),
+      tanggalLahir: parseTanggalISO(d.tglLahirPasangan),
+      tglLahir: parseTanggalISO(d.tglLahirPasangan),
+      nipNik: str(d.nipNikPasangan),
+      pekerjaan: str(d.pekerjaanPasangan),
+      tanggalPerkawinan: parseTanggalISO(d.tglPerkawinan),
+      tglPerkawinan: parseTanggalISO(d.tglPerkawinan),
+      pasanganKe: str(d.pasanganKe),
+      penghasilan: str(d.penghasilanPasangan)
+    };
+
+    const orangTuaObj = {
+      ayah: {
+        nik: str(d.nikAyah),
+        nama: str(d.namaAyah),
+        tempatLahir: str(d.tempatLahirAyah),
+        tanggalLahir: parseTanggalISO(d.tglLahirAyah),
+        tglLahir: parseTanggalISO(d.tglLahirAyah),
+        status: str(d.statusAyah)
+      },
+      ibu: {
+        nik: str(d.nikIbu),
+        nama: str(d.namaIbu),
+        tempatLahir: str(d.tempatLahirIbu),
+        tanggalLahir: parseTanggalISO(d.tglLahirIbu),
+        tglLahir: parseTanggalISO(d.tglLahirIbu),
+        status: str(d.statusIbu)
+      }
+    };
+
+    return {
+      // Identitas & Alamat (TANPA kodeGuru/kodeTendik)
+      nama: str(d.nama),
+      nip: str(d.nip),
+      nik: str(d.nik),
+      npwp: str(d.npwp),
+      nuptk: str(d.nuptk),
+      noSeriKarpeg: str(d.noSeriKarpeg),
+      noKarisKarsu: str(d.noKarisKarsu),
+      karisKarsu: str(d.noKarisKarsu),
+      jk: str(d.jk),
+      tempatLahir: str(d.tempatLahir),
+      tanggalLahir: parseTanggalISO(d.tanggalLahir),
+      agama: str(d.agama),
+      kebangsaan: str(d.kebangsaan || 'Indonesia'),
+      email: str(d.email),
+      noHp: str(d.noHp),
+      dusun: str(d.dusun),
+      rt: str(d.rt),
+      rw: str(d.rw),
+      desa: str(d.desa),
+      kecamatan: str(d.kecamatan),
+      kabupaten: str(d.kabupaten),
+      alamat: alamatFinal,
+      foto: safeImgSrc(d.foto),
+
+      // Kepegawaian & Penggajian
+      status: str(d.status),
+      statusKepegawaian: str(d.status),
+      jabatan: str(d.jabatan),
+      tugasSebagai: str(d.tugasSebagai),
+      pangkat: str(d.pangkat),
+      golru: str(d.golru),
+      tmtPangkat: parseTanggalISO(d.tmtPangkat),
+      tmtPangkatTerakhir: parseTanggalISO(d.tmtPangkat),
+      tmtCapeg: parseTanggalISO(d.tmtCapeg),
+      tmtSkBerkala: parseTanggalISO(d.tmtSkBerkala),
+      tmtSkBerkalaTerakhir: parseTanggalISO(d.tmtSkBerkala),
+      tahunSertifikasi: str(d.tahunSertifikasi),
+      digajiMenurut: str(d.digajiMenurut),
+      gajiPokok: str(d.gajiPokok),
+      besarPenghasilan: str(d.besarPenghasilan),
+      tanggunganKeluarga: str(d.tanggunganKeluarga),
+      skTerakhir: str(d.skTerakhir),
+      mkGolonganTahun: str(d.mkGolonganTahun),
+      mkGolonganBulan: str(d.mkGolonganBulan),
+      mkCpnsTahun: str(d.mkCpnsTahun),
+      mkCpnsBulan: str(d.mkCpnsBulan),
+      mkKeseluruhanTahun: String(mkAuto.tahun),
+      mkKeseluruhanBulan: String(mkAuto.bulan),
+      bupBulan: bupAuto.bulan,
+      bupTahun: bupAuto.tahun,
+
+      // 9 Array Riwayat (Tanpa PAK)
+      riwayatPendidikan,
+      riwayatPekerjaan,
+      riwayatGajiBerkala,
+      riwayatJabatan,
+      riwayatMutasi,
+      riwayatPrestasi,
+      riwayatPenghargaan,
+      riwayatHasilKarya,
+      riwayatDiklat,
+
+      // Keluarga Flat + Nested (Dual-Write 100% Sinkron modul-profil-pro-v2.3.js)
+      namaPasangan: pasanganObj.nama,
+      tempatLahirPasangan: pasanganObj.tempatLahir,
+      tglLahirPasangan: pasanganObj.tglLahir,
+      nipNikPasangan: pasanganObj.nipNik,
+      pekerjaanPasangan: pasanganObj.pekerjaan,
+      tglPerkawinan: pasanganObj.tglPerkawinan,
+      pasanganKe: pasanganObj.pasanganKe,
+      penghasilanPasangan: pasanganObj.penghasilan,
+
+      nikAyah: orangTuaObj.ayah.nik,
+      namaAyah: orangTuaObj.ayah.nama,
+      tempatLahirAyah: orangTuaObj.ayah.tempatLahir,
+      tglLahirAyah: orangTuaObj.ayah.tglLahir,
+      statusAyah: orangTuaObj.ayah.status,
+
+      nikIbu: orangTuaObj.ibu.nik,
+      namaIbu: orangTuaObj.ibu.nama,
+      tempatLahirIbu: orangTuaObj.ibu.tempatLahir,
+      tglLahirIbu: orangTuaObj.ibu.tglLahir,
+      statusIbu: orangTuaObj.ibu.status,
+
+      pasangan: pasanganObj,
+      orangTua: orangTuaObj,
+      anak: anakNorm,
+      dataAnak: anakNorm,
+      keluarga: {
+        pasangan: pasanganObj,
+        orangTua: orangTuaObj,
+        anak: anakNorm
+      },
+
+      updatedAt: new Date().toISOString(),
+      updatedAtMs: Date.now()
+    };
+  }
+
+  function bangunPayloadPerTabTendik(paneId, fullPayload) {
+    const meta = { updatedAt: fullPayload.updatedAt, updatedAtMs: fullPayload.updatedAtMs };
+    switch (paneId) {
+      case 'tendik-tab-identitas':
+        return Object.assign({
+          nama: fullPayload.nama,
+          nip: fullPayload.nip,
+          nik: fullPayload.nik,
+          npwp: fullPayload.npwp,
+          nuptk: fullPayload.nuptk,
+          noSeriKarpeg: fullPayload.noSeriKarpeg,
+          noKarisKarsu: fullPayload.noKarisKarsu,
+          karisKarsu: fullPayload.karisKarsu,
+          jk: fullPayload.jk,
+          tempatLahir: fullPayload.tempatLahir,
+          tanggalLahir: fullPayload.tanggalLahir,
+          agama: fullPayload.agama,
+          kebangsaan: fullPayload.kebangsaan,
+          email: fullPayload.email,
+          noHp: fullPayload.noHp,
+          dusun: fullPayload.dusun,
+          rt: fullPayload.rt,
+          rw: fullPayload.rw,
+          desa: fullPayload.desa,
+          kecamatan: fullPayload.kecamatan,
+          kabupaten: fullPayload.kabupaten,
+          alamat: fullPayload.alamat,
+          foto: fullPayload.foto,
+          bupBulan: fullPayload.bupBulan,
+          bupTahun: fullPayload.bupTahun
+        }, meta);
+      case 'tendik-tab-kepegawaian':
+        return Object.assign({
+          status: fullPayload.status,
+          statusKepegawaian: fullPayload.statusKepegawaian,
+          jabatan: fullPayload.jabatan,
+          tugasSebagai: fullPayload.tugasSebagai,
+          pangkat: fullPayload.pangkat,
+          golru: fullPayload.golru,
+          tmtPangkat: fullPayload.tmtPangkat,
+          tmtPangkatTerakhir: fullPayload.tmtPangkatTerakhir,
+          tmtCapeg: fullPayload.tmtCapeg,
+          tmtSkBerkala: fullPayload.tmtSkBerkala,
+          tmtSkBerkalaTerakhir: fullPayload.tmtSkBerkalaTerakhir,
+          tahunSertifikasi: fullPayload.tahunSertifikasi,
+          digajiMenurut: fullPayload.digajiMenurut,
+          gajiPokok: fullPayload.gajiPokok,
+          besarPenghasilan: fullPayload.besarPenghasilan,
+          tanggunganKeluarga: fullPayload.tanggunganKeluarga,
+          skTerakhir: fullPayload.skTerakhir,
+          mkGolonganTahun: fullPayload.mkGolonganTahun,
+          mkGolonganBulan: fullPayload.mkGolonganBulan,
+          mkCpnsTahun: fullPayload.mkCpnsTahun,
+          mkCpnsBulan: fullPayload.mkCpnsBulan,
+          mkKeseluruhanTahun: fullPayload.mkKeseluruhanTahun,
+          mkKeseluruhanBulan: fullPayload.mkKeseluruhanBulan
+        }, meta);
+      case 'tendik-tab-pendidikan':
+        return Object.assign({ riwayatPendidikan: fullPayload.riwayatPendidikan }, meta);
+      case 'tendik-tab-pekerjaan':
+        return Object.assign({ riwayatPekerjaan: fullPayload.riwayatPekerjaan }, meta);
+      case 'tendik-tab-kgb':
+        return Object.assign({ riwayatGajiBerkala: fullPayload.riwayatGajiBerkala }, meta);
+      case 'tendik-tab-jabatan':
+        return Object.assign({ riwayatJabatan: fullPayload.riwayatJabatan }, meta);
+      case 'tendik-tab-mutasi':
+        return Object.assign({ riwayatMutasi: fullPayload.riwayatMutasi }, meta);
+      case 'tendik-tab-prestasi':
+        return Object.assign({ riwayatPrestasi: fullPayload.riwayatPrestasi }, meta);
+      case 'tendik-tab-penghargaan':
+        return Object.assign({ riwayatPenghargaan: fullPayload.riwayatPenghargaan }, meta);
+      case 'tendik-tab-karya':
+        return Object.assign({ riwayatHasilKarya: fullPayload.riwayatHasilKarya }, meta);
+      case 'tendik-tab-diklat':
+        return Object.assign({ riwayatDiklat: fullPayload.riwayatDiklat }, meta);
+      case 'tendik-tab-keluarga':
+        return Object.assign({
+          namaPasangan: fullPayload.namaPasangan,
+          tempatLahirPasangan: fullPayload.tempatLahirPasangan,
+          tglLahirPasangan: fullPayload.tglLahirPasangan,
+          nipNikPasangan: fullPayload.nipNikPasangan,
+          pekerjaanPasangan: fullPayload.pekerjaanPasangan,
+          tglPerkawinan: fullPayload.tglPerkawinan,
+          pasanganKe: fullPayload.pasanganKe,
+          penghasilanPasangan: fullPayload.penghasilanPasangan,
+          nikAyah: fullPayload.nikAyah,
+          namaAyah: fullPayload.namaAyah,
+          tempatLahirAyah: fullPayload.tempatLahirAyah,
+          tglLahirAyah: fullPayload.tglLahirAyah,
+          statusAyah: fullPayload.statusAyah,
+          nikIbu: fullPayload.nikIbu,
+          namaIbu: fullPayload.namaIbu,
+          tempatLahirIbu: fullPayload.tempatLahirIbu,
+          tglLahirIbu: fullPayload.tglLahirIbu,
+          statusIbu: fullPayload.statusIbu,
+          pasangan: fullPayload.pasangan,
+          orangTua: fullPayload.orangTua,
+          anak: fullPayload.anak,
+          dataAnak: fullPayload.dataAnak,
+          keluarga: fullPayload.keluarga
+        }, meta);
+      default:
+        return fullPayload;
+    }
+  }
+
+  // Pencocokan Tendik Eksisting untuk Impor Excel (NIP -> NIK -> Nama jika NIP & NIK kosong)
   function cariTendikEksisting(incoming, existingList) {
-    const n = normId(incoming.nip);
-    const nik = normId(incoming.nik);
-    const nm = str(incoming.nama).toLowerCase();
+    const incNip = normId(incoming.nip);
+    const incNik = normId(incoming.nik);
+    const incNama = str(incoming.nama).toLowerCase();
 
-    if (n && nik) {
-      const matchNipNik = existingList.find(t =>
-        normId(t.nip) === n && normId(t.nik) === nik
-      );
-      if (matchNipNik) return { doc: matchNipNik, alasan: 'NIP & NIK sama' };
+    let match = null;
+    if (incNip && incNip.length >= 5) {
+      match = existingList.find(g => normId(g.nip) === incNip) || null;
+    }
+    if (!match && incNik && incNik.length >= 10) {
+      match = existingList.find(g => normId(g.nik) === incNik) || null;
+    }
+    if (!match && !incNip && !incNik && incNama) {
+      match = existingList.find(g => !normId(g.nip) && !normId(g.nik) && str(g.nama).toLowerCase() === incNama) || null;
+    }
+    if (!match) return null;
+
+    const matchedKeys = [];
+    if (incNip && incNip.length >= 5 && normId(match.nip) === incNip) matchedKeys.push('NIP');
+    if (incNik && incNik.length >= 10 && normId(match.nik) === incNik) matchedKeys.push('NIK');
+    if (!matchedKeys.length && incNama && str(match.nama).toLowerCase() === incNama) matchedKeys.push('Nama');
+
+    return { match, matchedKeys, by: matchedKeys.join(', ') || 'ID' };
+  }
+
+  const TENDIK_IMPOR_SCALAR_FIELDS = [
+    ['nama', 'Nama Lengkap'], ['nip', 'NIP'], ['nik', 'NIK'],
+    ['npwp', 'NPWP'], ['nuptk', 'NUPTK'], ['noSeriKarpeg', 'No. Karpeg'], ['noKarisKarsu', 'No. Karis/Karsu'],
+    ['jk', 'JK'], ['tempatLahir', 'Tempat Lahir'], ['tanggalLahir', 'Tgl Lahir'], ['agama', 'Agama'],
+    ['kebangsaan', 'Kebangsaan'], ['email', 'Email'], ['noHp', 'No. HP'],
+    ['dusun', 'Dusun'], ['rt', 'RT'], ['rw', 'RW'], ['desa', 'Desa'], ['kecamatan', 'Kecamatan'], ['kabupaten', 'Kabupaten'],
+    ['status', 'Status'], ['jabatan', 'Jabatan'], ['tugasSebagai', 'Tugas Sebagai'],
+    ['pangkat', 'Pangkat'], ['golru', 'Golru'],
+    ['tmtPangkat', 'TMT Pangkat'], ['tmtCapeg', 'TMT Capeg'], ['tmtSkBerkala', 'TMT KGB'],
+    ['tahunSertifikasi', 'Thn Sertifikasi'], ['digajiMenurut', 'Digaji Menurut'],
+    ['gajiPokok', 'Gaji Pokok'], ['besarPenghasilan', 'Penghasilan'], ['tanggunganKeluarga', 'Tanggungan'],
+    ['skTerakhir', 'SK Terakhir'], ['mkGolonganTahun', 'MK Gol (Th)'], ['mkGolonganBulan', 'MK Gol (Bl)'],
+    ['mkCpnsTahun', 'MK CPNS (Th)'], ['mkCpnsBulan', 'MK CPNS (Bl)'],
+    ['namaPasangan', 'Nama Pasangan'], ['tempatLahirPasangan', 'Tmp Lahir Pasangan'],
+    ['tglLahirPasangan', 'Tgl Lahir Pasangan'], ['nipNikPasangan', 'NIP/NIK Pasangan'],
+    ['pekerjaanPasangan', 'Pekerjaan Pasangan'], ['tglPerkawinan', 'Tgl Perkawinan'],
+    ['pasanganKe', 'Pasangan Ke'], ['penghasilanPasangan', 'Penghasilan Pasangan'],
+    ['nikAyah', 'NIK Ayah'], ['namaAyah', 'Nama Ayah'], ['tempatLahirAyah', 'Tmp Lahir Ayah'],
+    ['tglLahirAyah', 'Tgl Lahir Ayah'], ['statusAyah', 'Status Ayah'],
+    ['nikIbu', 'NIK Ibu'], ['namaIbu', 'Nama Ibu'], ['tempatLahirIbu', 'Tmp Lahir Ibu'],
+    ['tglLahirIbu', 'Tgl Lahir Ibu'], ['statusIbu', 'Status Ibu']
+  ];
+
+  const TENDIK_IMPOR_ARRAY_FIELDS = [
+    ['riwayatPendidikan', 'Riwayat Pendidikan'],
+    ['riwayatPekerjaan', 'Riwayat Kepangkatan'],
+    ['riwayatGajiBerkala', 'Riwayat KGB'],
+    ['riwayatJabatan', 'Riwayat Jabatan'],
+    ['riwayatMutasi', 'Riwayat Mutasi'],
+    ['riwayatPrestasi', 'Riwayat Prestasi'],
+    ['riwayatPenghargaan', 'Riwayat Penghargaan'],
+    ['riwayatHasilKarya', 'Hasil Karya'],
+    ['riwayatDiklat', 'Riwayat Diklat'],
+    ['dataAnak', 'Data Anak']
+  ];
+
+  function canonicalizeArrayForDiff(fieldName, arr) {
+    const list = Array.isArray(arr) ? arr : [];
+    const cleaned = fieldName === 'riwayatJabatan'
+      ? list.map(r => ({
+          jabatan: str(r.jabatan),
+          tmtJabatan: parseTanggalISO(r.tmtJabatan),
+          tglSk: parseTanggalISO(r.tglSk),
+          noSk: str(r.noSk)
+        }))
+      : list.map(r => {
+          const outObj = {};
+          Object.keys(r || {}).sort().forEach(k => {
+            const v = str(r[k]);
+            if (v) outObj[k] = v;
+          });
+          return outObj;
+        });
+    return JSON.stringify(cleaned);
+  }
+
+  function gabungkanDanHitungPerubahanTendik(incoming, existing, overwriteEmpty = false) {
+    if (!existing) {
+      return { merged: Object.assign({}, incoming), changes: [], hasChanges: true, status: 'BARU' };
     }
 
-    if (n) {
-      const matchNip = existingList.find(t => normId(t.nip) === n);
-      if (matchNip) return { doc: matchNip, alasan: 'NIP sama' };
-    }
+    const merged = Object.assign({}, existing);
+    if (!merged.foto && existing.foto) merged.foto = existing.foto;
+    const changes = [];
 
-    if (nik) {
-      const matchNik = existingList.find(t => normId(t.nik) === nik);
-      if (matchNik) return { doc: matchNik, alasan: 'NIK sama' };
-    }
+    TENDIK_IMPOR_SCALAR_FIELDS.forEach(([key, label]) => {
+      const incVal = str(incoming[key]);
+      const exVal = str(existing[key]);
+      const finalVal = (incVal !== '' || overwriteEmpty) ? incVal : exVal;
+      merged[key] = finalVal;
+      if (finalVal !== exVal) {
+        changes.push({ label, from: exVal || '(kosong)', to: finalVal || '(kosong)' });
+      }
+    });
 
-    // Jika keduanya tanpa NIP & NIK (misal THL/honorer), cocokkan berdasarkan Nama Lengkap
-    if (!n && !nik && nm) {
-      const matchNama = existingList.find(t => {
-        if (str(t.nama).toLowerCase() !== nm) return false;
-        return !normId(t.nip) && !normId(t.nik);
-      });
-      if (matchNama) return { doc: matchNama, alasan: 'Nama sama (tanpa NIP/NIK)' };
-    }
+    TENDIK_IMPOR_ARRAY_FIELDS.forEach(([key, label]) => {
+      const incArr = Array.isArray(incoming[key]) ? incoming[key] : [];
+      const exArr = Array.isArray(existing[key]) ? existing[key] : [];
+      const finalArr = incArr.length > 0 ? incArr : exArr;
+      merged[key] = finalArr;
 
-    return null;
+      if (incArr.length > 0) {
+        const cInc = canonicalizeArrayForDiff(key, finalArr);
+        const cEx = canonicalizeArrayForDiff(key, exArr);
+        if (cInc !== cEx) {
+          changes.push({ label, from: `${exArr.length} data`, to: `${finalArr.length} data` });
+        }
+      }
+    });
+
+    return {
+      merged,
+      changes,
+      hasChanges: changes.length > 0,
+      status: changes.length > 0 ? 'UBAH' : 'SAMA'
+    };
   }
 
   function buildTendikLookupMaps(rowsList) {
-    const byNipNik = {};
-    const byNip = {};
-    const byNik = {};
-    const byNama = {};
-
+    const byNip = new Map();
+    const byNik = new Map();
+    const byNama = new Map();
     rowsList.forEach(item => {
-      const n = normId(item.nip);
-      const nik = normId(item.nik);
-      const nm = str(item.nama).toLowerCase();
-
-      if (n && nik) byNipNik[`${n}|${nik}`] = item;
-      if (n) byNip[n] = item;
-      if (nik) byNik[nik] = item;
-      if (nm) byNama[nm] = item;
+      if (normId(item.nip)) byNip.set(normId(item.nip), item);
+      if (normId(item.nik)) byNik.set(normId(item.nik), item);
+      if (str(item.nama)) byNama.set(str(item.nama).toLowerCase(), item);
     });
-
-    return { byNipNik, byNip, byNik, byNama };
+    return { byNip, byNik, byNama };
   }
 
   function pushToMatchedTendik(maps, rowNip, rowNik, rowNama, fieldName, objData) {
-    const n = normId(rowNip);
-    const nik = normId(rowNik);
-    const nm = str(rowNama).toLowerCase();
-
     let target = null;
-    if (n && nik && maps.byNipNik[`${n}|${nik}`]) {
-      target = maps.byNipNik[`${n}|${nik}`];
-    } else if (n && maps.byNip[n]) {
-      target = maps.byNip[n];
-    } else if (nik && maps.byNik[nik]) {
-      target = maps.byNik[nik];
-    } else if (nm && maps.byNama[nm]) {
-      target = maps.byNama[nm];
-    }
-
-    if (target) {
-      if (!Array.isArray(target[fieldName])) target[fieldName] = [];
-      target[fieldName].push(objData);
-    }
+    if (normId(rowNip) && maps.byNip.has(normId(rowNip))) target = maps.byNip.get(normId(rowNip));
+    else if (normId(rowNik) && maps.byNik.has(normId(rowNik))) target = maps.byNik.get(normId(rowNik));
+    else if (str(rowNama) && maps.byNama.has(str(rowNama).toLowerCase())) target = maps.byNama.get(str(rowNama).toLowerCase());
+    if (!target) return false;
+    if (!Array.isArray(target[fieldName])) target[fieldName] = [];
+    target[fieldName].push(objData);
+    return true;
   }
 
   // ==========================================================================
-  // 2. INJEKSI CSS MANDIRI, TAMPILAN HALAMAN & 3 MODAL ELEGAN
+  // 4. INJEKSI CSS (TEMA TERANG ORIGINAL + SINKRON PENUH TEMA RAMADHAN)
   // ==========================================================================
-  function injectStylesTendik() {
-    if (document.getElementById('siipin-tendik-pro-style')) return;
+  function injectStyles() {
+    const old = document.getElementById('siipin-tendik-pro-style');
+    if (old) old.remove();
     const style = document.createElement('style');
     style.id = 'siipin-tendik-pro-style';
     style.textContent = `
-      /* Pastikan gaya dasar tersedia walau Data Tendik dibuka sebelum Data Guru */
-      .guru-hero {
-        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #2563eb 100%);
-        color: #fff;
+      /* ========== TEMA TERANG (ORIGINAL SI IPIN) ========== */
+      .tendik-hero {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+        color: #ffffff;
         border-radius: 18px;
         padding: 22px 26px;
         box-shadow: 0 12px 30px rgba(30, 58, 138, 0.22);
       }
-      .guru-hero-icon {
+      .tendik-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(56, 189, 248, 0.30), rgba(56, 189, 248, 0) 45%);
+        pointer-events: none;
+      }
+      .tendik-hero-icon {
         width: 52px; height: 52px; border-radius: 14px;
-        background: rgba(255,255,255,0.16);
+        background: rgba(255, 255, 255, 0.16);
         backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center;
-        font-size: 1.4rem;
+        font-size: 1.4rem; color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.22);
       }
-      .guru-stat-card {
-        background: #fff;
+      .tendik-stat-card {
+        background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
         padding: 14px 18px;
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-        transition: transform .18s ease, box-shadow .18s ease;
+        transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
       }
-      .guru-stat-card:hover {
+      .tendik-stat-card:hover {
         transform: translateY(-2px);
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
       }
-      .guru-stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 600; }
-      .guru-stat-value { font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2; }
-      .guru-table-card {
-        background: #fff;
+      .tendik-stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; font-weight: 700; }
+      .tendik-stat-value { font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2; }
+      .tendik-table-card {
+        background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 18px;
         padding: 20px;
@@ -12884,7 +16296,7 @@
         background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
         color: #f8fafc !important;
         font-weight: 600;
-        font-size: 0.78rem;
+        font-size: 0.77rem;
         letter-spacing: .03em;
         text-transform: uppercase;
         padding: 13px 12px !important;
@@ -12900,192 +16312,278 @@
         color: #1e293b;
       }
       #tabelTendik tbody tr:hover td { background-color: #f8fafc !important; }
-      .tendik-tugas-pill {
-        display: inline-flex; align-items: center;
-        padding: 4px 10px; border-radius: 999px;
-        background: #f0f9ff; color: #0369a1;
-        font-weight: 600; font-size: .77rem;
-        border: 1px solid #bae6fd;
-      }
-      .guru-badge {
+      .tendik-badge {
         display: inline-block; padding: 4px 10px; border-radius: 999px;
         font-size: .74rem; font-weight: 700; letter-spacing: .02em;
       }
-      .guru-badge-pns { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
-      .guru-badge-pppk { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
-      .guru-badge-thl { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-      .guru-badge-other { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
-      .guru-aksi-btn {
+      .tendik-badge-pns   { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+      .tendik-badge-pppk  { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+      .tendik-badge-thl   { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+      .tendik-badge-other { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
+      .tendik-aksi-btn {
         width: 32px; height: 32px; padding: 0;
         display: inline-flex; align-items: center; justify-content: center;
-        border-radius: 9px; border: none; transition: all .15s ease;
+        border-radius: 9px; border: none; transition: all .15s ease; cursor: pointer;
       }
-      .guru-aksi-btn:hover { transform: translateY(-1px); filter: brightness(0.95); }
-      .guru-btn-view { background: #e0f2fe; color: #0369a1; }
-      .guru-btn-edit { background: #fef3c7; color: #b45309; }
-      .guru-btn-del  { background: #fee2e2; color: #b91c1c; }
+      .tendik-aksi-btn:hover { transform: translateY(-1px); filter: brightness(0.94); }
+      .tendik-btn-view  { background: #e0f2fe; color: #0369a1; }
+      .tendik-btn-edit  { background: #fef3c7; color: #b45309; }
+      .tendik-btn-del   { background: #fee2e2; color: #b91c1c; }
+      .tendik-btn-print { background: #e0e7ff; color: #3730a3; }
 
-      .guru-modal .modal-content {
+      /* Modal Elegan + Scroll Bersih */
+      .tendik-modal .modal-content {
         border: none; border-radius: 20px; overflow: hidden;
         box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        background: #ffffff;
       }
-      .guru-modal .modal-dialog-scrollable .modal-content {
+      .tendik-modal .modal-dialog-scrollable .modal-content {
         max-height: calc(100vh - 2rem);
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
+        display: flex; flex-direction: column; overflow: hidden;
       }
-      .guru-modal .modal-dialog-scrollable form {
-        display: flex;
-        flex-direction: column;
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow: hidden;
+      .tendik-modal .modal-dialog-scrollable form {
+        display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
       }
-      .guru-modal .modal-dialog-scrollable .modal-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow-y: auto;
-        -webkit-overflow-scrolling: touch;
+      .tendik-modal .modal-dialog-scrollable .modal-body {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
       }
-      .guru-modal .modal-header,
-      .guru-modal .modal-footer { flex-shrink: 0; }
-      .guru-modal .modal-header {
+      .tendik-modal .modal-header, .tendik-modal .modal-footer { flex-shrink: 0; }
+      .tendik-modal .modal-header {
         background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
-        color: #fff; border-bottom: none; padding: 16px 24px;
+        color: #ffffff; border-bottom: none; padding: 16px 24px;
       }
-      .guru-modal .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
-      .guru-nav-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-      .guru-nav-pills .nav-link {
-        border-radius: 10px; font-weight: 600; font-size: .79rem;
-        color: #334155; padding: 7px 12px; background: #f1f5f9;
-        border: 1px solid #e2e8f0; transition: all .15s ease;
+      .tendik-modal .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+
+      .tendik-nav-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tendik-nav-pills .nav-link {
+        border-radius: 10px; font-weight: 600; font-size: .77rem;
+        color: #334155; padding: 7px 11px;
+        background: #f1f5f9; border: 1px solid #e2e8f0;
+        transition: all .15s ease;
         display: inline-flex; align-items: center; gap: 5px;
       }
-      .guru-nav-pills .nav-link:hover { background: #e2e8f0; }
-      .guru-nav-pills .nav-link.active {
-        background: linear-gradient(135deg, #1e40af, #2563eb);
-        color: #fff; border-color: #1e40af;
-        box-shadow: 0 5px 14px rgba(37, 99, 235, 0.25);
+      .tendik-nav-pills .nav-link:hover { background: #e2e8f0; color: #0f172a; }
+      .tendik-nav-pills .nav-link.active {
+        background: linear-gradient(135deg, #1d4ed8, #0284c7);
+        color: #ffffff; border-color: #1d4ed8;
+        box-shadow: 0 5px 14px rgba(29, 78, 216, 0.24);
       }
-      .tab-count-badge {
+      .tendik-tab-count-badge {
         display: inline-flex; align-items: center; justify-content: center;
         min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
-        font-size: .68rem; font-weight: 800; background: rgba(15, 23, 42, 0.12); color: inherit;
+        font-size: .68rem; font-weight: 800;
+        background: rgba(15, 23, 42, 0.12); color: inherit;
       }
-      .guru-nav-pills .nav-link.active .tab-count-badge { background: rgba(255, 255, 255, 0.28); color: #fff; }
-      .guru-section-box {
+      .tendik-nav-pills .nav-link.active .tendik-tab-count-badge {
+        background: rgba(255, 255, 255, 0.28); color: #ffffff;
+      }
+
+      .tendik-section-box {
         background: #f8fafc; border: 1px solid #e2e8f0;
         border-radius: 14px; padding: 16px 18px; margin-bottom: 16px;
       }
-      .guru-section-title {
-        font-size: .82rem; font-weight: 800; text-transform: uppercase;
-        letter-spacing: .05em; color: #1e3a8a;
-        margin-bottom: 12px; padding-bottom: 8px;
-        border-bottom: 1px dashed #cbd5e1;
+      .tendik-section-title {
+        font-size: .81rem; font-weight: 800; text-transform: uppercase;
+        letter-spacing: .04em; color: #1d4ed8;
+        margin-bottom: 12px; padding: 7px 12px;
+        background: #eff6ff; border-left: 4px solid #1d4ed8;
+        border-radius: 9px;
         display: flex; align-items: center; gap: 8px;
       }
-      .guru-sub-divider {
+      .tendik-sub-divider {
         font-size: .74rem; font-weight: 800; text-transform: uppercase;
         letter-spacing: .05em; color: #475569;
-        margin-top: 10px; margin-bottom: 4px;
-        padding-top: 8px; border-top: 1px dashed #cbd5e1;
+        margin-top: 12px; margin-bottom: 8px;
+        padding-top: 10px; border-top: 1px dashed #cbd5e1;
       }
-      .guru-form-label { font-size: .79rem; font-weight: 600; color: #334155; margin-bottom: 4px; }
-      .guru-modal .form-control, .guru-modal .form-select {
-        border-radius: 10px; border: 1px solid #cbd5e1; font-size: .87rem; padding: 7px 11px;
+      .tendik-form-label { font-size: .78rem; font-weight: 600; color: #334155; margin-bottom: 4px; }
+      .tendik-modal .form-control, .tendik-modal .form-select {
+        border-radius: 10px; border: 1px solid #cbd5e1;
+        font-size: .86rem; padding: 7px 11px;
       }
-      .guru-modal .form-control-sm, .guru-modal .form-select-sm { font-size: .82rem; padding: 6px 10px; }
-      .guru-modal .form-control:focus, .guru-modal .form-select:focus {
+      .tendik-modal .form-control-sm, .tendik-modal .form-select-sm {
+        font-size: .81rem; padding: 6px 10px;
+      }
+      .tendik-modal .form-control:focus, .tendik-modal .form-select:focus {
         border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
       }
-      .guru-auto-field {
-        background: #eff6ff !important; border-color: #93c5fd !important;
-        color: #1e3a8a !important; font-weight: 700;
+      .tendik-auto-field {
+        background: #eff6ff !important;
+        border-color: #93c5fd !important;
+        color: #1e3a8a !important;
+        font-weight: 700;
       }
-      .dyn-item-card {
-        background: #fff; border: 1px solid #cbd5e1; border-left: 4px solid #2563eb;
-        border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;
+
+      .tendik-dyn-item-card {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-left: 4px solid #2563eb;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
         box-shadow: 0 4px 10px rgba(15, 23, 42, 0.04);
       }
-      .dyn-item-card.accent-indigo { border-left-color: #4f46e5; }
-      .dyn-item-card.accent-teal   { border-left-color: #0d9488; }
-      .dyn-item-card.accent-amber  { border-left-color: #d97706; }
-      .dyn-item-card.accent-rose   { border-left-color: #e11d48; }
-      .dyn-item-card.accent-violet { border-left-color: #7c3aed; }
-      .dyn-item-card.accent-emerald{ border-left-color: #059669; }
-      .dyn-empty-info {
-        background: #fff; border: 1px dashed #cbd5e1; border-radius: 10px;
-        padding: 18px; text-align: center; color: #64748b; font-size: .85rem;
+      .tendik-dyn-item-card.accent-indigo  { border-left-color: #4f46e5; }
+      .tendik-dyn-item-card.accent-teal    { border-left-color: #0d9488; }
+      .tendik-dyn-item-card.accent-amber   { border-left-color: #d97706; }
+      .tendik-dyn-item-card.accent-rose    { border-left-color: #e11d48; }
+      .tendik-dyn-item-card.accent-violet  { border-left-color: #7c3aed; }
+      .tendik-dyn-item-card.accent-emerald { border-left-color: #059669; }
+      .tendik-dyn-item-card.accent-cyan    { border-left-color: #0891b2; }
+      .tendik-dyn-empty-info {
+        background: #ffffff; border: 1px dashed #cbd5e1;
+        border-radius: 10px; padding: 18px; text-align: center;
+        color: #64748b; font-size: .84rem;
       }
-      .profil-banner {
-        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0284c7 100%);
-        color: #fff; padding: 22px 24px; border-radius: 16px; position: relative; overflow: hidden;
+
+      /* Profil Viewer */
+      .tendik-profil-banner {
+        background: linear-gradient(128deg, #0f172a 0%, #1e3a8a 58%, #0284c7 100%);
+        color: #ffffff; padding: 22px 24px; border-radius: 18px;
+        position: relative; overflow: hidden;
       }
-      .profil-avatar {
-        width: 75px; height: 100px; aspect-ratio: 3 / 4;
-        border-radius: 50%;
-        background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.6);
+      .tendik-profil-banner::before {
+        content: ''; position: absolute; top: -60px; right: -40px;
+        width: 220px; height: 220px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.34), rgba(56, 189, 248, 0) 70%);
+        pointer-events: none;
+      }
+      .tendik-profil-avatar {
+        width: 84px; height: 112px; aspect-ratio: 3 / 4;
+        border-radius: 15px;
+        background: rgba(255, 255, 255, 0.18); border: 3px solid rgba(255, 255, 255, 0.58);
         display: flex; align-items: center; justify-content: center;
-        font-size: 1.65rem; font-weight: 800; color: #fff;
+        font-size: 1.75rem; font-weight: 800; color: #ffffff;
         flex-shrink: 0; overflow: hidden;
       }
-      .profil-avatar img {
-        width: 100%; height: 100%;
-        object-fit: cover; object-position: center top; display: block;
-      }
-      .foto-preview-box {
+      .tendik-profil-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+      .tendik-foto-preview-box {
         width: 90px; height: 120px; aspect-ratio: 3 / 4;
-        border-radius: 50%;
+        border-radius: 14px;
         background: #e2e8f0; border: 2px dashed #94a3b8;
         display: flex; align-items: center; justify-content: center;
         overflow: hidden; flex-shrink: 0;
       }
-      .foto-preview-box img {
-        width: 100%; height: 100%;
-        object-fit: cover; object-position: center top; display: block;
+      .tendik-foto-preview-box img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
+      .tendik-profil-mini-stat {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 12px; padding: 8px 13px; min-width: 132px;
+        backdrop-filter: blur(6px);
       }
-      .profil-info-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-      .profil-info-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 11px; padding: 9px 13px; }
-      .profil-info-item .k { font-size: .71rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
-      .profil-info-item .v { font-size: .88rem; color: #0f172a; font-weight: 600; margin-top: 2px; word-break: break-word; }
-      .profil-sub-table thead th {
-        background: #e2e8f0; color: #0f172a; font-size: .74rem;
+      .tendik-profil-mini-stat .lbl { font-size: .66rem; text-transform: uppercase; letter-spacing: .04em; opacity: .85; font-weight: 700; }
+      .tendik-profil-mini-stat .val { font-size: .90rem; font-weight: 800; margin-top: 2px; }
+      .tendik-profil-mini-stat .sub { font-size: .70rem; opacity: .9; }
+
+      .tendik-profil-info-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 10px;
+      }
+      .tendik-profil-info-item {
+        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 11px; padding: 9px 13px;
+      }
+      .tendik-profil-info-item .k { font-size: .70rem; color: #64748b; text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
+      .tendik-profil-info-item .v { font-size: .87rem; color: #0f172a; font-weight: 600; margin-top: 2px; word-break: break-word; }
+      .tendik-profil-sub-table thead th {
+        background: #e2e8f0; color: #0f172a; font-size: .73rem;
         text-transform: uppercase; letter-spacing: .02em; font-weight: 700;
         vertical-align: middle; white-space: nowrap;
       }
-      .profil-sub-table tbody td { font-size: .8rem; vertical-align: middle; }
-      .impor-dropzone {
+      .tendik-profil-sub-table tbody td { font-size: .80rem; vertical-align: middle; }
+
+      .tendik-tab-savebar {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+        margin-top: 14px; padding: 11px 16px;
+        background: #ffffff; border: 1px dashed #93c5fd; border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      }
+      .tendik-tab-save-status { font-size: 0.78rem; color: #64748b; display: inline-flex; align-items: center; gap: 6px; }
+      .tendik-tab-save-status.saved { color: #15803d; font-weight: 600; }
+
+      .tendik-impor-dropzone {
         border: 2px dashed #93c5fd; border-radius: 16px;
         background: #f8fafc; padding: 26px 20px; text-align: center;
         transition: all .2s ease; cursor: pointer;
       }
-      .impor-dropzone:hover { background: #eff6ff; border-color: #2563eb; }
+      .tendik-impor-dropzone:hover { background: #eff6ff; border-color: #2563eb; }
       .badge-impor-update { background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-weight: 700; }
       .badge-impor-baru   { background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-weight: 700; }
+
+      /* ========== SINKRON TEMA RAMADHAN GLOBAL ========== */
+      body.siipin-theme-ramadhan .tendik-hero,
+      body.siipin-theme-ramadhan .tendik-profil-banner {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 52%, #0f766e 100%) !important;
+        border: 1px solid rgba(212, 175, 55, 0.48) !important;
+        box-shadow: 0 12px 30px rgba(6, 78, 59, 0.28) !important;
+      }
+      body.siipin-theme-ramadhan .tendik-hero::before {
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(250, 204, 21, 0.28), rgba(250, 204, 21, 0) 45%) !important;
+      }
+      body.siipin-theme-ramadhan .tendik-hero-icon {
+        background: rgba(212, 175, 55, 0.18) !important;
+        border-color: rgba(250, 204, 21, 0.42) !important;
+        color: #fef08a !important;
+      }
+      body.siipin-theme-ramadhan .tendik-stat-card,
+      body.siipin-theme-ramadhan .tendik-table-card {
+        border-color: rgba(16, 185, 129, 0.25) !important;
+      }
+      body.siipin-theme-ramadhan #tabelTendik thead th {
+        background: linear-gradient(180deg, #064e3b 0%, #022c22 100%) !important;
+        color: #fef9c3 !important;
+      }
+      body.siipin-theme-ramadhan #tabelTendik tbody tr:hover td { background-color: #ecfdf5 !important; }
+      body.siipin-theme-ramadhan .tendik-modal .modal-header {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 58%, #0f766e 100%) !important;
+        border-bottom: 1px solid rgba(212, 175, 55, 0.45) !important;
+      }
+      body.siipin-theme-ramadhan .tendik-nav-pills .nav-link.active {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        color: #fef9c3 !important;
+        border-color: #065f46 !important;
+      }
+      body.siipin-theme-ramadhan .tendik-section-title {
+        color: #065f46 !important;
+        background: #ecfdf5 !important;
+        border-left-color: #047857 !important;
+      }
+      body.siipin-theme-ramadhan .tendik-auto-field {
+        background: #ecfdf5 !important;
+        border-color: #6ee7b7 !important;
+        color: #065f46 !important;
+      }
+      body.siipin-theme-ramadhan .tendik-profil-sub-table thead th {
+        background: #d1fae5 !important;
+        color: #064e3b !important;
+      }
+      body.siipin-theme-ramadhan .tendik-tab-savebar,
+      body.siipin-theme-ramadhan .tendik-impor-dropzone {
+        background: #f0fdf4 !important;
+        border-color: #6ee7b7 !important;
+      }
     `;
     document.head.appendChild(style);
   }
 
+  // ==========================================================================
+  // 5. BANGUN UI HALAMAN TENDIK (7 KOLOM) & MODAL 12 TAB TERISOLASI PENUH
+  // ==========================================================================
   function upgradePageTendikUI() {
     const page = document.getElementById('page-tendik');
-    if (!page || page.dataset.upgraded === 'true') return;
-    page.dataset.upgraded = 'true';
+    if (!page || page.dataset.upgraded === 'v3.4') return;
+    page.dataset.upgraded = 'v3.4';
 
     page.innerHTML = `
-      <div class="guru-hero mb-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="tendik-hero mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 position-relative">
           <div class="d-flex align-items-center gap-3">
-            <div class="guru-hero-icon"><i class="fas fa-users-cog"></i></div>
+            <div class="tendik-hero-icon"><i class="fas fa-user-cog"></i></div>
             <div>
               <h4 class="fw-bold mb-1">Manajemen Data Tendik</h4>
-              <div class="small" style="opacity:.88;">Basis data tenaga kependidikan, tugas, riwayat karir, prestasi, karya, diklat &amp; keluarga terintegrasi Cloud Firestore</div>
+              <div class="small" style="opacity:.90;">Basis data Tenaga Kependidikan 12 tab (Identitas, Kepegawaian, Tugas Sebagai, Riwayat Lengkap &amp; Keluarga) sinkron 2 arah Profil Pro</div>
             </div>
           </div>
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-light btn-sm rounded-pill px-3 fw-semibold text-primary" onclick="downloadTemplateTendik()">
-              <i class="fas fa-file-download me-1"></i> Template Excel
-            </button>
             <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold" onclick="bukaModalImporTendik()">
               <i class="fas fa-file-excel me-1"></i> Impor Excel
             </button>
@@ -13098,49 +16596,43 @@
 
       <div class="row g-3 mb-3">
         <div class="col-6 col-md-3">
-          <div class="guru-stat-card">
-            <div class="guru-stat-label">Total Tendik</div>
-            <div class="guru-stat-value" id="stat-tendik-total">0</div>
+          <div class="tendik-stat-card">
+            <div class="tendik-stat-label">Total Tendik</div>
+            <div class="tendik-stat-value" id="stat-tendik-total">0</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
-          <div class="guru-stat-card">
-            <div class="guru-stat-label">Status PNS</div>
-            <div class="guru-stat-value text-success" id="stat-tendik-pns">0</div>
+          <div class="tendik-stat-card">
+            <div class="tendik-stat-label">Status PNS</div>
+            <div class="tendik-stat-value text-success" id="stat-tendik-pns">0</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
-          <div class="guru-stat-card">
-            <div class="guru-stat-label">Status PPPK</div>
-            <div class="guru-stat-value text-primary" id="stat-tendik-pppk">0</div>
+          <div class="tendik-stat-card">
+            <div class="tendik-stat-label">Status PPPK</div>
+            <div class="tendik-stat-value text-primary" id="stat-tendik-pppk">0</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
-          <div class="guru-stat-card">
-            <div class="guru-stat-label">THL / Lainnya</div>
-            <div class="guru-stat-value text-warning" id="stat-tendik-lain">0</div>
+          <div class="tendik-stat-card">
+            <div class="tendik-stat-label">THL / Lainnya</div>
+            <div class="tendik-stat-value text-warning" id="stat-tendik-lain">0</div>
           </div>
         </div>
       </div>
 
-      <div class="guru-table-card">
+      <div class="tendik-table-card">
         <div class="table-responsive">
           <table id="tabelTendik" class="table table-hover align-middle text-nowrap" style="width:100%">
             <thead>
               <tr>
-                <th>No</th>
+                <th style="width:46px;">No</th>
                 <th>Nama Lengkap</th>
                 <th>NIP</th>
-                <th>NIK</th>
-                <th>Pangkat</th>
-                <th>Golru</th>
-                <th>TMT Pangkat Terakhir</th>
                 <th>Jabatan</th>
                 <th>Tugas Sebagai</th>
-                <th>Email</th>
-                <th>No HP</th>
                 <th>Status</th>
-                <th class="text-center">Aksi</th>
+                <th class="text-center" style="width:150px;">Aksi</th>
               </tr>
             </thead>
             <tbody id="body-tabel-tendik"></tbody>
@@ -13150,465 +16642,344 @@
     `;
   }
 
-  function injectModalsTendik() {
-    if (document.getElementById('modalTendikPro')) return;
+  function injectModals() {
+    // Jika ketiga modal sudah terpasang di DOM, JANGAN dihapus/dibuat ulang!
+    if (
+      document.getElementById('modalTendikPro') &&
+      document.getElementById('modalProfilTendikPro') &&
+      document.getElementById('modalImporTendikPro')
+    ) {
+      return;
+    }
+
+    ['modalTendikPro', 'modalProfilTendikPro', 'modalImporTendikPro'].forEach(id => {
+      const old = document.getElementById(id);
+      if (old) old.remove();
+    });
 
     const wrapper = document.createElement('div');
+    // ... (biarkan seluruh isi HTML modal di bawahnya tetap sama)
     wrapper.innerHTML = `
-      <!-- 1. MODAL TAMBAH / EDIT DATA TENDIK (9 TAB) -->
-      <div class="modal fade guru-modal" id="modalTendikPro" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+      <!-- 1. MODAL TAMBAH / EDIT DATA TENDIK (12 TAB SINKRON PROFIL PRO v2.3) -->
+      <div class="modal fade tendik-modal" id="modalTendikPro" tabindex="-1" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
               <div>
-                <h5 class="modal-title fw-bold mb-0" id="modalTendikProTitle"><i class="fas fa-user-cog me-2"></i>Tambah Data Tendik</h5>
-                <small style="opacity:.85;">Lengkapi identitas, kepegawaian, tugas, riwayat pendidikan, pekerjaan, prestasi, penghargaan, karya, diklat &amp; keluarga</small>
+                <h5 class="modal-title fw-bold mb-0" id="modalTendikProTitle">
+                  <i class="fas fa-user-edit me-2"></i>Form Data Tendik (Sinkron 12 Tab)
+                </h5>
+                <div class="small" style="opacity:.85;">Perubahan langsung tersinkron ke Cloud Firestore &amp; Modul Profil Tendik</div>
               </div>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <form id="formTendikPro" autocomplete="off" novalidate>
+            <form id="formTendikPro" onsubmit="simpanDataTendikForm(event)">
               <input type="hidden" id="tendik-doc-id">
               <input type="hidden" id="tendik-nip-lama">
+              <input type="hidden" id="tendik-foto-data">
 
-              <div class="modal-body p-4">
-                <ul class="nav nav-pills guru-nav-pills mb-4" id="tendikFormTabs" role="tablist">
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="tab-td-identitas-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-identitas" type="button" role="tab">
-                      <i class="fas fa-id-card"></i> 1. Identitas &amp; Alamat
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-kepegawaian-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-kepegawaian" type="button" role="tab">
-                      <i class="fas fa-briefcase"></i> 2. Kepegawaian
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-pendidikan-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-pendidikan" type="button" role="tab">
-                      <i class="fas fa-graduation-cap"></i> 3. Riwayat Pendidikan <span class="tab-count-badge" id="badge-td-cnt-pendidikan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-pekerjaan-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-pekerjaan" type="button" role="tab">
-                      <i class="fas fa-building"></i> 4. Riwayat Pekerjaan <span class="tab-count-badge" id="badge-td-cnt-pekerjaan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-prestasi-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-prestasi" type="button" role="tab">
-                      <i class="fas fa-trophy"></i> 5. Riwayat Prestasi <span class="tab-count-badge" id="badge-td-cnt-prestasi">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-penghargaan-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-penghargaan" type="button" role="tab">
-                      <i class="fas fa-medal"></i> 6. Riwayat Penghargaan <span class="tab-count-badge" id="badge-td-cnt-penghargaan">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-karya-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-karya" type="button" role="tab">
-                      <i class="fas fa-book-open"></i> 7. Hasil Karya <span class="tab-count-badge" id="badge-td-cnt-karya">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-diklat-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-diklat" type="button" role="tab">
-                      <i class="fas fa-chalkboard"></i> 8. Diklat / Seminar <span class="tab-count-badge" id="badge-td-cnt-diklat">0</span>
-                    </button>
-                  </li>
-                  <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-td-keluarga-btn" data-bs-toggle="pill" data-bs-target="#tab-tendik-keluarga" type="button" role="tab">
-                      <i class="fas fa-users"></i> 9. Data Keluarga <span class="tab-count-badge" id="badge-td-cnt-anak">0</span>
-                    </button>
-                  </li>
+              <div class="modal-body p-3 p-md-4">
+                <ul class="nav nav-pills tendik-nav-pills mb-3" id="tendikFormTabs" role="tablist">
+                  <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tendik-tab-identitas" type="button"><i class="fas fa-id-card"></i> 1. Identitas</button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-kepegawaian" type="button"><i class="fas fa-user-cog"></i> 2. Kepegawaian</button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-pendidikan" type="button"><i class="fas fa-graduation-cap"></i> 3. Pendidikan <span class="tendik-tab-count-badge" id="tendik-badge-cnt-pendidikan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-pekerjaan" type="button"><i class="fas fa-briefcase"></i> 4. Kepangkatan <span class="tendik-tab-count-badge" id="tendik-badge-cnt-pekerjaan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-kgb" type="button"><i class="fas fa-money-bill-wave"></i> 5. Gaji Berkala <span class="tendik-tab-count-badge" id="tendik-badge-cnt-kgb">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-jabatan" type="button"><i class="fas fa-sitemap"></i> 6. Jabatan <span class="tendik-tab-count-badge" id="tendik-badge-cnt-jabatan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-mutasi" type="button"><i class="fas fa-exchange-alt"></i> 7. Mutasi <span class="tendik-tab-count-badge" id="tendik-badge-cnt-mutasi">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-prestasi" type="button"><i class="fas fa-trophy"></i> 8. Prestasi <span class="tendik-tab-count-badge" id="tendik-badge-cnt-prestasi">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-penghargaan" type="button"><i class="fas fa-award"></i> 9. Penghargaan <span class="tendik-tab-count-badge" id="tendik-badge-cnt-penghargaan">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-karya" type="button"><i class="fas fa-book-open"></i> 10. Hasil Karya <span class="tendik-tab-count-badge" id="tendik-badge-cnt-karya">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-diklat" type="button"><i class="fas fa-certificate"></i> 11. Diklat <span class="tendik-tab-count-badge" id="tendik-badge-cnt-diklat">0</span></button></li>
+                  <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tendik-tab-keluarga" type="button"><i class="fas fa-users"></i> 12. Keluarga <span class="tendik-tab-count-badge" id="tendik-badge-cnt-anak">0</span></button></li>
                 </ul>
 
-                <div class="tab-content">
-                  <!-- TAB 1: IDENTITAS & ALAMAT (TANPA KODE GURU) -->
-                  <div class="tab-pane fade show active" id="tab-tendik-identitas" role="tabpanel">
-                    <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-user"></i> Identitas Utama</div>
-                      <div class="d-flex flex-wrap align-items-center gap-3 mb-3 pb-3" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="foto-preview-box" id="tendik-foto-preview">
-                          <i class="fas fa-user fa-2x text-secondary opacity-50"></i>
+                <div class="tab-content" id="tendikFormTabsContent">
+                  <!-- TAB 1: IDENTITAS & ALAMAT -->
+                  <div class="tab-pane fade show active" id="tendik-tab-identitas">
+                    <div class="tendik-section-box">
+                      <div class="tendik-section-title"><i class="fas fa-camera"></i> Pas Foto Resmi (3x4)</div>
+                      <div class="d-flex flex-wrap align-items-center gap-3">
+                        <div class="tendik-foto-preview-box" id="tendik-foto-preview">
+                          <div class="text-center text-muted small px-2"><i class="fas fa-user fa-2x mb-1 d-block opacity-50"></i>3x4</div>
                         </div>
-                        <div>
-                          <label class="guru-form-label d-block mb-1">Foto Profil (Rasio 3×4)</label>
-                          <input type="hidden" id="tendik-foto-data">
-                          <input type="file" id="tendik-foto-input" accept="image/jpeg,image/png,image/webp" class="d-none">
-                          <div class="d-flex flex-wrap gap-2">
-                            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="document.getElementById('tendik-foto-input').click()">
-                              <i class="fas fa-camera me-1"></i> Pilih Foto
-                            </button>
-                            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 d-none" id="btn-tendik-hapus-foto">
-                              <i class="fas fa-trash-alt me-1"></i> Hapus Foto
+                        <div class="flex-grow-1">
+                          <div class="d-flex flex-wrap gap-2 mb-1">
+                            <label class="btn btn-sm btn-primary rounded-pill px-3 mb-0" style="cursor:pointer;">
+                              <i class="fas fa-upload me-1"></i> Pilih Foto 3x4
+                              <input type="file" id="tendik-foto-file" accept="image/*" class="d-none">
+                            </label>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" onclick="hapusFotoFormTendik()">
+                              <i class="fas fa-trash me-1"></i> Hapus Foto
                             </button>
                           </div>
-                          <div class="form-text mt-1">Format JPG/PNG/WEBP (maks. 5 MB), otomatis dipotong rasio 3:4.</div>
-                        </div>
-                      </div>
-                      <div class="row g-3">
-                        <div class="col-md-7">
-                          <label class="guru-form-label">Nama Lengkap <span class="text-danger">*</span></label>
-                          <input type="text" class="form-control" id="tendik-nama" required>
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Jenis Kelamin</label>
-                          <select class="form-select" id="tendik-jk">
-                            <option value="">-- Pilih --</option>
-                            <option value="L">Laki-laki</option>
-                            <option value="P">Perempuan</option>
-                          </select>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Agama</label>
-                          <select class="form-select" id="tendik-agama">
-                            <option value="">-- Pilih --</option>
-                            <option value="Islam">Islam</option>
-                            <option value="Kristen">Kristen</option>
-                            <option value="Katolik">Katolik</option>
-                            <option value="Hindu">Hindu</option>
-                            <option value="Buddha">Buddha</option>
-                            <option value="Konghucu">Konghucu</option>
-                          </select>
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NIP</label>
-                          <input type="text" class="form-control" id="tendik-nip">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NIK</label>
-                          <input type="text" class="form-control" id="tendik-nik">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">NPWP</label>
-                          <input type="text" class="form-control" id="tendik-npwp">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">NUPTK</label>
-                          <input type="text" class="form-control" id="tendik-nuptk">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">No. Seri Karpeg</label>
-                          <input type="text" class="form-control" id="tendik-no-seri-karpeg">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="tendik-tempat-lahir">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="tendik-tgl-lahir">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Kebangsaan</label>
-                          <input type="text" class="form-control" id="tendik-kebangsaan">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Email</label>
-                          <input type="email" class="form-control" id="tendik-email">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">No HP</label>
-                          <input type="text" class="form-control" id="tendik-nohp">
+                          <div class="small text-muted" id="tendik-foto-info">Belum ada foto. Pilih JPG/PNG, otomatis crop 3x4 &amp; kompres.</div>
                         </div>
                       </div>
                     </div>
 
-                    <div class="guru-section-box mb-0">
-                      <div class="guru-section-title"><i class="fas fa-map-marker-alt"></i> Alamat Tempat Tinggal</div>
-                      <div class="row g-3">
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Dusun</label>
-                          <input type="text" class="form-control" id="tendik-dusun">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">RT</label>
-                          <input type="text" class="form-control" id="tendik-rt">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">RW</label>
-                          <input type="text" class="form-control" id="tendik-rw">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Desa</label>
-                          <input type="text" class="form-control" id="tendik-desa">
+                    <div class="tendik-section-box">
+                      <div class="tendik-section-title"><i class="fas fa-id-card"></i> Data Identitas Pegawai</div>
+                      <div class="row g-2">
+                        <div class="col-md-6">
+                          <label class="tendik-form-label">Nama Lengkap <span class="text-danger">*</span></label>
+                          <input type="text" class="form-control" id="td-nama" required placeholder="Nama lengkap beserta gelar">
                         </div>
                         <div class="col-md-6">
-                          <label class="guru-form-label">Kecamatan</label>
-                          <input type="text" class="form-control" id="tendik-kecamatan">
+                          <label class="tendik-form-label">NIP</label>
+                          <input type="text" class="form-control" id="td-nip" placeholder="Nomor Induk Pegawai (18 digit)">
                         </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Kabupaten</label>
-                          <input type="text" class="form-control" id="tendik-kabupaten">
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">NIK</label>
+                          <input type="text" class="form-control" id="td-nik" placeholder="16 digit NIK">
                         </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">NPWP</label>
+                          <input type="text" class="form-control" id="td-npwp">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">NUPTK</label>
+                          <input type="text" class="form-control" id="td-nuptk">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">No. Seri Karpeg</label>
+                          <input type="text" class="form-control" id="td-noSeriKarpeg">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">No. Karis / Karsu</label>
+                          <input type="text" class="form-control" id="td-noKarisKarsu">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Jenis Kelamin</label>
+                          <select class="form-select" id="td-jk">
+                            <option value="">-- Pilih --</option>
+                            <option value="Laki-laki">Laki-laki</option>
+                            <option value="Perempuan">Perempuan</option>
+                          </select>
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Tempat Lahir</label>
+                          <input type="text" class="form-control" id="td-tempatLahir">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Tanggal Lahir</label>
+                          <input type="date" class="form-control" id="td-tanggalLahir">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Agama</label>
+                          <select class="form-select" id="td-agama">${buildSelectOptions(AGAMA_OPTS, '')}</select>
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Kebangsaan</label>
+                          <input type="text" class="form-control" id="td-kebangsaan" value="Indonesia">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">Email</label>
+                          <input type="email" class="form-control" id="td-email">
+                        </div>
+                        <div class="col-md-4">
+                          <label class="tendik-form-label">No. HP / WhatsApp</label>
+                          <input type="text" class="form-control" id="td-noHp">
+                        </div>
+                      </div>
+
+                      <div class="tendik-sub-divider">Alamat Tempat Tinggal</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="tendik-form-label">Dusun</label><input type="text" class="form-control" id="td-dusun"></div>
+                        <div class="col-md-2"><label class="tendik-form-label">RT</label><input type="text" class="form-control" id="td-rt"></div>
+                        <div class="col-md-2"><label class="tendik-form-label">RW</label><input type="text" class="form-control" id="td-rw"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Desa / Kelurahan</label><input type="text" class="form-control" id="td-desa"></div>
+                        <div class="col-md-6"><label class="tendik-form-label">Kecamatan</label><input type="text" class="form-control" id="td-kecamatan"></div>
+                        <div class="col-md-6"><label class="tendik-form-label">Kabupaten / Kota</label><input type="text" class="form-control" id="td-kabupaten"></div>
                       </div>
                     </div>
                   </div>
 
-                  <!-- TAB 2: KEPEGAWAIAN & PENGGAJIAN (+ TUGAS SEBAGAI DI KANAN JABATAN) -->
-                  <div class="tab-pane fade" id="tab-tendik-kepegawaian" role="tabpanel">
-                    <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-award"></i> Pangkat, Jabatan, Tugas &amp; Status</div>
-                      <div class="row g-3">
+                  <!-- TAB 2: KEPEGAWAIAN & PENGGAJIAN -->
+                  <div class="tab-pane fade" id="tendik-tab-kepegawaian">
+                    <div class="tendik-section-box">
+                      <div class="tendik-section-title"><i class="fas fa-user-cog"></i> Status Kepegawaian &amp; Penugasan</div>
+                      <div class="row g-2">
                         <div class="col-md-4">
-                          <label class="guru-form-label">Pangkat</label>
-                          <input type="text" class="form-control" id="tendik-pangkat">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Golru</label>
-                          <input type="text" class="form-control" id="tendik-golru">
+                          <label class="tendik-form-label">Status Kepegawaian</label>
+                          <select class="form-select" id="td-status">${buildSelectOptions(STATUS_KEPEGAWAIAN_OPTS, '')}</select>
                         </div>
                         <div class="col-md-4">
-                          <label class="guru-form-label">TMT Pangkat Terakhir</label>
-                          <input type="date" class="form-control" id="tendik-tmt-pangkat">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Jabatan</label>
-                          <input type="text" class="form-control" id="tendik-jabatan">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Tugas Sebagai</label>
-                          <input type="text" class="form-control" id="tendik-tugas-sebagai">
+                          <label class="tendik-form-label">Jabatan</label>
+                          <input type="text" class="form-control" id="td-jabatan" placeholder="Contoh: Pengadministrasi Perkantoran">
                         </div>
                         <div class="col-md-4">
-                          <label class="guru-form-label">Status Kepegawaian</label>
-                          <select class="form-select" id="tendik-status-select">
-                            <option value="">-- Pilih --</option>
-                            <option value="PNS">PNS</option>
-                            <option value="PPPK">PPPK</option>
-                            <option value="THL">THL</option>
-                            <option value="Lainnya">Lainnya (Tulis Sendiri)</option>
-                          </select>
+                          <label class="tendik-form-label">Tugas Sebagai</label>
+                          <input type="text" class="form-control" id="td-tugasSebagai" placeholder="Contoh: Staf TU / Operator / Penjaga Sekolah">
                         </div>
-                        <div class="col-md-4 d-none" id="wrap-tendik-status-lainnya">
-                          <label class="guru-form-label">Tulis Status Lainnya</label>
-                          <input type="text" class="form-control" id="tendik-status-lainnya">
+                        <div class="col-md-4 d-none" id="td-wrap-status-lainnya">
+                          <label class="tendik-form-label">Keterangan Status Lainnya</label>
+                          <input type="text" class="form-control" id="td-statusLainnya" placeholder="Sebutkan status kepegawaian">
                         </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">TMT Capeg</label>
-                          <input type="date" class="form-control" id="tendik-tmt-capeg">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">TMT SK Berkala Terakhir</label>
-                          <input type="date" class="form-control" id="tendik-tmt-berkala">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Tahun Sertifikasi</label>
-                          <input type="number" min="1980" max="2100" class="form-control" id="tendik-tahun-sertifikasi">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">SK Terakhir Yang Dimiliki</label>
-                          <input type="text" class="form-control" id="tendik-sk-terakhir">
-                        </div>
-                        <div class="col-md-6">
-                          <label class="guru-form-label">Digaji Menurut (PP/SK)</label>
-                          <input type="text" class="form-control" id="tendik-digaji-menurut">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Gaji Pokok</label>
-                          <input type="number" min="0" class="form-control" id="tendik-gaji-pokok">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Besarnya Penghasilan</label>
-                          <input type="number" min="0" class="form-control" id="tendik-penghasilan">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggungan Keluarga</label>
-                          <input type="text" class="form-control" id="tendik-tanggungan">
-                        </div>
+                        <div class="col-md-4"><label class="tendik-form-label">Pangkat</label><input type="text" class="form-control" id="td-pangkat"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Golru</label><input type="text" class="form-control" id="td-golru" placeholder="Contoh: III/a atau VII"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">TMT Pangkat Terakhir</label><input type="date" class="form-control" id="td-tmtPangkat"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">TMT Capeg</label><input type="date" class="form-control" id="td-tmtCapeg"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">TMT SK Berkala Terakhir</label><input type="date" class="form-control" id="td-tmtSkBerkala"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tahun Sertifikasi</label><input type="text" class="form-control" id="td-tahunSertifikasi" placeholder="Opsional"></div>
                       </div>
-                    </div>
 
-                    <div class="guru-section-box mb-0">
-                      <div class="guru-section-title"><i class="fas fa-clock"></i> Masa Kerja &amp; Batas Usia Pensiun (Otomatis)</div>
-                      <div class="row g-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Golongan (Tahun)</label>
-                          <input type="number" min="0" class="form-control" id="tendik-mkg-tahun">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Golongan (Bulan)</label>
-                          <input type="number" min="0" max="11" class="form-control" id="tendik-mkg-bulan">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja CPNS (Tahun)</label>
-                          <input type="number" min="0" class="form-control" id="tendik-mkcpns-tahun">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja CPNS (Bulan)</label>
-                          <input type="number" min="0" max="11" class="form-control" id="tendik-mkcpns-bulan">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Keseluruhan (Tahun)</label>
-                          <input type="text" class="form-control guru-auto-field" id="tendik-mktotal-tahun" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Masa Kerja Keseluruhan (Bulan)</label>
-                          <input type="text" class="form-control guru-auto-field" id="tendik-mktotal-bulan" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Batas Usia Pensiun (Bulan)</label>
-                          <input type="text" class="form-control guru-auto-field" id="tendik-bup-bulan" readonly>
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Batas Usia Pensiun (Tahun)</label>
-                          <input type="text" class="form-control guru-auto-field" id="tendik-bup-tahun" readonly>
-                        </div>
+                      <div class="tendik-sub-divider">Penggajian &amp; SK Terakhir</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="tendik-form-label">Digaji Menurut (PP/SK)</label><input type="text" class="form-control" id="td-digajiMenurut"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Gaji Pokok</label><input type="text" class="form-control" id="td-gajiPokok"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Besarnya Penghasilan</label><input type="text" class="form-control" id="td-besarPenghasilan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tanggungan Keluarga</label><input type="text" class="form-control" id="td-tanggunganKeluarga"></div>
+                        <div class="col-md-8"><label class="tendik-form-label">SK Terakhir Yang Dimiliki</label><input type="text" class="form-control" id="td-skTerakhir"></div>
+                      </div>
+
+                      <div class="tendik-sub-divider">Masa Kerja &amp; Batas Usia Pensiun (BUP 58 Tahun)</div>
+                      <div class="row g-2">
+                        <div class="col-md-3"><label class="tendik-form-label">MK Golongan (Tahun)</label><input type="number" min="0" class="form-control" id="td-mkGolonganTahun"></div>
+                        <div class="col-md-3"><label class="tendik-form-label">MK Golongan (Bulan)</label><input type="number" min="0" max="11" class="form-control" id="td-mkGolonganBulan"></div>
+                        <div class="col-md-3"><label class="tendik-form-label">MK CPNS (Tahun)</label><input type="number" min="0" class="form-control" id="td-mkCpnsTahun"></div>
+                        <div class="col-md-3"><label class="tendik-form-label">MK CPNS (Bulan)</label><input type="number" min="0" max="11" class="form-control" id="td-mkCpnsBulan"></div>
+                        <div class="col-md-3"><label class="tendik-form-label">MK Keseluruhan (Tahun) <span class="badge bg-info-subtle text-primary">Auto</span></label><input type="number" class="form-control tendik-auto-field" id="td-mkKeseluruhanTahun" readonly></div>
+                        <div class="col-md-3"><label class="tendik-form-label">MK Keseluruhan (Bulan) <span class="badge bg-info-subtle text-primary">Auto</span></label><input type="number" class="form-control tendik-auto-field" id="td-mkKeseluruhanBulan" readonly></div>
+                        <div class="col-md-3"><label class="tendik-form-label">BUP (Bulan) <span class="badge bg-info-subtle text-primary">Auto</span></label><input type="text" class="form-control tendik-auto-field" id="td-bupBulan" readonly></div>
+                        <div class="col-md-3"><label class="tendik-form-label">BUP (Tahun) <span class="badge bg-info-subtle text-primary">Auto</span></label><input type="text" class="form-control tendik-auto-field" id="td-bupTahun" readonly></div>
                       </div>
                     </div>
                   </div>
 
                   <!-- TAB 3: RIWAYAT PENDIDIKAN -->
-                  <div class="tab-pane fade" id="tab-tendik-pendidikan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-graduation-cap me-1"></i> Riwayat Pendidikan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-pendidikan">
-                          <i class="fas fa-plus me-1"></i> Tambah Pendidikan
-                        </button>
+                  <div class="tab-pane fade" id="tendik-tab-pendidikan">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-graduation-cap"></i> Riwayat Pendidikan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPendidikanTendik()"><i class="fas fa-plus me-1"></i> Tambah Pendidikan</button>
                       </div>
-                      <div id="container-td-riwayat-pendidikan">
-                        <div class="dyn-empty-info" id="empty-td-pendidikan-info">Belum ada riwayat pendidikan. Klik "Tambah Pendidikan" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-pendidikan" class="tendik-dyn-empty-info">Belum ada riwayat pendidikan. Klik <b>Tambah Pendidikan</b> untuk menambahkan.</div>
+                      <div id="tendik-list-pendidikan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 4: RIWAYAT PEKERJAAN -->
-                  <div class="tab-pane fade" id="tab-tendik-pekerjaan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-building me-1"></i> Riwayat Pekerjaan / Kepangkatan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-pekerjaan">
-                          <i class="fas fa-plus me-1"></i> Tambah Pekerjaan
-                        </button>
+                  <!-- TAB 4: RIWAYAT KEPANGKATAN -->
+                  <div class="tab-pane fade" id="tendik-tab-pekerjaan">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-briefcase"></i> Riwayat Kepangkatan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPekerjaanTendik()"><i class="fas fa-plus me-1"></i> Tambah Kepangkatan</button>
                       </div>
-                      <div id="container-td-riwayat-pekerjaan">
-                        <div class="dyn-empty-info" id="empty-td-pekerjaan-info">Belum ada riwayat pekerjaan. Klik "Tambah Pekerjaan" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-pekerjaan" class="tendik-dyn-empty-info">Belum ada riwayat kepangkatan. Klik <b>Tambah Kepangkatan</b> untuk menambahkan.</div>
+                      <div id="tendik-list-pekerjaan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 5: RIWAYAT PRESTASI -->
-                  <div class="tab-pane fade" id="tab-tendik-prestasi" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-trophy me-1"></i> Riwayat Prestasi</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-prestasi">
-                          <i class="fas fa-plus me-1"></i> Tambah Prestasi
-                        </button>
+                  <!-- TAB 5: RIWAYAT GAJI BERKALA (KGB) -->
+                  <div class="tab-pane fade" id="tendik-tab-kgb">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-money-bill-wave"></i> Riwayat Gaji Berkala</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuKgbTendik()"><i class="fas fa-plus me-1"></i> Tambah Gaji Berkala</button>
                       </div>
-                      <div id="container-td-riwayat-prestasi">
-                        <div class="dyn-empty-info" id="empty-td-prestasi-info">Belum ada riwayat prestasi. Klik "Tambah Prestasi" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-kgb" class="tendik-dyn-empty-info">Belum ada riwayat gaji berkala. Klik <b>Tambah Gaji Berkala</b> untuk menambahkan.</div>
+                      <div id="tendik-list-kgb"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 6: RIWAYAT PENGHARGAAN -->
-                  <div class="tab-pane fade" id="tab-tendik-penghargaan" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-medal me-1"></i> Riwayat Penghargaan</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-penghargaan">
-                          <i class="fas fa-plus me-1"></i> Tambah Penghargaan
-                        </button>
+                  <!-- TAB 6: RIWAYAT JABATAN (+ MK OTOMATIS) -->
+                  <div class="tab-pane fade" id="tendik-tab-jabatan">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-sitemap"></i> Riwayat Jabatan (MK Otomatis)</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuJabatanTendik()"><i class="fas fa-plus me-1"></i> Tambah Jabatan</button>
                       </div>
-                      <div id="container-td-riwayat-penghargaan">
-                        <div class="dyn-empty-info" id="empty-td-penghargaan-info">Belum ada riwayat penghargaan. Klik "Tambah Penghargaan" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-jabatan" class="tendik-dyn-empty-info">Belum ada riwayat jabatan. Isi berurutan dari jabatan terlama ke terbaru agar MK otomatis terhitung.</div>
+                      <div id="tendik-list-jabatan"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 7: RIWAYAT HASIL KARYA -->
-                  <div class="tab-pane fade" id="tab-tendik-karya" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-book-open me-1"></i> Riwayat Hasil Karya</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-karya">
-                          <i class="fas fa-plus me-1"></i> Tambah Hasil Karya
-                        </button>
+                  <!-- TAB 7: RIWAYAT MUTASI -->
+                  <div class="tab-pane fade" id="tendik-tab-mutasi">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-exchange-alt"></i> Riwayat Mutasi</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuMutasiTendik()"><i class="fas fa-plus me-1"></i> Tambah Mutasi</button>
                       </div>
-                      <div id="container-td-riwayat-karya">
-                        <div class="dyn-empty-info" id="empty-td-karya-info">Belum ada riwayat hasil karya. Klik "Tambah Hasil Karya" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-mutasi" class="tendik-dyn-empty-info">Belum ada riwayat mutasi. Klik <b>Tambah Mutasi</b> untuk menambahkan.</div>
+                      <div id="tendik-list-mutasi"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 8: RIWAYAT DIKLAT, SEMINAR, WORKSHOP ATAU BIMTEK -->
-                  <div class="tab-pane fade" id="tab-tendik-diklat" role="tabpanel">
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-chalkboard me-1"></i> Riwayat Diklat, Seminar, Workshop atau Bimtek</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-diklat">
-                          <i class="fas fa-plus me-1"></i> Tambah Diklat / Seminar
-                        </button>
+                  <!-- TAB 8: RIWAYAT PRESTASI -->
+                  <div class="tab-pane fade" id="tendik-tab-prestasi">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-trophy"></i> Riwayat Prestasi</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPrestasiTendik()"><i class="fas fa-plus me-1"></i> Tambah Prestasi</button>
                       </div>
-                      <div id="container-td-riwayat-diklat">
-                        <div class="dyn-empty-info" id="empty-td-diklat-info">Belum ada riwayat diklat, seminar, workshop atau bimtek. Klik "Tambah Diklat / Seminar" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-prestasi" class="tendik-dyn-empty-info">Belum ada riwayat prestasi.</div>
+                      <div id="tendik-list-prestasi"></div>
                     </div>
                   </div>
 
-                  <!-- TAB 9: DATA KELUARGA -->
-                  <div class="tab-pane fade" id="tab-tendik-keluarga" role="tabpanel">
-                    <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-ring"></i> Data Suami / Istri</div>
-                      <div class="row g-3">
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Nama Suami / Istri</label>
-                          <input type="text" class="form-control" id="td-pasangan-nama">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="td-pasangan-tempat">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="td-pasangan-tgl">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIP / NIK</label>
-                          <input type="text" class="form-control" id="td-pasangan-nipnik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Pekerjaan</label>
-                          <input type="text" class="form-control" id="td-pasangan-pekerjaan">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Perkawinan</label>
-                          <input type="date" class="form-control" id="td-pasangan-tgl-kawin">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Istri / Suami Ke</label>
-                          <input type="number" min="1" class="form-control" id="td-pasangan-ke">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Penghasilan</label>
-                          <input type="number" min="0" class="form-control" id="td-pasangan-penghasilan">
-                        </div>
+                  <!-- TAB 9: RIWAYAT PENGHARGAAN -->
+                  <div class="tab-pane fade" id="tendik-tab-penghargaan">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-award"></i> Riwayat Penghargaan</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuPenghargaanTendik()"><i class="fas fa-plus me-1"></i> Tambah Penghargaan</button>
                       </div>
+                      <div id="tendik-empty-penghargaan" class="tendik-dyn-empty-info">Belum ada riwayat penghargaan.</div>
+                      <div id="tendik-list-penghargaan"></div>
                     </div>
+                  </div>
 
-                    <div class="guru-section-box">
-                      <div class="guru-section-title"><i class="fas fa-user-friends"></i> Data Orang Tua Pegawai</div>
-                      <div class="guru-sub-divider mt-0 pt-0 border-0"><i class="fas fa-male me-1"></i> Data Ayah</div>
-                      <div class="row g-3 mb-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIK Ayah</label>
-                          <input type="text" class="form-control" id="td-ortu-ayah-nik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Nama Orang Tua (Ayah)</label>
-                          <input type="text" class="form-control" id="td-ortu-ayah-nama">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="td-ortu-ayah-tempat">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="td-ortu-ayah-tgl">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Status</label>
-                          <select class="form-select" id="td-ortu-ayah-status">
+                  <!-- TAB 10: RIWAYAT HASIL KARYA -->
+                  <div class="tab-pane fade" id="tendik-tab-karya">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-book-open"></i> Riwayat Hasil Karya</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuKaryaTendik()"><i class="fas fa-plus me-1"></i> Tambah Hasil Karya</button>
+                      </div>
+                      <div id="tendik-empty-karya" class="tendik-dyn-empty-info">Belum ada riwayat hasil karya.</div>
+                      <div id="tendik-list-karya"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 11: RIWAYAT DIKLAT & BIMTEK -->
+                  <div class="tab-pane fade" id="tendik-tab-diklat">
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-certificate"></i> Riwayat Diklat &amp; Bimtek</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuDiklatTendik()"><i class="fas fa-plus me-1"></i> Tambah Diklat</button>
+                      </div>
+                      <div id="tendik-empty-diklat" class="tendik-dyn-empty-info">Belum ada riwayat diklat.</div>
+                      <div id="tendik-list-diklat"></div>
+                    </div>
+                  </div>
+
+                  <!-- TAB 12: DATA KELUARGA -->
+                  <div class="tab-pane fade" id="tendik-tab-keluarga">
+                    <div class="tendik-section-box">
+                      <div class="tendik-section-title"><i class="fas fa-ring"></i> Data Suami / Istri</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="tendik-form-label">Nama Suami/Istri</label><input type="text" class="form-control" id="td-namaPasangan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tempat Lahir Pasangan</label><input type="text" class="form-control" id="td-tempatLahirPasangan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tgl Lahir Pasangan</label><input type="date" class="form-control" id="td-tglLahirPasangan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">NIP / NIK Pasangan</label><input type="text" class="form-control" id="td-nipNikPasangan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Pekerjaan Pasangan</label><input type="text" class="form-control" id="td-pekerjaanPasangan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tgl Perkawinan</label><input type="date" class="form-control" id="td-tglPerkawinan"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Istri/Suami Ke</label><input type="text" class="form-control" id="td-pasanganKe"></div>
+                        <div class="col-md-8"><label class="tendik-form-label">Penghasilan Pasangan</label><input type="text" class="form-control" id="td-penghasilanPasangan"></div>
+                      </div>
+
+                      <div class="tendik-sub-divider">Data Ayah Pegawai</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="tendik-form-label">NIK Ayah</label><input type="text" class="form-control" id="td-nikAyah"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Nama Ayah</label><input type="text" class="form-control" id="td-namaAyah"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tempat Lahir Ayah</label><input type="text" class="form-control" id="td-tempatLahirAyah"></div>
+                        <div class="col-md-6"><label class="tendik-form-label">Tgl Lahir Ayah</label><input type="date" class="form-control" id="td-tglLahirAyah"></div>
+                        <div class="col-md-6">
+                          <label class="tendik-form-label">Status Ayah</label>
+                          <select class="form-select" id="td-statusAyah">
                             <option value="">-- Pilih --</option>
                             <option value="Masih Hidup">Masih Hidup</option>
                             <option value="Meninggal">Meninggal</option>
@@ -13616,27 +16987,15 @@
                         </div>
                       </div>
 
-                      <div class="guru-sub-divider"><i class="fas fa-female me-1"></i> Data Ibu</div>
-                      <div class="row g-3">
-                        <div class="col-md-3">
-                          <label class="guru-form-label">NIK Ibu</label>
-                          <input type="text" class="form-control" id="td-ortu-ibu-nik">
-                        </div>
-                        <div class="col-md-3">
-                          <label class="guru-form-label">Nama Orang Tua (Ibu)</label>
-                          <input type="text" class="form-control" id="td-ortu-ibu-nama">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tempat Lahir</label>
-                          <input type="text" class="form-control" id="td-ortu-ibu-tempat">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Tanggal Lahir</label>
-                          <input type="date" class="form-control" id="td-ortu-ibu-tgl">
-                        </div>
-                        <div class="col-md-2">
-                          <label class="guru-form-label">Status</label>
-                          <select class="form-select" id="td-ortu-ibu-status">
+                      <div class="tendik-sub-divider">Data Ibu Pegawai</div>
+                      <div class="row g-2">
+                        <div class="col-md-4"><label class="tendik-form-label">NIK Ibu</label><input type="text" class="form-control" id="td-nikIbu"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Nama Ibu</label><input type="text" class="form-control" id="td-namaIbu"></div>
+                        <div class="col-md-4"><label class="tendik-form-label">Tempat Lahir Ibu</label><input type="text" class="form-control" id="td-tempatLahirIbu"></div>
+                        <div class="col-md-6"><label class="tendik-form-label">Tgl Lahir Ibu</label><input type="date" class="form-control" id="td-tglLahirIbu"></div>
+                        <div class="col-md-6">
+                          <label class="tendik-form-label">Status Ibu</label>
+                          <select class="form-select" id="td-statusIbu">
                             <option value="">-- Pilih --</option>
                             <option value="Masih Hidup">Masih Hidup</option>
                             <option value="Meninggal">Meninggal</option>
@@ -13645,2493 +17004,2692 @@
                       </div>
                     </div>
 
-                    <div class="guru-section-box mb-0">
-                      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2" style="border-bottom:1px dashed #cbd5e1;">
-                        <div class="fw-bold text-uppercase small text-primary"><i class="fas fa-child me-1"></i> Data Anak</div>
-                        <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" id="btn-td-tambah-anak">
-                          <i class="fas fa-plus me-1"></i> Tambah Anak
-                        </button>
+                    <div class="tendik-section-box">
+                      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div class="tendik-section-title mb-0"><i class="fas fa-child"></i> Data Anak</div>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" onclick="tambahKartuAnakTendik()"><i class="fas fa-plus me-1"></i> Tambah Anak</button>
                       </div>
-                      <div id="container-td-data-anak">
-                        <div class="dyn-empty-info" id="empty-td-anak-info">Belum ada data anak. Klik "Tambah Anak" untuk menambahkan.</div>
-                      </div>
+                      <div id="tendik-empty-anak" class="tendik-dyn-empty-info">Belum ada data anak.</div>
+                      <div id="tendik-list-anak"></div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="modal-footer bg-light px-4 py-3">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold btn-simpan-tendik-action" id="btn-simpan-tendik">
-                  <i class="fas fa-save me-1"></i> Simpan Data Tendik
-                </button>
+              <div class="modal-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="small text-muted">
+                  <i class="fas fa-lightbulb text-warning me-1"></i>
+                  Gunakan <b>Simpan Tab Ini</b> di bawah tiap tab untuk menyimpan tanpa menutup jendela, atau <b>Simpan Semua &amp; Tutup</b>.
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+                  <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" id="btnSimpanTendikPro">
+                    <i class="fas fa-save me-1"></i> Simpan Semua &amp; Tutup
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
       </div>
 
-      <!-- 2. MODAL LIHAT PROFIL LENGKAP TENDIK -->
-      <div class="modal fade guru-modal" id="modalProfilTendikPro" tabindex="-1" aria-hidden="true">
+      <!-- 2. MODAL LIHAT PROFIL LENGKAP TENDIK (ID TERISOLASI PENUH) -->
+      <div class="modal fade tendik-modal" id="modalProfilTendikPro" tabindex="-1">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-id-badge me-2"></i>Profil Lengkap Tendik</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-address-card me-2"></i>Profil Lengkap Tendik</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4" id="body-profil-tendik-pro"></div>
-            <div class="modal-footer bg-light px-4 py-3">
-              <button type="button" class="btn btn-outline-dark rounded-pill px-3" id="btn-cetak-profil-tendik">
-                <i class="fas fa-print me-1"></i> Cetak Profil
-              </button>
-              <button type="button" class="btn btn-warning rounded-pill px-3 fw-semibold" id="btn-edit-tendik-dari-profil">
-                <i class="fas fa-edit me-1"></i> Edit Data
-              </button>
-              <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+            <div class="modal-body p-3 p-md-4" id="bodyProfilTendikPro"></div>
+            <div class="modal-footer bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary rounded-pill px-3 fw-semibold" id="btnTendikCetakDariProfil" onclick="cetakProfilTendik()">
+                  <i class="fas fa-print me-1"></i> Cetak A4
+                </button>
+                <button type="button" class="btn btn-danger rounded-pill px-3 fw-semibold" id="btnTendikPdfDariProfil" onclick="unduhPdfProfilTendik()">
+                  <i class="fas fa-file-pdf me-1"></i> Unduh PDF
+                </button>
+                <button type="button" class="btn btn-success rounded-pill px-3 fw-semibold" id="btnTendikExcelDariProfil" onclick="unduhExcelProfilTendik()">
+                  <i class="fas fa-file-excel me-1"></i> Unduh Excel
+                </button>
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-warning rounded-pill px-4 fw-semibold" id="btnTendikEditDariProfil" onclick="bukaEditDariProfilTendik()">
+                  <i class="fas fa-edit me-1"></i> Edit Data Ini
+                </button>
+                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 3. MODAL IMPOR EXCEL DATA TENDIK -->
-      <div class="modal fade guru-modal" id="modalImporTendikPro" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <!-- 3. MODAL IMPOR EXCEL MULTI-SHEET (11 SHEET) -->
+      <div class="modal fade tendik-modal" id="modalImporTendikPro" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
-              <h5 class="modal-title fw-bold mb-0"><i class="fas fa-file-import me-2"></i>Impor Data Tendik dari Excel</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
-            </div>
-            <div class="modal-body p-4">
-              <div class="impor-dropzone mb-3" id="impor-td-dropzone-area">
-                <i class="fas fa-file-excel fa-3x text-success mb-2"></i>
-                <h6 class="fw-bold mb-1">Pilih File Excel Template Tendik SI IPIN (.xlsx)</h6>
-                <p class="text-muted small mb-2">Mendukung 8 sheet lengkap (<strong>Data_Tendik</strong>, <strong>Riwayat_Pendidikan</strong>, <strong>Riwayat_Pekerjaan</strong>, <strong>Riwayat_Prestasi</strong>, <strong>Riwayat_Penghargaan</strong>, <strong>Riwayat_Hasil_Karya</strong>, <strong>Riwayat_Diklat</strong>, <strong>Data_Anak</strong>).<br>Jika <strong>NIP atau NIK</strong> sama dengan data yang sudah ada, data akan otomatis <strong>diperbarui (UPDATE)</strong> tanpa duplikasi.</p>
-                <input type="file" id="input-file-impor-tendik" accept=".xlsx,.xls" class="d-none">
-                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" onclick="document.getElementById('input-file-impor-tendik').click()">
-                  <i class="fas fa-folder-open me-1"></i> Pilih File Excel
-                </button>
+              <div>
+                <h5 class="modal-title fw-bold mb-0"><i class="fas fa-file-excel me-2"></i>Impor &amp; Pembaruan Data Tendik (11 Sheet)</h5>
+                <div class="small" style="opacity:.85;">NIP / NIK sama &rarr; Ajukan Perubahan &bull; NIP &amp; NIK baru &rarr; Tambah Data Baru</div>
               </div>
-              <div id="impor-td-preview-box" class="d-none">
-                <div class="alert alert-info py-2 px-3 small mb-2" id="impor-td-summary-text"></div>
-                <div class="table-responsive" style="max-height:300px;">
-                  <table class="table table-sm table-bordered align-middle mb-0 small">
-                    <thead class="table-light">
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 p-3 rounded-3 bg-light border">
+                <div class="small text-muted">
+                  <i class="fas fa-file-download text-primary me-1"></i>
+                  <b>Unduh Template Excel (11 Sheet):</b> pilih <b>Kosongan</b> untuk input tendik baru, atau <b>Template + Data Tendik</b> untuk memperbarui data eksisting.
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" onclick="downloadTemplateTendik('kosong')">
+                    <i class="fas fa-file me-1"></i> Template Kosongan
+                  </button>
+                  <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold" onclick="downloadTemplateTendik('isi')">
+                    <i class="fas fa-users me-1"></i> Template + Data Tendik
+                  </button>
+                </div>
+              </div>
+
+              <label for="inputFileImporTendik" class="tendik-impor-dropzone d-block mb-3">
+                <i class="fas fa-cloud-upload-alt fa-2x text-primary mb-2"></i>
+                <div class="fw-bold">Klik untuk memilih file Excel (.xlsx)</div>
+                <div class="small text-muted">Sistem otomatis mendeteksi data baru &amp; rincian perubahan berdasarkan NIP atau NIK.</div>
+                <input type="file" id="inputFileImporTendik" accept=".xlsx,.xls" class="d-none">
+              </label>
+
+              <div class="form-check form-switch mb-2 d-none" id="tendik-impor-opt-wrap">
+                <input class="form-check-input" type="checkbox" id="chkImporTendikOverwriteEmpty" onchange="recalcPreviewImporTendik()">
+                <label class="form-check-label small text-muted" for="chkImporTendikOverwriteEmpty">
+                  Izinkan sel kosong di Excel menghapus nilai lama (nonaktifkan jika hanya mengubah sebagian kolom)
+                </label>
+              </div>
+
+              <div id="impor-tendik-status" class="mb-2"></div>
+              <div id="impor-tendik-preview-wrap" class="d-none">
+                <div class="table-responsive">
+                  <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light text-nowrap">
                       <tr>
-                        <th>Aksi</th>
+                        <th class="text-center" style="width:38px;">
+                          <input type="checkbox" class="form-check-input" id="chkPilihSemuaImporTendik" onchange="togglePilihSemuaImporTendik(this.checked)" checked>
+                        </th>
+                        <th style="width:42px;">No</th>
+                        <th>Aksi &amp; Kecocokan</th>
                         <th>Nama Lengkap</th>
-                        <th>NIP</th>
-                        <th>NIK</th>
-                        <th>Jabatan</th>
-                        <th>Tugas Sebagai</th>
-                        <th>Status</th>
-                        <th>Ringkasan Riwayat &amp; Anak</th>
+                        <th>NIP / NIK</th>
+                        <th>Jabatan / Tugas Sebagai</th>
+                        <th>Rincian Perubahan / Ringkasan</th>
                       </tr>
                     </thead>
-                    <tbody id="impor-td-preview-tbody"></tbody>
+                    <tbody id="body-preview-impor-tendik"></tbody>
                   </table>
                 </div>
               </div>
             </div>
-            <div class="modal-footer bg-light px-4 py-3">
-              <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
-              <button type="button" class="btn btn-success rounded-pill px-4 fw-semibold" id="btn-proses-impor-tendik" disabled>
-                <i class="fas fa-cloud-upload-alt me-1"></i> Simpan ke Firestore
+            <div class="modal-footer bg-light">
+              <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+              <button type="button" class="btn btn-success rounded-pill px-4 fw-bold d-none" id="btnProsesImporTendik" onclick="prosesSimpanImporTendikFirestore()">
+                <i class="fas fa-database me-1"></i> Terapkan Impor
               </button>
             </div>
           </div>
         </div>
       </div>
     `;
+
     document.body.appendChild(wrapper);
-    document.querySelectorAll('#formTendikPro .tab-pane').forEach(pane => {
+  }
+
+  // ==========================================================================
+  // 6. KARTU DINAMIS & KALKULASI OTOMATIS FORM (100% TERISOLASI PREFIX tendik-)
+  // ==========================================================================
+  function updateAutoFieldsInForm() {
+    const tmtCapeg = str(document.getElementById('td-tmtCapeg')?.value);
+    const mkCpnsThn = str(document.getElementById('td-mkCpnsTahun')?.value);
+    const mkCpnsBln = str(document.getElementById('td-mkCpnsBulan')?.value);
+    const tglLahir = str(document.getElementById('td-tanggalLahir')?.value);
+
+    const mk = (tmtCapeg || mkCpnsThn || mkCpnsBln)
+      ? hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln)
+      : { tahun: '', bulan: '' };
+    const bup = hitungBUPTendik(tglLahir);
+
+    const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    setV('td-mkKeseluruhanTahun', mk.tahun === '' ? '' : String(mk.tahun));
+    setV('td-mkKeseluruhanBulan', mk.bulan === '' ? '' : String(mk.bulan));
+    setV('td-bupBulan', bup.bulan);
+    setV('td-bupTahun', bup.tahun);
+  }
+
+  function updateStatusLainnyaVisibility() {
+    const sel = document.getElementById('td-status');
+    const wrap = document.getElementById('td-wrap-status-lainnya');
+    if (!sel || !wrap) return;
+    wrap.classList.toggle('d-none', sel.value !== 'Lainnya');
+  }
+
+  function refreshNomorDanBadge(containerId, emptyId, badgeId, labelPrefix) {
+    const cont = document.getElementById(containerId);
+    const emptyEl = document.getElementById(emptyId);
+    const badgeEl = document.getElementById(badgeId);
+    if (!cont) return;
+    const cards = cont.querySelectorAll('.tendik-dyn-item-card');
+    cards.forEach((card, i) => {
+      const lbl = card.querySelector('.dyn-card-num');
+      if (lbl) lbl.textContent = `${labelPrefix} #${i + 1}`;
+    });
+    if (emptyEl) emptyEl.classList.toggle('d-none', cards.length > 0);
+    if (badgeEl) badgeEl.textContent = String(cards.length);
+  }
+
+  function refreshSemuaBadgeForm() {
+    refreshNomorDanBadge('tendik-list-pendidikan', 'tendik-empty-pendidikan', 'tendik-badge-cnt-pendidikan', 'Pendidikan');
+    refreshNomorDanBadge('tendik-list-pekerjaan', 'tendik-empty-pekerjaan', 'tendik-badge-cnt-pekerjaan', 'Kepangkatan');
+    refreshNomorDanBadge('tendik-list-kgb', 'tendik-empty-kgb', 'tendik-badge-cnt-kgb', 'Gaji Berkala');
+    refreshNomorDanBadge('tendik-list-jabatan', 'tendik-empty-jabatan', 'tendik-badge-cnt-jabatan', 'Jabatan');
+    refreshNomorDanBadge('tendik-list-mutasi', 'tendik-empty-mutasi', 'tendik-badge-cnt-mutasi', 'Mutasi');
+    refreshNomorDanBadge('tendik-list-prestasi', 'tendik-empty-prestasi', 'tendik-badge-cnt-prestasi', 'Prestasi');
+    refreshNomorDanBadge('tendik-list-penghargaan', 'tendik-empty-penghargaan', 'tendik-badge-cnt-penghargaan', 'Penghargaan');
+    refreshNomorDanBadge('tendik-list-karya', 'tendik-empty-karya', 'tendik-badge-cnt-karya', 'Hasil Karya');
+    refreshNomorDanBadge('tendik-list-diklat', 'tendik-empty-diklat', 'tendik-badge-cnt-diklat', 'Diklat');
+    refreshNomorDanBadge('tendik-list-anak', 'tendik-empty-anak', 'tendik-badge-cnt-anak', 'Anak');
+  }
+
+  function hapusKartuDinamisTendik(btn) {
+    const card = btn.closest('.tendik-dyn-item-card');
+    if (!card) return;
+    const parentId = card.parentElement ? card.parentElement.id : '';
+    card.remove();
+    refreshSemuaBadgeForm();
+    if (parentId === 'tendik-list-jabatan') hitungUlangMkJabatanDiForm();
+  }
+
+  // --- 3. RIWAYAT PENDIDIKAN ---
+  function tambahKartuPendidikanTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-pendidikan');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-primary dyn-card-num">Pendidikan</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-3"><label class="tendik-form-label">Tingkat Pendidikan</label><select class="form-select form-select-sm pnd-tingkat">${buildSelectOptions(TINGKAT_PENDIDIKAN_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-3"><label class="tendik-form-label">Jurusan</label><input type="text" class="form-control form-control-sm pnd-jurusan" value="${escHtml(data.jurusan)}"></div>
+        <div class="col-md-6"><label class="tendik-form-label">Nama Perguruan Tinggi / Sekolah</label><input type="text" class="form-control form-control-sm pnd-namaSekolah" value="${escHtml(data.namaSekolah)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tahun Mulai</label><input type="text" class="form-control form-control-sm pnd-tahunMulai" value="${escHtml(data.tahunMulai)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tahun Lulus</label><input type="text" class="form-control form-control-sm pnd-tahunLulus" value="${escHtml(data.tahunLulus)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">No Ijazah</label><input type="text" class="form-control form-control-sm pnd-noIjazah" value="${escHtml(data.noIjazah)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Tempat</label><input type="text" class="form-control form-control-sm pnd-tempat" value="${escHtml(data.tempat)}"></div>
+        <div class="col-md-6"><label class="tendik-form-label">Pejabat Penandatangan</label><input type="text" class="form-control form-control-sm pnd-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Gelar Depan</label><input type="text" class="form-control form-control-sm pnd-gelarDepan" value="${escHtml(data.gelarDepan)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Gelar Belakang</label><input type="text" class="form-control form-control-sm pnd-gelarBelakang" value="${escHtml(data.gelarBelakang)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPendidikanDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-pendidikan .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        tingkat: str(c.querySelector('.pnd-tingkat')?.value),
+        jurusan: str(c.querySelector('.pnd-jurusan')?.value),
+        namaSekolah: str(c.querySelector('.pnd-namaSekolah')?.value),
+        tahunMulai: str(c.querySelector('.pnd-tahunMulai')?.value),
+        tahunLulus: str(c.querySelector('.pnd-tahunLulus')?.value),
+        noIjazah: str(c.querySelector('.pnd-noIjazah')?.value),
+        tempat: str(c.querySelector('.pnd-tempat')?.value),
+        pejabat: str(c.querySelector('.pnd-pejabat')?.value),
+        gelarDepan: str(c.querySelector('.pnd-gelarDepan')?.value),
+        gelarBelakang: str(c.querySelector('.pnd-gelarBelakang')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 4. RIWAYAT KEPANGKATAN ---
+  function onChangeSkemaPekerjaanCard(selEl) {
+    const card = selEl.closest('.tendik-dyn-item-card');
+    if (!card) return;
+    const skema = str(selEl.value);
+    const wrap = card.querySelector('.pkj-gol-wrap');
+    const pktInput = card.querySelector('.pkj-pangkat');
+    if (wrap) {
+      wrap.innerHTML = buildGolonganControlHtml(skema, '', 'pkj-golongan', 'onchange="onChangeGolPekerjaanTendikCard(this)"');
+    }
+    if (pktInput) pktInput.value = '';
+  }
+
+  function onChangeGolPekerjaanTendikCard(el) {
+    const card = el.closest('.tendik-dyn-item-card');
+    if (!card) return;
+    const skema = str(card.querySelector('.pkj-skema')?.value);
+    const pktInput = card.querySelector('.pkj-pangkat');
+    if (skema === 'PNS' && pktInput) {
+      pktInput.value = MAP_PANGKAT_PNS[str(el.value)] || '';
+    }
+  }
+
+  function tambahKartuPekerjaanTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-pekerjaan');
+    if (!cont) return;
+    const defaultStatus = str(document.getElementById('td-status')?.value);
+    const skema = str(data.skema || data.kategori) || (STATUS_KEPEGAWAIAN_OPTS.includes(defaultStatus) ? defaultStatus : 'PNS');
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-indigo';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-primary dyn-card-num">Kepangkatan</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2">
+          <label class="tendik-form-label">Skema</label>
+          <select class="form-select form-select-sm pkj-skema" onchange="onChangeSkemaPekerjaanTendikCard(this)">
+            ${buildSelectOptions(STATUS_KEPEGAWAIAN_OPTS, skema)}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="tendik-form-label">Gol / Ruang</label>
+          <div class="pkj-gol-wrap">
+            ${buildGolonganControlHtml(skema, data.golongan, 'pkj-golongan', 'onchange="onChangeGolPekerjaanTendikCard(this)"')}
+          </div>
+        </div>
+        <div class="col-md-3"><label class="tendik-form-label">Pangkat</label><input type="text" class="form-control form-control-sm pkj-pangkat" value="${escHtml(data.pangkat)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">TMT Gol Mulai</label><input type="date" class="form-control form-control-sm pkj-tmtMulai" value="${escHtml(parseTanggalISO(data.tmtMulai))}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">TMT Gol Selesai</label><input type="date" class="form-control form-control-sm pkj-tmtSelesai" value="${escHtml(parseTanggalISO(data.tmtSelesai))}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Gaji Pokok</label><input type="text" class="form-control form-control-sm pkj-gajiPokok" value="${escHtml(data.gajiPokok)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">MK (Thn)</label><input type="number" min="0" class="form-control form-control-sm pkj-mkTahun" value="${escHtml(data.mkTahun)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">MK (Bln)</label><input type="number" min="0" max="11" class="form-control form-control-sm pkj-mkBulan" value="${escHtml(data.mkBulan)}"></div>
+        <div class="col-md-5"><label class="tendik-form-label">Pejabat yang Mengangkat</label><input type="text" class="form-control form-control-sm pkj-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">No SK</label><input type="text" class="form-control form-control-sm pkj-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tanggal SK</label><input type="date" class="form-control form-control-sm pkj-tglSk" value="${escHtml(parseTanggalISO(data.tglSk))}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Unit Kerja</label><input type="text" class="form-control form-control-sm pkj-unitKerja" value="${escHtml(data.unitKerja)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Keterangan</label><input type="text" class="form-control form-control-sm pkj-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPekerjaanDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-pekerjaan .tendik-dyn-item-card').forEach(c => {
+      const skema = str(c.querySelector('.pkj-skema')?.value);
+      const obj = {
+        skema,
+        kategori: skema,
+        golongan: str(c.querySelector('.pkj-golongan')?.value),
+        pangkat: str(c.querySelector('.pkj-pangkat')?.value),
+        tmtMulai: str(c.querySelector('.pkj-tmtMulai')?.value),
+        tmtSelesai: str(c.querySelector('.pkj-tmtSelesai')?.value),
+        gajiPokok: str(c.querySelector('.pkj-gajiPokok')?.value),
+        mkTahun: str(c.querySelector('.pkj-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.pkj-mkBulan')?.value),
+        pejabat: str(c.querySelector('.pkj-pejabat')?.value),
+        noSk: str(c.querySelector('.pkj-noSk')?.value),
+        tglSk: str(c.querySelector('.pkj-tglSk')?.value),
+        unitKerja: str(c.querySelector('.pkj-unitKerja')?.value),
+        keterangan: str(c.querySelector('.pkj-keterangan')?.value)
+      };
+      if (obj.golongan || obj.pangkat || obj.noSk || obj.tmtMulai || obj.unitKerja) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 5. RIWAYAT GAJI BERKALA ---
+  function onChangeSkemaKgbTendikCard(selEl) {
+    const card = selEl.closest('.tendik-dyn-item-card');
+    if (!card) return;
+    const wrap = card.querySelector('.kgb-gol-wrap');
+    if (wrap) wrap.innerHTML = buildGolonganControlHtml(str(selEl.value), '', 'kgb-golongan', '');
+  }
+
+  function tambahKartuKgbTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-kgb');
+    if (!cont) return;
+    const defaultStatus = str(document.getElementById('td-status')?.value);
+    const skema = str(data.skema) || (STATUS_KEPEGAWAIAN_OPTS.includes(defaultStatus) ? defaultStatus : 'PNS');
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-emerald';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-success dyn-card-num">Gaji Berkala</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2">
+          <label class="tendik-form-label">Skema</label>
+          <select class="form-select form-select-sm kgb-skema" onchange="onChangeSkemaKgbTendikCard(this)">
+            ${buildSelectOptions(STATUS_KEPEGAWAIAN_OPTS, skema)}
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label class="tendik-form-label">Gol / Ruang</label>
+          <div class="kgb-gol-wrap">${buildGolonganControlHtml(skema, data.golongan, 'kgb-golongan', '')}</div>
+        </div>
+        <div class="col-md-3"><label class="tendik-form-label">No SK</label><input type="text" class="form-control form-control-sm kgb-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl SK</label><input type="date" class="form-control form-control-sm kgb-tglSk" value="${escHtml(parseTanggalISO(data.tglSk))}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">TMT SK</label><input type="date" class="form-control form-control-sm kgb-tmtSk" value="${escHtml(parseTanggalISO(data.tmtSk))}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Gaji Pokok</label><input type="text" class="form-control form-control-sm kgb-gajiPokok" value="${escHtml(data.gajiPokok)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">MK (Thn)</label><input type="number" min="0" class="form-control form-control-sm kgb-mkTahun" value="${escHtml(data.mkTahun)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">MK (Bln)</label><input type="number" min="0" max="11" class="form-control form-control-sm kgb-mkBulan" value="${escHtml(data.mkBulan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilKgbDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-kgb .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        skema: str(c.querySelector('.kgb-skema')?.value),
+        golongan: str(c.querySelector('.kgb-golongan')?.value),
+        noSk: str(c.querySelector('.kgb-noSk')?.value),
+        tglSk: str(c.querySelector('.kgb-tglSk')?.value),
+        tmtSk: str(c.querySelector('.kgb-tmtSk')?.value),
+        gajiPokok: str(c.querySelector('.kgb-gajiPokok')?.value),
+        mkTahun: str(c.querySelector('.kgb-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.kgb-mkBulan')?.value)
+      };
+      if (obj.golongan || obj.noSk || obj.tmtSk || obj.gajiPokok) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 6. RIWAYAT JABATAN (+ MK OTOMATIS) ---
+  function hitungUlangMkJabatanDiForm() {
+    const cards = Array.from(document.querySelectorAll('#tendik-list-jabatan .tendik-dyn-item-card'));
+    const tempList = cards.map(c => ({
+      tmtJabatan: str(c.querySelector('.jab-tmtJabatan')?.value),
+      mkTahun: '',
+      mkBulan: ''
+    }));
+    hitungUlangMkRiwayatJabatan(tempList);
+    cards.forEach((c, idx) => {
+      const thnEl = c.querySelector('.jab-mkTahun');
+      const blnEl = c.querySelector('.jab-mkBulan');
+      if (thnEl) thnEl.value = str(tempList[idx].mkTahun);
+      if (blnEl) blnEl.value = str(tempList[idx].mkBulan);
+    });
+  }
+
+  function tambahKartuJabatanTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-jabatan');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-teal';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-info dyn-card-num">Jabatan</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="tendik-form-label">Jabatan</label><input type="text" class="form-control form-control-sm jab-jabatan" value="${escHtml(data.jabatan)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">TMT Jabatan</label><input type="date" class="form-control form-control-sm jab-tmtJabatan" value="${escHtml(parseTanggalISO(data.tmtJabatan))}" onchange="hitungUlangMkJabatanDiFormTendik()"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tanggal SK</label><input type="date" class="form-control form-control-sm jab-tglSk" value="${escHtml(parseTanggalISO(data.tglSk))}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">No SK</label><input type="text" class="form-control form-control-sm jab-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-1"><label class="tendik-form-label">MK Thn</label><input type="text" class="form-control form-control-sm tendik-auto-field jab-mkTahun" value="${escHtml(data.mkTahun)}" readonly></div>
+        <div class="col-md-1"><label class="tendik-form-label">MK Bln</label><input type="text" class="form-control form-control-sm tendik-auto-field jab-mkBulan" value="${escHtml(data.mkBulan)}" readonly></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+    hitungUlangMkJabatanDiForm();
+  }
+
+  function ambilJabatanDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-jabatan .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        jabatan: str(c.querySelector('.jab-jabatan')?.value),
+        tmtJabatan: str(c.querySelector('.jab-tmtJabatan')?.value),
+        tglSk: str(c.querySelector('.jab-tglSk')?.value),
+        noSk: str(c.querySelector('.jab-noSk')?.value),
+        mkTahun: str(c.querySelector('.jab-mkTahun')?.value),
+        mkBulan: str(c.querySelector('.jab-mkBulan')?.value)
+      };
+      if (obj.jabatan || obj.tmtJabatan || obj.noSk) out.push(obj);
+    });
+    return hitungUlangMkRiwayatJabatan(out);
+  }
+
+  // --- 7. RIWAYAT MUTASI ---
+  function tambahKartuMutasiTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-mutasi');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-cyan';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-primary dyn-card-num">Mutasi</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="tendik-form-label">Unit Kerja Asal</label><input type="text" class="form-control form-control-sm mut-unitKerjaAsal" value="${escHtml(data.unitKerjaAsal)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Unit Kerja Baru</label><input type="text" class="form-control form-control-sm mut-unitKerjaBaru" value="${escHtml(data.unitKerjaBaru)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">TMT Mutasi</label><input type="date" class="form-control form-control-sm mut-tmtMutasi" value="${escHtml(parseTanggalISO(data.tmtMutasi))}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl SK</label><input type="date" class="form-control form-control-sm mut-tglSk" value="${escHtml(parseTanggalISO(data.tglSk))}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">No SK</label><input type="text" class="form-control form-control-sm mut-noSk" value="${escHtml(data.noSk)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Pejabat Penandatangan SK</label><input type="text" class="form-control form-control-sm mut-pejabat" value="${escHtml(data.pejabat)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Keterangan</label><input type="text" class="form-control form-control-sm mut-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilMutasiDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-mutasi .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        unitKerjaAsal: str(c.querySelector('.mut-unitKerjaAsal')?.value),
+        unitKerjaBaru: str(c.querySelector('.mut-unitKerjaBaru')?.value),
+        tmtMutasi: str(c.querySelector('.mut-tmtMutasi')?.value),
+        tglSk: str(c.querySelector('.mut-tglSk')?.value),
+        noSk: str(c.querySelector('.mut-noSk')?.value),
+        pejabat: str(c.querySelector('.mut-pejabat')?.value),
+        keterangan: str(c.querySelector('.mut-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 8. RIWAYAT PRESTASI ---
+  function tambahKartuPrestasiTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-prestasi');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-amber';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-warning dyn-card-num">Prestasi</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="tendik-form-label">Tahun</label><input type="text" class="form-control form-control-sm prs-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Jenis Prestasi</label><input type="text" class="form-control form-control-sm prs-jenis" value="${escHtml(data.jenis)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Nama Prestasi</label><input type="text" class="form-control form-control-sm prs-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Tingkat</label><select class="form-select form-select-sm prs-tingkat">${buildSelectOptions(TINGKAT_PRESTASI_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-3"><label class="tendik-form-label">Juara</label><input type="text" class="form-control form-control-sm prs-juara" value="${escHtml(data.juara)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Tanggal Sertifikat</label><input type="date" class="form-control form-control-sm prs-tglSertifikat" value="${escHtml(parseTanggalISO(data.tglSertifikat))}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">No Sertifikat</label><input type="text" class="form-control form-control-sm prs-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Keterangan</label><input type="text" class="form-control form-control-sm prs-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPrestasiDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-prestasi .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        tahun: str(c.querySelector('.prs-tahun')?.value),
+        jenis: str(c.querySelector('.prs-jenis')?.value),
+        nama: str(c.querySelector('.prs-nama')?.value),
+        tingkat: str(c.querySelector('.prs-tingkat')?.value),
+        juara: str(c.querySelector('.prs-juara')?.value),
+        tglSertifikat: str(c.querySelector('.prs-tglSertifikat')?.value),
+        noSertifikat: str(c.querySelector('.prs-noSertifikat')?.value),
+        keterangan: str(c.querySelector('.prs-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 9. RIWAYAT PENGHARGAAN ---
+  function tambahKartuPenghargaanTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-penghargaan');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-rose';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-danger dyn-card-num">Penghargaan</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-2"><label class="tendik-form-label">Tahun</label><input type="text" class="form-control form-control-sm phg-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Jenis Penghargaan</label><input type="text" class="form-control form-control-sm phg-jenis" value="${escHtml(data.jenis)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Nama Penghargaan</label><input type="text" class="form-control form-control-sm phg-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Tingkat</label><select class="form-select form-select-sm phg-tingkat">${buildSelectOptions(TINGKAT_PRESTASI_OPTS, data.tingkat)}</select></div>
+        <div class="col-md-3"><label class="tendik-form-label">Juara / Predikat</label><input type="text" class="form-control form-control-sm phg-juara" value="${escHtml(data.juara)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Tanggal Sertifikat</label><input type="date" class="form-control form-control-sm phg-tglSertifikat" value="${escHtml(parseTanggalISO(data.tglSertifikat))}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">No Sertifikat</label><input type="text" class="form-control form-control-sm phg-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Keterangan</label><input type="text" class="form-control form-control-sm phg-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilPenghargaanDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-penghargaan .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        tahun: str(c.querySelector('.phg-tahun')?.value),
+        jenis: str(c.querySelector('.phg-jenis')?.value),
+        nama: str(c.querySelector('.phg-nama')?.value),
+        tingkat: str(c.querySelector('.phg-tingkat')?.value),
+        juara: str(c.querySelector('.phg-juara')?.value),
+        tglSertifikat: str(c.querySelector('.phg-tglSertifikat')?.value),
+        noSertifikat: str(c.querySelector('.phg-noSertifikat')?.value),
+        keterangan: str(c.querySelector('.phg-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 10. RIWAYAT HASIL KARYA ---
+  function tambahKartuKaryaTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-karya');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-violet';
+    const pub = str(data.statusPublikasi);
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-primary dyn-card-num">Hasil Karya</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-5"><label class="tendik-form-label">Nama Hasil Karya</label><input type="text" class="form-control form-control-sm kry-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tahun</label><input type="text" class="form-control form-control-sm kry-tahun" value="${escHtml(data.tahun)}"></div>
+        <div class="col-md-3">
+          <label class="tendik-form-label">Status Publikasi</label>
+          <select class="form-select form-select-sm kry-statusPublikasi" onchange="onChangePublikasiKaryaTendik(this)">
+            ${buildSelectOptions(['Sudah Dipublikasikan', 'Belum Dipublikasikan'], pub)}
+          </select>
+        </div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl Publikasi</label><input type="date" class="form-control form-control-sm kry-tglPublikasi" value="${escHtml(parseTanggalISO(data.tglPublikasi))}" ${pub === 'Sudah Dipublikasikan' ? '' : 'disabled'}></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function onChangePublikasiKaryaTendik(sel) {
+    const card = sel.closest('.tendik-dyn-item-card');
+    if (!card) return;
+    const tgl = card.querySelector('.kry-tglPublikasi');
+    if (!tgl) return;
+    const isPub = sel.value === 'Sudah Dipublikasikan';
+    tgl.disabled = !isPub;
+    if (!isPub) tgl.value = '';
+  }
+
+  function ambilKaryaDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-karya .tendik-dyn-item-card').forEach(c => {
+      const pub = str(c.querySelector('.kry-statusPublikasi')?.value);
+      const obj = {
+        nama: str(c.querySelector('.kry-nama')?.value),
+        tahun: str(c.querySelector('.kry-tahun')?.value),
+        statusPublikasi: pub,
+        tglPublikasi: pub === 'Sudah Dipublikasikan' ? str(c.querySelector('.kry-tglPublikasi')?.value) : ''
+      };
+      if (obj.nama || obj.tahun || obj.statusPublikasi) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 11. RIWAYAT DIKLAT ---
+  function tambahKartuDiklatTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-diklat');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-primary dyn-card-num">Diklat</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-6"><label class="tendik-form-label">Nama Diklat / Seminar / Workshop / Bimtek</label><input type="text" class="form-control form-control-sm dkl-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Lama (JP)</label><input type="text" class="form-control form-control-sm dkl-lamaJp" value="${escHtml(data.lamaJp)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl Pelaksanaan</label><input type="date" class="form-control form-control-sm dkl-tglPelaksanaan" value="${escHtml(parseTanggalISO(data.tglPelaksanaan))}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl Sertifikat</label><input type="date" class="form-control form-control-sm dkl-tglSertifikat" value="${escHtml(parseTanggalISO(data.tglSertifikat))}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">No. Sertifikat</label><input type="text" class="form-control form-control-sm dkl-noSertifikat" value="${escHtml(data.noSertifikat)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Penyelenggara</label><input type="text" class="form-control form-control-sm dkl-penyelenggara" value="${escHtml(data.penyelenggara)}"></div>
+        <div class="col-md-4"><label class="tendik-form-label">Keterangan</label><input type="text" class="form-control form-control-sm dkl-keterangan" value="${escHtml(data.keterangan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilDiklatDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-diklat .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        nama: str(c.querySelector('.dkl-nama')?.value),
+        lamaJp: str(c.querySelector('.dkl-lamaJp')?.value),
+        tglPelaksanaan: str(c.querySelector('.dkl-tglPelaksanaan')?.value),
+        noSertifikat: str(c.querySelector('.dkl-noSertifikat')?.value),
+        tglSertifikat: str(c.querySelector('.dkl-tglSertifikat')?.value),
+        penyelenggara: str(c.querySelector('.dkl-penyelenggara')?.value),
+        keterangan: str(c.querySelector('.dkl-keterangan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // --- 12. DATA ANAK (12 KOLOM IDENTIK MODUL PROFIL PRO v2.3) ---
+  function tambahKartuAnakTendik(data = {}) {
+    const cont = document.getElementById('tendik-list-anak');
+    if (!cont) return;
+    const card = document.createElement('div');
+    card.className = 'tendik-dyn-item-card accent-emerald';
+    card.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold small text-success dyn-card-num">Anak</span>
+        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 rounded-pill" onclick="hapusKartuDinamisTendik(this)"><i class="fas fa-trash me-1"></i>Hapus</button>
+      </div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="tendik-form-label">Nama Anak</label><input type="text" class="form-control form-control-sm ank-nama" value="${escHtml(data.nama)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">NIK Anak</label><input type="text" class="form-control form-control-sm ank-nik" value="${escHtml(data.nik)}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Tempat Lahir Anak</label><input type="text" class="form-control form-control-sm ank-tempatLahir" value="${escHtml(data.tempatLahir)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tgl Lahir Anak</label><input type="date" class="form-control form-control-sm ank-tglLahir" value="${escHtml(parseTanggalISO(data.tglLahir))}"></div>
+        <div class="col-md-3"><label class="tendik-form-label">Status Anak</label><select class="form-select form-select-sm ank-statusAnak">${buildSelectOptions(STATUS_ANAK_OPTS, data.statusAnak)}</select></div>
+        <div class="col-md-2"><label class="tendik-form-label">Dari Istri/Suami Ke</label><input type="text" class="form-control form-control-sm ank-dariPasanganKe" value="${escHtml(data.dariPasanganKe)}"></div>
+        <div class="col-md-2"><label class="tendik-form-label">Jenis Kelamin</label><select class="form-select form-select-sm ank-jk">${buildSelectOptions(JK_OPTS, data.jk)}</select></div>
+        <div class="col-md-2"><label class="tendik-form-label">Tunjangan</label><select class="form-select form-select-sm ank-tunjangan">${buildSelectOptions(TUNJANGAN_OPTS, data.tunjangan)}</select></div>
+        <div class="col-md-3"><label class="tendik-form-label">Status Kawin</label><select class="form-select form-select-sm ank-statusKawin">${buildSelectOptions(STATUS_KAWIN_OPTS, data.statusKawin)}</select></div>
+        <div class="col-md-3"><label class="tendik-form-label">Status Bekerja</label><select class="form-select form-select-sm ank-statusBekerja">${buildSelectOptions(STATUS_BEKERJA_OPTS, data.statusBekerja)}</select></div>
+        <div class="col-md-4"><label class="tendik-form-label">Status Sekolah / Kuliah</label><select class="form-select form-select-sm ank-statusSekolah">${buildSelectOptions(STATUS_SEKOLAH_OPTS, data.statusSekolah)}</select></div>
+        <div class="col-md-5"><label class="tendik-form-label">Petugas Pengadilan Khusus (aa)</label><input type="text" class="form-control form-control-sm ank-petugasPengadilan" value="${escHtml(data.petugasPengadilan)}"></div>
+      </div>
+    `;
+    cont.appendChild(card);
+    refreshSemuaBadgeForm();
+  }
+
+  function ambilDaftarAnakDariForm() {
+    const out = [];
+    document.querySelectorAll('#tendik-list-anak .tendik-dyn-item-card').forEach(c => {
+      const obj = {
+        nama: str(c.querySelector('.ank-nama')?.value),
+        nik: str(c.querySelector('.ank-nik')?.value),
+        tempatLahir: str(c.querySelector('.ank-tempatLahir')?.value),
+        tglLahir: str(c.querySelector('.ank-tglLahir')?.value),
+        statusAnak: str(c.querySelector('.ank-statusAnak')?.value),
+        dariPasanganKe: str(c.querySelector('.ank-dariPasanganKe')?.value),
+        jk: str(c.querySelector('.ank-jk')?.value),
+        tunjangan: str(c.querySelector('.ank-tunjangan')?.value),
+        statusKawin: str(c.querySelector('.ank-statusKawin')?.value),
+        statusBekerja: str(c.querySelector('.ank-statusBekerja')?.value),
+        statusSekolah: str(c.querySelector('.ank-statusSekolah')?.value),
+        petugasPengadilan: str(c.querySelector('.ank-petugasPengadilan')?.value)
+      };
+      if (Object.values(obj).some(Boolean)) out.push(obj);
+    });
+    return out;
+  }
+
+  // ==========================================================================
+  // 7. EVENT MODAL & SIMPAN PER TAB (12 TAB)
+  // ==========================================================================
+  function bindModalEvents() {
+    const modalEl = document.getElementById('modalTendikPro');
+    if (!modalEl || modalEl.dataset.tendikBound === '1') return;
+    modalEl.dataset.tendikBound = '1';
+
+    const fotoInput = document.getElementById('tendik-foto-file');
+    if (fotoInput) {
+      fotoInput.onchange = async ev => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressTendikImageTo3x4DataUrl(file);
+          setFotoPreviewTendik(dataUrl);
+        } catch (err) {
+          if (global.Swal) global.Swal.fire('Gagal Foto', err.message || 'Gagal memproses foto.', 'error');
+          else alert(err.message);
+        } finally {
+          ev.target.value = '';
+        }
+      };
+    }
+
+    ['td-tanggalLahir', 'td-tmtCapeg', 'td-mkCpnsTahun', 'td-mkCpnsBulan'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('change', updateAutoFieldsInForm);
+        el.addEventListener('input', updateAutoFieldsInForm);
+      }
+    });
+
+    const statusSel = document.getElementById('td-status');
+    if (statusSel) statusSel.addEventListener('change', updateStatusLainnyaVisibility);
+
+    const imporInput = document.getElementById('inputFileImporTendik');
+    if (imporInput) imporInput.onchange = handleTendikFileImporSelected;
+
+    // Pengaman ekstra: bersihkan backdrop yatim saat modal ditutup lewat tombol X / Batal
+    ['modalTendikPro', 'modalProfilTendikPro', 'modalImporTendikPro'].forEach(id => {
+      const m = document.getElementById(id);
+      if (m) {
+        m.addEventListener('hidden.bs.modal', () => {
+          if (typeof bersihkanBackdropYatimTendik === 'function') {
+            bersihkanBackdropYatimTendik();
+          }
+        });
+      }
+    });
+
+    pasangTendikTombolSimpanPerTab();
+  }
+
+  function pasangTendikTombolSimpanPerTab() {
+    const tabsMeta = [
+      ['tendik-tab-identitas', '1. Identitas & Alamat'],
+      ['tendik-tab-kepegawaian', '2. Kepegawaian & Penggajian'],
+      ['tendik-tab-pendidikan', '3. Riwayat Pendidikan'],
+      ['tendik-tab-pekerjaan', '4. Riwayat Kepangkatan'],
+      ['tendik-tab-kgb', '5. Riwayat Gaji Berkala'],
+      ['tendik-tab-jabatan', '6. Riwayat Jabatan'],
+      ['tendik-tab-mutasi', '7. Riwayat Mutasi'],
+      ['tendik-tab-prestasi', '8. Riwayat Prestasi'],
+      ['tendik-tab-penghargaan', '9. Riwayat Penghargaan'],
+      ['tendik-tab-karya', '10. Riwayat Hasil Karya'],
+      ['tendik-tab-diklat', '11. Riwayat Diklat'],
+      ['tendik-tab-keluarga', '12. Data Keluarga']
+    ];
+    tabsMeta.forEach(([paneId, label]) => {
+      const pane = document.getElementById(paneId);
+      if (!pane || pane.querySelector('.tendik-tab-savebar')) return;
       const bar = document.createElement('div');
-      bar.className = 'd-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top';
+      bar.className = 'tendik-tab-savebar';
       bar.innerHTML = `
-        <small class="text-muted"><i class="fas fa-info-circle me-1"></i>Menyimpan data tanpa menutup form agar dapat lanjut ke tab lain.</small>
-        <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold btn-simpan-tendik-action" data-keep-open="true">
-          <i class="fas fa-save me-1"></i> Simpan Tab Ini
+        <span class="tendik-tab-save-status" id="status-save-${paneId}">
+          <i class="fas fa-info-circle"></i> Simpan perubahan khusus <b>${escHtml(label)}</b> tanpa menutup form.
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-semibold"
+                onclick="simpanTabAktifTendik('${paneId}', '${escHtml(label)}', this)">
+          <i class="fas fa-check me-1"></i> Simpan Tab Ini
         </button>
       `;
       pane.appendChild(bar);
     });
-    bindModalTendikEvents();
   }
 
-  // ==========================================================================
-  // 3. EVENT FORM, HITUNG REALTIME, BADGE JUMLAH & KARTU DINAMIS
-  // ==========================================================================
-  function updateAutoFieldsTendik() {
-    const tmtCapeg = document.getElementById('tendik-tmt-capeg').value;
-    const mkCpnsThn = document.getElementById('tendik-mkcpns-tahun').value;
-    const mkCpnsBln = document.getElementById('tendik-mkcpns-bulan').value;
-    const mk = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-
-    document.getElementById('tendik-mktotal-tahun').value = tmtCapeg || mkCpnsThn || mkCpnsBln ? mk.tahun : '';
-    document.getElementById('tendik-mktotal-bulan').value = tmtCapeg || mkCpnsThn || mkCpnsBln ? mk.bulan : '';
-
-    const tglLahir = document.getElementById('tendik-tgl-lahir').value;
-    const bup = hitungBUPTendik(tglLahir);
-    document.getElementById('tendik-bup-bulan').value = bup.bulan;
-    document.getElementById('tendik-bup-tahun').value = bup.tahun;
-  }
-
-  function updateStatusLainnyaTendik() {
-    const sel = document.getElementById('tendik-status-select');
-    const wrap = document.getElementById('wrap-tendik-status-lainnya');
-    const inp = document.getElementById('tendik-status-lainnya');
-    if (sel.value === 'Lainnya') {
-      wrap.classList.remove('d-none');
-      inp.required = true;
-    } else {
-      wrap.classList.add('d-none');
-      inp.required = false;
-      inp.value = '';
-    }
-  }
-
-  function refreshNomorDanBadgeTendik(containerId, emptyId, badgeId, labelPrefix) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    const cards = container.querySelectorAll('.dyn-item-card');
-    const emptyInfo = document.getElementById(emptyId);
-    const badge = document.getElementById(badgeId);
-    if (emptyInfo) emptyInfo.style.display = cards.length ? 'none' : 'block';
-    if (badge) badge.textContent = String(cards.length);
-    cards.forEach((c, idx) => {
-      const title = c.querySelector('.dyn-nomor-label');
-      if (title) title.textContent = `${labelPrefix} #${idx + 1}`;
+  function resetTendikStatusSimpanPerTab() {
+    document.querySelectorAll('#tendikFormTabsContent .tendik-tab-save-status').forEach(el => {
+      el.classList.remove('saved');
+      el.innerHTML = '<i class="fas fa-info-circle"></i> Simpan perubahan tab ini tanpa menutup form.';
     });
   }
 
-  function refreshSemuaBadgeTendik() {
-    refreshNomorDanBadgeTendik('container-td-riwayat-pendidikan', 'empty-td-pendidikan-info', 'badge-td-cnt-pendidikan', 'Pendidikan');
-    refreshNomorDanBadgeTendik('container-td-riwayat-pekerjaan', 'empty-td-pekerjaan-info', 'badge-td-cnt-pekerjaan', 'Pekerjaan');
-    refreshNomorDanBadgeTendik('container-td-riwayat-prestasi', 'empty-td-prestasi-info', 'badge-td-cnt-prestasi', 'Prestasi');
-    refreshNomorDanBadgeTendik('container-td-riwayat-penghargaan', 'empty-td-penghargaan-info', 'badge-td-cnt-penghargaan', 'Penghargaan');
-    refreshNomorDanBadgeTendik('container-td-riwayat-karya', 'empty-td-karya-info', 'badge-td-cnt-karya', 'Hasil Karya');
-    refreshNomorDanBadgeTendik('container-td-riwayat-diklat', 'empty-td-diklat-info', 'badge-td-cnt-diklat', 'Diklat / Seminar');
-    refreshNomorDanBadgeTendik('container-td-data-anak', 'empty-td-anak-info', 'badge-td-cnt-anak', 'Anak ke-');
-  }
-
-  // --- KARTU 3: RIWAYAT PENDIDIKAN ---
-  function tambahKartuPendidikanTendik(data) {
-    const d = data || {};
-    const container = document.getElementById('container-td-riwayat-pendidikan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-indigo';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Pendidikan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat Pendidikan</label>
-          <select class="form-select form-select-sm pend-tingkat">
-            ${buildSelectOptions(TINGKAT_PENDIDIKAN_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jurusan</label>
-          <input type="text" class="form-control form-control-sm pend-jurusan" value="${escHtml(d.jurusan)}">
-        </div>
-        <div class="col-md-5">
-          <label class="guru-form-label">Nama Perguruan Tinggi / Sekolah</label>
-          <input type="text" class="form-control form-control-sm pend-instansi" value="${escHtml(d.namaSekolah)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun Mulai</label>
-          <input type="number" class="form-control form-control-sm pend-thn-mulai" value="${escHtml(d.tahunMulai)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun Lulus</label>
-          <input type="number" class="form-control form-control-sm pend-thn-lulus" value="${escHtml(d.tahunLulus)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No Ijazah</label>
-          <input type="text" class="form-control form-control-sm pend-no-ijazah" value="${escHtml(d.noIjazah)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Tempat</label>
-          <input type="text" class="form-control form-control-sm pend-tempat" value="${escHtml(d.tempat)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Pejabat Penandatangan</label>
-          <input type="text" class="form-control form-control-sm pend-pejabat" value="${escHtml(d.pejabatPenandatangan)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gelar Depan</label>
-          <input type="text" class="form-control form-control-sm pend-gelar-depan" value="${escHtml(d.gelarDepan)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gelar Belakang</label>
-          <input type="text" class="form-control form-control-sm pend-gelar-belakang" value="${escHtml(d.gelarBelakang)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-pendidikan', 'empty-td-pendidikan-info', 'badge-td-cnt-pendidikan', 'Pendidikan');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-pendidikan', 'empty-td-pendidikan-info', 'badge-td-cnt-pendidikan', 'Pendidikan');
-  }
-
-  function ambilPendidikanTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-pendidikan .dyn-item-card').forEach(c => {
-      const item = {
-        tingkat: str(c.querySelector('.pend-tingkat').value),
-        jurusan: str(c.querySelector('.pend-jurusan').value),
-        namaSekolah: str(c.querySelector('.pend-instansi').value),
-        tahunMulai: str(c.querySelector('.pend-thn-mulai').value),
-        tahunLulus: str(c.querySelector('.pend-thn-lulus').value),
-        noIjazah: str(c.querySelector('.pend-no-ijazah').value),
-        tempat: str(c.querySelector('.pend-tempat').value),
-        pejabatPenandatangan: str(c.querySelector('.pend-pejabat').value),
-        gelarDepan: str(c.querySelector('.pend-gelar-depan').value),
-        gelarBelakang: str(c.querySelector('.pend-gelar-belakang').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 4: RIWAYAT PEKERJAAN ---
-  function tambahKartuPekerjaanTendik(data) {
-    const d = data || {};
-    const katAwal = inferKategoriGolongan(d.golongan, d.kategori);
-    const container = document.getElementById('container-td-riwayat-pekerjaan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-teal';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Pekerjaan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-3">
-          <label class="guru-form-label">Skema Golongan</label>
-          <select class="form-select form-select-sm pek-kategori">
-            <option value="PNS" ${katAwal === 'PNS' ? 'selected' : ''}>PNS (I/a - IV/e)</option>
-            <option value="PPPK" ${katAwal === 'PPPK' ? 'selected' : ''}>PPPK (Gol I - XVII)</option>
-            <option value="Lainnya" ${katAwal === 'Lainnya' ? 'selected' : ''}>Lainnya (Isi Sendiri)</option>
-          </select>
-        </div>
-        <div class="col-md-3 pek-gol-select-wrap ${katAwal === 'Lainnya' ? 'd-none' : ''}">
-          <label class="guru-form-label">Golongan / Ruang</label>
-          <select class="form-select form-select-sm pek-gol-select">
-            ${katAwal !== 'Lainnya' ? buildGolonganOptions(katAwal, d.golongan) : ''}
-          </select>
-        </div>
-        <div class="col-md-3 pek-gol-custom-wrap ${katAwal === 'Lainnya' ? '' : 'd-none'}">
-          <label class="guru-form-label">Golongan (Isi Sendiri)</label>
-          <input type="text" class="form-control form-control-sm pek-gol-custom" value="${katAwal === 'Lainnya' ? escHtml(d.golongan) : ''}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Pangkat</label>
-          <input type="text" class="form-control form-control-sm pek-pangkat" value="${escHtml(d.pangkat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Gaji Pokok</label>
-          <input type="number" min="0" class="form-control form-control-sm pek-gaji" value="${escHtml(d.gajiPokok)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">TMT Gol Mulai</label>
-          <input type="date" class="form-control form-control-sm pek-tmt-mulai" value="${escHtml(d.tmtMulai)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">TMT Gol Selesai</label>
-          <input type="date" class="form-control form-control-sm pek-tmt-selesai" value="${escHtml(d.tmtSelesai)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Unit Kerja</label>
-          <input type="text" class="form-control form-control-sm pek-unit-kerja" value="${escHtml(d.unitKerja)}">
-        </div>
-
-        <div class="col-12"><div class="guru-sub-divider"><i class="fas fa-file-signature me-1"></i> Pengangkatan</div></div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Pejabat yang Mengangkat</label>
-          <input type="text" class="form-control form-control-sm pek-pejabat" value="${escHtml(d.pejabatMengangkat)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No SK</label>
-          <input type="text" class="form-control form-control-sm pek-no-sk" value="${escHtml(d.noSk)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Tanggal SK</label>
-          <input type="date" class="form-control form-control-sm pek-tgl-sk" value="${escHtml(d.tanggalSk)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm pek-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-
-    const selKat = card.querySelector('.pek-kategori');
-    const wrapSel = card.querySelector('.pek-gol-select-wrap');
-    const selGol = card.querySelector('.pek-gol-select');
-    const wrapCust = card.querySelector('.pek-gol-custom-wrap');
-    const inpPangkat = card.querySelector('.pek-pangkat');
-
-    selKat.addEventListener('change', () => {
-      const kat = selKat.value;
-      if (kat === 'Lainnya') {
-        wrapSel.classList.add('d-none');
-        wrapCust.classList.remove('d-none');
-      } else {
-        wrapCust.classList.add('d-none');
-        wrapSel.classList.remove('d-none');
-        selGol.innerHTML = buildGolonganOptions(kat, '');
-        inpPangkat.value = '';
-      }
-    });
-
-    selGol.addEventListener('change', () => {
-      const kat = selKat.value;
-      const g = selGol.value;
-      if (kat === 'PNS' && MAP_PANGKAT_PNS[g]) {
-        inpPangkat.value = MAP_PANGKAT_PNS[g];
-      } else if (kat === 'PPPK' && MAP_PANGKAT_PPPK[g]) {
-        inpPangkat.value = MAP_PANGKAT_PPPK[g];
-      }
-    });
-
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-pekerjaan', 'empty-td-pekerjaan-info', 'badge-td-cnt-pekerjaan', 'Pekerjaan');
-    });
-
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-pekerjaan', 'empty-td-pekerjaan-info', 'badge-td-cnt-pekerjaan', 'Pekerjaan');
-  }
-
-  function ambilPekerjaanTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-pekerjaan .dyn-item-card').forEach(c => {
-      const kat = str(c.querySelector('.pek-kategori').value);
-      const gol = kat === 'Lainnya'
-        ? str(c.querySelector('.pek-gol-custom').value)
-        : str(c.querySelector('.pek-gol-select').value);
-      const item = {
-        kategori: kat,
-        pangkat: str(c.querySelector('.pek-pangkat').value),
-        golongan: gol,
-        tmtMulai: str(c.querySelector('.pek-tmt-mulai').value),
-        tmtSelesai: str(c.querySelector('.pek-tmt-selesai').value),
-        gajiPokok: str(c.querySelector('.pek-gaji').value),
-        pejabatMengangkat: str(c.querySelector('.pek-pejabat').value),
-        noSk: str(c.querySelector('.pek-no-sk').value),
-        tanggalSk: str(c.querySelector('.pek-tgl-sk').value),
-        unitKerja: str(c.querySelector('.pek-unit-kerja').value),
-        keterangan: str(c.querySelector('.pek-keterangan').value)
-      };
-      if (item.pangkat || item.golongan || item.noSk || item.unitKerja || item.tmtMulai) {
-        hasil.push(item);
-      }
-    });
-    return hasil;
-  }
-
-  // --- KARTU 5: RIWAYAT PRESTASI ---
-  function tambahKartuPrestasiTendik(data) {
-    const d = data || {};
-    const container = document.getElementById('container-td-riwayat-prestasi');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-amber';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Prestasi</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm pres-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jenis Prestasi</label>
-          <input type="text" class="form-control form-control-sm pres-jenis" value="${escHtml(d.jenis)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Prestasi</label>
-          <input type="text" class="form-control form-control-sm pres-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat</label>
-          <select class="form-select form-select-sm pres-tingkat">
-            ${buildSelectOptions(TINGKAT_PRESTASI_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Juara</label>
-          <input type="text" class="form-control form-control-sm pres-juara" value="${escHtml(d.juara)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm pres-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">No Sertifikat</label>
-          <input type="text" class="form-control form-control-sm pres-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm pres-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-prestasi', 'empty-td-prestasi-info', 'badge-td-cnt-prestasi', 'Prestasi');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-prestasi', 'empty-td-prestasi-info', 'badge-td-cnt-prestasi', 'Prestasi');
-  }
-
-  function ambilPrestasiTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-prestasi .dyn-item-card').forEach(c => {
-      const item = {
-        tahun: str(c.querySelector('.pres-tahun').value),
-        jenis: str(c.querySelector('.pres-jenis').value),
-        nama: str(c.querySelector('.pres-nama').value),
-        tingkat: str(c.querySelector('.pres-tingkat').value),
-        juara: str(c.querySelector('.pres-juara').value),
-        tanggalSertifikat: str(c.querySelector('.pres-tgl-sertifikat').value),
-        noSertifikat: str(c.querySelector('.pres-no-sertifikat').value),
-        keterangan: str(c.querySelector('.pres-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 6: RIWAYAT PENGHARGAAN ---
-  function tambahKartuPenghargaanTendik(data) {
-    const d = data || {};
-    const container = document.getElementById('container-td-riwayat-penghargaan');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-rose';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Penghargaan</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm hrg-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">Jenis Penghargaan</label>
-          <input type="text" class="form-control form-control-sm hrg-jenis" value="${escHtml(d.jenis)}">
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Penghargaan</label>
-          <input type="text" class="form-control form-control-sm hrg-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tingkat</label>
-          <select class="form-select form-select-sm hrg-tingkat">
-            ${buildSelectOptions(TINGKAT_PRESTASI_OPTS, d.tingkat)}
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Juara / Predikat</label>
-          <input type="text" class="form-control form-control-sm hrg-juara" value="${escHtml(d.juara)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm hrg-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">No Sertifikat</label>
-          <input type="text" class="form-control form-control-sm hrg-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm hrg-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-penghargaan', 'empty-td-penghargaan-info', 'badge-td-cnt-penghargaan', 'Penghargaan');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-penghargaan', 'empty-td-penghargaan-info', 'badge-td-cnt-penghargaan', 'Penghargaan');
-  }
-
-  function ambilPenghargaanTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-penghargaan .dyn-item-card').forEach(c => {
-      const item = {
-        tahun: str(c.querySelector('.hrg-tahun').value),
-        jenis: str(c.querySelector('.hrg-jenis').value),
-        nama: str(c.querySelector('.hrg-nama').value),
-        tingkat: str(c.querySelector('.hrg-tingkat').value),
-        juara: str(c.querySelector('.hrg-juara').value),
-        tanggalSertifikat: str(c.querySelector('.hrg-tgl-sertifikat').value),
-        noSertifikat: str(c.querySelector('.hrg-no-sertifikat').value),
-        keterangan: str(c.querySelector('.hrg-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 7: RIWAYAT HASIL KARYA ---
-  function tambahKartuKaryaTendik(data) {
-    const d = data || {};
-    const statusPub = str(d.statusPublikasi);
-    const isPub = statusPub === 'Sudah Dipublikasikan';
-    const container = document.getElementById('container-td-riwayat-karya');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-violet';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Hasil Karya</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-5">
-          <label class="guru-form-label">Nama Hasil Karya</label>
-          <input type="text" class="form-control form-control-sm karya-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tahun</label>
-          <input type="number" class="form-control form-control-sm karya-tahun" value="${escHtml(d.tahun)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Publikasi</label>
-          <select class="form-select form-select-sm karya-status">
-            <option value="">-- Pilih --</option>
-            <option value="Sudah Dipublikasikan" ${statusPub === 'Sudah Dipublikasikan' ? 'selected' : ''}>Sudah Dipublikasikan</option>
-            <option value="Belum Dipublikasikan" ${statusPub === 'Belum Dipublikasikan' ? 'selected' : ''}>Belum Dipublikasikan</option>
-          </select>
-        </div>
-        <div class="col-md-2 karya-tgl-wrap ${isPub ? '' : 'd-none'}">
-          <label class="guru-form-label">Tanggal Publikasi</label>
-          <input type="date" class="form-control form-control-sm karya-tgl-pub" value="${isPub ? escHtml(d.tanggalPublikasi) : ''}">
-        </div>
-      </div>
-    `;
-    const selStat = card.querySelector('.karya-status');
-    const wrapTgl = card.querySelector('.karya-tgl-wrap');
-    const inpTgl = card.querySelector('.karya-tgl-pub');
-    selStat.addEventListener('change', () => {
-      if (selStat.value === 'Sudah Dipublikasikan') {
-        wrapTgl.classList.remove('d-none');
-      } else {
-        wrapTgl.classList.add('d-none');
-        inpTgl.value = '';
-      }
-    });
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-karya', 'empty-td-karya-info', 'badge-td-cnt-karya', 'Hasil Karya');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-karya', 'empty-td-karya-info', 'badge-td-cnt-karya', 'Hasil Karya');
-  }
-
-  function ambilKaryaTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-karya .dyn-item-card').forEach(c => {
-      const statusPub = str(c.querySelector('.karya-status').value);
-      const item = {
-        nama: str(c.querySelector('.karya-nama').value),
-        tahun: str(c.querySelector('.karya-tahun').value),
-        statusPublikasi: statusPub,
-        tanggalPublikasi: statusPub === 'Sudah Dipublikasikan' ? str(c.querySelector('.karya-tgl-pub').value) : ''
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 8: RIWAYAT DIKLAT, SEMINAR, WORKSHOP ATAU BIMTEK ---
-  function tambahKartuDiklatTendik(data) {
-    const d = data || {};
-    const container = document.getElementById('container-td-riwayat-diklat');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card accent-emerald';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Diklat / Seminar</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-6">
-          <label class="guru-form-label">Nama Diklat / Seminar / Workshop / Bimtek</label>
-          <input type="text" class="form-control form-control-sm diklat-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Lama Bimtek / Sosialisasi / dll (JP)</label>
-          <input type="text" class="form-control form-control-sm diklat-jp" value="${escHtml(d.lamaJp)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Pelaksanaan</label>
-          <input type="date" class="form-control form-control-sm diklat-tgl-pelaksanaan" value="${escHtml(d.tanggalPelaksanaan)}">
-        </div>
-        <div class="col-md-4">
-          <label class="guru-form-label">No. Sertifikat</label>
-          <input type="text" class="form-control form-control-sm diklat-no-sertifikat" value="${escHtml(d.noSertifikat)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tanggal Sertifikat</label>
-          <input type="date" class="form-control form-control-sm diklat-tgl-sertifikat" value="${escHtml(d.tanggalSertifikat)}">
-        </div>
-        <div class="col-md-5">
-          <label class="guru-form-label">Penyelenggara</label>
-          <input type="text" class="form-control form-control-sm diklat-penyelenggara" value="${escHtml(d.penyelenggara)}">
-        </div>
-        <div class="col-12">
-          <label class="guru-form-label">Keterangan</label>
-          <input type="text" class="form-control form-control-sm diklat-keterangan" value="${escHtml(d.keterangan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-riwayat-diklat', 'empty-td-diklat-info', 'badge-td-cnt-diklat', 'Diklat / Seminar');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-riwayat-diklat', 'empty-td-diklat-info', 'badge-td-cnt-diklat', 'Diklat / Seminar');
-  }
-
-  function ambilDiklatTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-riwayat-diklat .dyn-item-card').forEach(c => {
-      const item = {
-        nama: str(c.querySelector('.diklat-nama').value),
-        lamaJp: str(c.querySelector('.diklat-jp').value),
-        tanggalPelaksanaan: str(c.querySelector('.diklat-tgl-pelaksanaan').value),
-        noSertifikat: str(c.querySelector('.diklat-no-sertifikat').value),
-        tanggalSertifikat: str(c.querySelector('.diklat-tgl-sertifikat').value),
-        penyelenggara: str(c.querySelector('.diklat-penyelenggara').value),
-        keterangan: str(c.querySelector('.diklat-keterangan').value)
-      };
-      if (Object.values(item).some(Boolean)) hasil.push(item);
-    });
-    return hasil;
-  }
-
-  // --- KARTU 9: DATA ANAK ---
-  function tambahKartuAnakTendik(data) {
-    const d = data || {};
-    const container = document.getElementById('container-td-data-anak');
-    const card = document.createElement('div');
-    card.className = 'dyn-item-card';
-    card.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="fw-bold text-primary small dyn-nomor-label">Anak</span>
-        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 rounded-pill btn-hapus-dyn">
-          <i class="fas fa-trash-alt me-1"></i> Hapus
-        </button>
-      </div>
-      <div class="row g-2">
-        <div class="col-md-4">
-          <label class="guru-form-label">Nama Anak</label>
-          <input type="text" class="form-control form-control-sm anak-nama" value="${escHtml(d.nama)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">NIK Anak</label>
-          <input type="text" class="form-control form-control-sm anak-nik" value="${escHtml(d.nik)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Tempat Lahir</label>
-          <input type="text" class="form-control form-control-sm anak-tempat" value="${escHtml(d.tempatLahir)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tanggal Lahir</label>
-          <input type="date" class="form-control form-control-sm anak-tgl" value="${escHtml(d.tanggalLahir)}">
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Anak</label>
-          <select class="form-select form-select-sm anak-status">
-            <option value="">-- Pilih --</option>
-            <option value="Anak Kandung (ak)" ${d.statusAnak === 'Anak Kandung (ak)' ? 'selected' : ''}>Anak Kandung (ak)</option>
-            <option value="Anak Tiri (at)" ${d.statusAnak === 'Anak Tiri (at)' ? 'selected' : ''}>Anak Tiri (at)</option>
-            <option value="Anak Angkat (aa)" ${d.statusAnak === 'Anak Angkat (aa)' ? 'selected' : ''}>Anak Angkat (aa)</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Dari Istri / Suami Ke</label>
-          <input type="number" min="1" class="form-control form-control-sm anak-dari-ke" value="${escHtml(d.dariPasanganKe)}">
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Jenis Kelamin</label>
-          <select class="form-select form-select-sm anak-jk">
-            <option value="">-- Pilih --</option>
-            <option value="Laki-laki" ${d.jk === 'Laki-laki' ? 'selected' : ''}>Laki-laki</option>
-            <option value="Perempuan" ${d.jk === 'Perempuan' ? 'selected' : ''}>Perempuan</option>
-          </select>
-        </div>
-        <div class="col-md-2">
-          <label class="guru-form-label">Tunjangan</label>
-          <select class="form-select form-select-sm anak-tunjangan">
-            <option value="">-- Pilih --</option>
-            <option value="Dapat" ${d.tunjangan === 'Dapat' ? 'selected' : ''}>Dapat</option>
-            <option value="Tidak" ${d.tunjangan === 'Tidak' ? 'selected' : ''}>Tidak</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Kawin</label>
-          <select class="form-select form-select-sm anak-kawin">
-            <option value="">-- Pilih --</option>
-            <option value="Belum Kawin" ${d.statusKawin === 'Belum Kawin' ? 'selected' : ''}>Belum Kawin</option>
-            <option value="Sudah Kawin" ${d.statusKawin === 'Sudah Kawin' ? 'selected' : ''}>Sudah Kawin</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Status Bekerja</label>
-          <select class="form-select form-select-sm anak-bekerja">
-            <option value="">-- Pilih --</option>
-            <option value="Belum Bekerja" ${d.statusBekerja === 'Belum Bekerja' ? 'selected' : ''}>Belum Bekerja</option>
-            <option value="Sudah Bekerja" ${d.statusBekerja === 'Sudah Bekerja' ? 'selected' : ''}>Sudah Bekerja</option>
-          </select>
-        </div>
-        <div class="col-md-3">
-          <label class="guru-form-label">Sekolah / Kuliah</label>
-          <select class="form-select form-select-sm anak-sekolah">
-            <option value="">-- Pilih --</option>
-            <option value="Masih Sekolah/Kuliah" ${d.statusSekolah === 'Masih Sekolah/Kuliah' ? 'selected' : ''}>Masih Sekolah/Kuliah</option>
-            <option value="Tidak Sekolah/Kuliah" ${d.statusSekolah === 'Tidak Sekolah/Kuliah' ? 'selected' : ''}>Tidak Sekolah/Kuliah</option>
-          </select>
-        </div>
-        <div class="col-md-6">
-          <label class="guru-form-label">Petugas Pengadilan Khusus (aa)</label>
-          <input type="text" class="form-control form-control-sm anak-pengadilan" value="${escHtml(d.petugasPengadilan)}">
-        </div>
-      </div>
-    `;
-    card.querySelector('.btn-hapus-dyn').addEventListener('click', () => {
-      card.remove();
-      refreshNomorDanBadgeTendik('container-td-data-anak', 'empty-td-anak-info', 'badge-td-cnt-anak', 'Anak ke-');
-    });
-    container.appendChild(card);
-    refreshNomorDanBadgeTendik('container-td-data-anak', 'empty-td-anak-info', 'badge-td-cnt-anak', 'Anak ke-');
-  }
-
-  function ambilDaftarAnakTendik() {
-    const hasil = [];
-    document.querySelectorAll('#container-td-data-anak .dyn-item-card').forEach(c => {
-      const item = {
-        nama: str(c.querySelector('.anak-nama').value),
-        nik: str(c.querySelector('.anak-nik').value),
-        tempatLahir: str(c.querySelector('.anak-tempat').value),
-        tanggalLahir: str(c.querySelector('.anak-tgl').value),
-        statusAnak: str(c.querySelector('.anak-status').value),
-        dariPasanganKe: str(c.querySelector('.anak-dari-ke').value),
-        jk: str(c.querySelector('.anak-jk').value),
-        tunjangan: str(c.querySelector('.anak-tunjangan').value),
-        statusKawin: str(c.querySelector('.anak-kawin').value),
-        statusBekerja: str(c.querySelector('.anak-bekerja').value),
-        statusSekolah: str(c.querySelector('.anak-sekolah').value),
-        petugasPengadilan: str(c.querySelector('.anak-pengadilan').value)
-      };
-      if (item.nama || item.nik || item.tanggalLahir || item.statusAnak) {
-        hasil.push(item);
-      }
-    });
-    return hasil;
-  }
-
-  function bindModalTendikEvents() {
-    document.getElementById('tendik-status-select').addEventListener('change', updateStatusLainnyaTendik);
-    ['tendik-tmt-capeg', 'tendik-mkcpns-tahun', 'tendik-mkcpns-bulan', 'tendik-tgl-lahir'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener('input', updateAutoFieldsTendik);
-        el.addEventListener('change', updateAutoFieldsTendik);
-      }
-    });
-
-    document.getElementById('btn-td-tambah-pendidikan').addEventListener('click', () => tambahKartuPendidikanTendik());
-    document.getElementById('btn-td-tambah-pekerjaan').addEventListener('click', () => tambahKartuPekerjaanTendik());
-    document.getElementById('btn-td-tambah-prestasi').addEventListener('click', () => tambahKartuPrestasiTendik());
-    document.getElementById('btn-td-tambah-penghargaan').addEventListener('click', () => tambahKartuPenghargaanTendik());
-    document.getElementById('btn-td-tambah-karya').addEventListener('click', () => tambahKartuKaryaTendik());
-    document.getElementById('btn-td-tambah-diklat').addEventListener('click', () => tambahKartuDiklatTendik());
-    document.getElementById('btn-td-tambah-anak').addEventListener('click', () => tambahKartuAnakTendik());
-
-    document.getElementById('formTendikPro').addEventListener('submit', simpanDataTendikForm);
-
-    document.getElementById('input-file-impor-tendik').addEventListener('change', handleFileImporTendikSelected);
-    document.getElementById('btn-proses-impor-tendik').addEventListener('click', prosesSimpanImporTendikFirestore);
-    document.getElementById('tendik-foto-input').addEventListener('change', async function (e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      try {
-        const dataUrl = await compressImageTo3x4DataUrl(file);
-        setFotoPreviewTendik(dataUrl);
-      } catch (err) {
-        Swal.fire('Gagal Memuat Foto', err.message || String(err), 'warning');
-      } finally {
-        this.value = '';
-      }
-    });
-    document.getElementById('btn-tendik-hapus-foto').addEventListener('click', () => setFotoPreviewTendik(''));
+  async function simpanTabAktifTendik(paneId, tabLabel, btnEl) {
+    return simpanDataTendikForm(null, { keepOpen: true, paneId, tabLabel, triggerBtn: btnEl });
   }
 
   function initTendikProUI() {
-    if (tendikUiInitialized) return;
-    injectStylesTendik();
+    injectStyles();
     upgradePageTendikUI();
-    injectModalsTendik();
-    tendikUiInitialized = true;
+    injectModals();
+    bindModalEvents();
   }
 
   // ==========================================================================
-  // 4. CRUD FIRESTORE (TAMPILKAN HALAMAN, LOAD, TAMBAH, EDIT, HAPUS, SINKRON AKUN)
+  // 8. CRUD FIRESTORE & RENDER TABEL UTAMA (7 KOLOM)
   // ==========================================================================
   async function sinkronAkunTendik(nipBaru, nama, nipLama) {
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
-
-    const uBaru = str(nipBaru);
-    const uLama = str(nipLama);
-
-    if (uLama && uLama !== '-' && uBaru && uBaru !== '-' && uLama !== uBaru) {
-      const oldSnap = await db.collection(COL.AKUN).where('username', '==', uLama).get();
-      if (!oldSnap.empty) {
-        await oldSnap.docs[0].ref.set({ username: uBaru, nama: str(nama), role: 'Tendik', updatedAt: Date.now() }, { merge: true });
-        return;
+    try {
+      const db = getDB();
+      const akunCol = (global.SIIPIN_COL && global.SIIPIN_COL.AKUN) ? global.SIIPIN_COL.AKUN : 'users';
+      const uBaru = str(nipBaru);
+      const uLama = str(nipLama);
+      if (!uBaru) return;
+      const snap = await db.collection(akunCol).where('username', '==', uLama || uBaru).get();
+      if (!snap.empty) {
+        const docRef = snap.docs[0].ref;
+        await docRef.set({ username: uBaru, nama: str(nama), role: 'tendik', updatedAt: Date.now() }, { merge: true });
       }
-    }
-
-    if (!uBaru || uBaru === '-') return;
-    const snap = await db.collection(COL.AKUN).where('username', '==', uBaru).limit(1).get();
-    if (snap.empty) {
-      await db.collection(COL.AKUN).add({
-        username: uBaru,
-        password: str(uBaru) || '123456',
-        nama: str(nama),
-        role: 'Tendik',
-        aktif: true,
-        updatedAt: Date.now()
-      });
-    } else {
-      await snap.docs[0].ref.set({
-        nama: str(nama),
-        role: 'Tendik',
-        updatedAt: Date.now()
-      }, { merge: true });
-    }
+    } catch (_) {}
   }
 
   async function loadDataTendik() {
-    // Pastikan halaman lain disembunyikan dan #page-tendik ditampilkan
-    if (typeof global.sembunyikanSemuaHalaman === 'function') {
-      global.sembunyikanSemuaHalaman();
-    }
-    const pageEl = document.getElementById('page-tendik');
-    if (pageEl) {
-      pageEl.style.display = 'block';
-    }
-
     initTendikProUI();
-    const db = getDB();
-    const COL = getCol();
     const tbody = document.getElementById('body-tabel-tendik');
-    if (!tbody) return;
-
-    if (!db) {
-      tbody.innerHTML = '<tr><td colspan="13" class="text-center text-danger py-4">Koneksi Cloud Firestore belum siap.</td></tr>';
-      return;
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Memuat data tendik...</td></tr>';
     }
-
-    tbody.innerHTML = '<tr><td colspan="13" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Memuat data tendik dari Firestore...</td></tr>';
-
     try {
-      const snap = await db.collection(COL.TENDIK).get();
-      const list = snap.docs.map(doc => Object.assign({ _id: doc.id }, doc.data()));
+      const snap = await getCol().get();
+      const rows = snap.docs.map(doc => normalisasiDocTendik(doc.data(), doc.id));
+      rows.sort((a, b) => str(a.nama).localeCompare(str(b.nama), 'id', { sensitivity: 'base' }));
 
-      list.sort((a, b) => str(a.nama).localeCompare(str(b.nama), 'id'));
+      dataTendikList = rows;
+      global.dataTendikCache = rows;
 
-      tendikCache = list;
-      tendikById = {};
-      list.forEach(item => { tendikById[item._id] = item; });
-
-      const jmlPns = list.filter(x => str(x.status).toUpperCase() === 'PNS').length;
-      const jmlPppk = list.filter(x => str(x.status).toUpperCase() === 'PPPK').length;
-      const jmlLain = list.length - jmlPns - jmlPppk;
-      const setTxt = (id, val) => { const e = document.getElementById(id); if (e) e.textContent = val; };
-      setTxt('stat-tendik-total', list.length);
+      // Update statistik
+      const total = rows.length;
+      const jmlPns = rows.filter(r => /^PNS$/i.test(str(r.status))).length;
+      const jmlPppk = rows.filter(r => /PPPK|P3K/i.test(str(r.status))).length;
+      const jmlLain = total - jmlPns - jmlPppk;
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+      setTxt('stat-tendik-total', total);
       setTxt('stat-tendik-pns', jmlPns);
       setTxt('stat-tendik-pppk', jmlPppk);
       setTxt('stat-tendik-lain', jmlLain);
 
-      if (typeof $ !== 'undefined' && $.fn.DataTable && $.fn.DataTable.isDataTable('#tabelTendik')) {
-        $('#tabelTendik').DataTable().destroy();
+      // Destroy DataTable lama jika aktif
+      if (dtTendik && global.jQuery && global.jQuery.fn.DataTable && global.jQuery.fn.DataTable.isDataTable('#tabelTendik')) {
+        dtTendik.destroy();
+        dtTendik = null;
       }
 
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-5"><i class="fas fa-folder-open fa-2x mb-2 d-block opacity-50"></i>Belum ada data tendik. Klik <strong>Tambah Tendik</strong> atau <strong>Impor Excel</strong>.</td></tr>';
-        return;
+      if (tbody) {
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">Belum ada data tendik. Klik <b>Tambah Tendik</b> atau <b>Impor Excel</b>.</td></tr>';
+        } else {
+          tbody.innerHTML = rows.map((r, idx) => `
+            <tr>
+              <td class="text-center fw-bold text-muted">${idx + 1}</td>
+              <td>
+                <div class="fw-bold text-dark">${escHtml(r.nama || '-')}</div>
+              </td>
+              <td><span class="font-monospace small">${escHtml(r.nip || '-')}</span></td>
+              <td>${escHtml(r.jabatan || '-')}</td>
+              <td>${escHtml(r.tugasSebagai || '-')}</td>
+              <td>${renderStatusBadge(r.status)}</td>
+              <td class="text-center">
+                <div class="d-inline-flex gap-1">
+                  <button type="button" class="tendik-aksi-btn tendik-btn-view" title="Lihat Profil" onclick="lihatProfilTendik('${escHtml(r.id)}')">
+                    <i class="fas fa-eye"></i>
+                  </button>
+                  <button type="button" class="tendik-aksi-btn tendik-btn-edit" title="Edit Data" onclick="editTendik('${escHtml(r.id)}')">
+                    <i class="fas fa-edit"></i>
+                  </button>
+                  <button type="button" class="tendik-aksi-btn tendik-btn-print" title="Cetak A4" onclick="cetakProfilTendik('${escHtml(r.id)}')">
+                    <i class="fas fa-print"></i>
+                  </button>
+                  <button type="button" class="tendik-aksi-btn tendik-btn-del" title="Hapus Data" onclick="hapusTendik('${escHtml(r.id)}')">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `).join('');
+        }
       }
 
-      let html = '';
-      list.forEach((d, idx) => {
-        const id = escHtml(d._id);
-        const tugasTxt = str(d.tugasSebagai);
-        const tugasHtml = tugasTxt
-          ? `<span class="tendik-tugas-pill">${escHtml(tugasTxt)}</span>`
-          : '-';
-        html += `
-          <tr>
-            <td class="text-center fw-semibold text-muted">${idx + 1}</td>
-            <td class="fw-semibold text-dark">${escHtml(d.nama || '-')}</td>
-            <td>${escHtml(d.nip || '-')}</td>
-            <td>${escHtml(d.nik || '-')}</td>
-            <td>${escHtml(d.pangkat || '-')}</td>
-            <td>${escHtml(d.golru || '-')}</td>
-            <td>${escHtml(formatTanggalIndo(d.tmtPangkatTerakhir))}</td>
-            <td>${escHtml(d.jabatan || '-')}</td>
-            <td>${tugasHtml}</td>
-            <td>${escHtml(d.email || '-')}</td>
-            <td>${escHtml(d.noHp || '-')}</td>
-            <td>${renderStatusBadge(d.status)}</td>
-            <td class="text-center">
-              <div class="d-inline-flex gap-1">
-                <button type="button" class="guru-aksi-btn guru-btn-view" title="Lihat Profil Lengkap" onclick="lihatProfilTendik('${id}')">
-                  <i class="fas fa-eye"></i>
-                </button>
-                <button type="button" class="guru-aksi-btn guru-btn-edit" title="Edit Data" onclick="editTendik('${id}')">
-                  <i class="fas fa-edit"></i>
-                </button>
-                <button type="button" class="guru-aksi-btn guru-btn-del" title="Hapus Permanen" onclick="hapusTendik('${id}')">
-                  <i class="fas fa-trash"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
-        `;
-      });
-
-      tbody.innerHTML = html;
-
-      if (typeof $ !== 'undefined' && $.fn.DataTable) {
-        $('#tabelTendik').DataTable({
-          pageLength: 10,
+      if (rows.length && global.jQuery && global.jQuery.fn && global.jQuery.fn.DataTable) {
+        dtTendik = global.jQuery('#tabelTendik').DataTable({
+          pageLength: 25,
+          order: [[0, 'asc']],
           language: {
             search: 'Cari Tendik:',
             lengthMenu: 'Tampilkan _MENU_ data',
             info: 'Menampilkan _START_ - _END_ dari _TOTAL_ tendik',
-            paginate: { previous: 'Sebelumnya', next: 'Berikutnya' },
-            zeroRecords: 'Data tendik tidak ditemukan'
-          }
+            zeroRecords: 'Data tendik tidak ditemukan',
+            paginate: { next: 'Berikutnya', previous: 'Sebelumnya' }
+          },
+          columnDefs: [{ orderable: false, targets: [6] }]
         });
       }
     } catch (err) {
-      console.error('[Data Tendik]', err);
-      tbody.innerHTML = `<tr><td colspan="13" class="text-center text-danger py-4">Gagal memuat data: ${escHtml(err.message || err)}</td></tr>`;
+      console.error('[loadDataTendik]', err);
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-danger">Gagal memuat data tendik: ${escHtml(err.message || err)}</td></tr>`;
+      }
     }
   }
 
   function resetFormTendik() {
     const form = document.getElementById('formTendikPro');
     if (form) form.reset();
-    document.getElementById('tendik-doc-id').value = '';
-    document.getElementById('tendik-nip-lama').value = '';
+    const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+    setV('tendik-doc-id', '');
+    setV('tendik-nip-lama', '');
+    setV('td-kebangsaan', 'Indonesia');
     setFotoPreviewTendik('');
-    document.getElementById('wrap-tendik-status-lainnya').classList.add('d-none');
-    document.getElementById('tendik-status-lainnya').required = false;
-    document.getElementById('tendik-mktotal-tahun').value = '';
-    document.getElementById('tendik-mktotal-bulan').value = '';
-    document.getElementById('tendik-bup-bulan').value = '';
-    document.getElementById('tendik-bup-tahun').value = '';
 
     [
-      'container-td-riwayat-pendidikan',
-      'container-td-riwayat-pekerjaan',
-      'container-td-riwayat-prestasi',
-      'container-td-riwayat-penghargaan',
-      'container-td-riwayat-karya',
-      'container-td-riwayat-diklat',
-      'container-td-data-anak'
+      'tendik-list-pendidikan', 'tendik-list-pekerjaan', 'tendik-list-kgb',
+      'tendik-list-jabatan', 'tendik-list-mutasi', 'tendik-list-prestasi',
+      'tendik-list-penghargaan', 'tendik-list-karya', 'tendik-list-diklat', 'tendik-list-anak'
     ].forEach(id => {
-      const box = document.getElementById(id);
-      if (box) box.querySelectorAll('.dyn-item-card').forEach(el => el.remove());
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = '';
     });
-    refreshSemuaBadgeTendik();
 
-    const tab1 = document.getElementById('tab-td-identitas-btn');
-    if (tab1 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-      bootstrap.Tab.getOrCreateInstance(tab1).show();
-    }
+    updateStatusLainnyaVisibility();
+    updateAutoFieldsInForm();
+    refreshSemuaBadgeForm();
+    resetTendikStatusSimpanPerTab();
+
+    const firstTab = document.querySelector('#tendikFormTabs button[data-bs-target="#tendik-tab-identitas"]');
+    if (firstTab && global.bootstrap) global.bootstrap.Tab.getOrCreateInstance(firstTab).show();
   }
 
   function bukaModalTendik(docId) {
     initTendikProUI();
     resetFormTendik();
-
     const titleEl = document.getElementById('modalTendikProTitle');
-    if (docId && tendikById[docId]) {
-      const d = tendikById[docId];
-      titleEl.innerHTML = '<i class="fas fa-user-edit me-2"></i>Edit Data Tendik';
 
-      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = str(v); };
-      setVal('tendik-doc-id', d._id);
-      setVal('tendik-nip-lama', d.nip);
-      setFotoPreviewTendik(d.foto);
-      setVal('tendik-nama', d.nama);
-      setVal('tendik-jk', d.jk);
-      setVal('tendik-agama', d.agama);
-      setVal('tendik-nip', d.nip);
-      setVal('tendik-nik', d.nik);
-      setVal('tendik-npwp', d.npwp);
-      setVal('tendik-nuptk', d.nuptk);
-      setVal('tendik-no-seri-karpeg', d.noSeriKarpeg);
-      setVal('tendik-tempat-lahir', d.tempatLahir);
-      setVal('tendik-tgl-lahir', d.tanggalLahir);
-      setVal('tendik-kebangsaan', d.kebangsaan);
-      setVal('tendik-email', d.email);
-      setVal('tendik-nohp', d.noHp);
-
-      setVal('tendik-dusun', d.dusun);
-      setVal('tendik-rt', d.rt);
-      setVal('tendik-rw', d.rw);
-      setVal('tendik-desa', d.desa);
-      setVal('tendik-kecamatan', d.kecamatan);
-      setVal('tendik-kabupaten', d.kabupaten);
-
-      setVal('tendik-pangkat', d.pangkat);
-      setVal('tendik-golru', d.golru);
-      setVal('tendik-tmt-pangkat', d.tmtPangkatTerakhir);
-      setVal('tendik-jabatan', d.jabatan);
-      setVal('tendik-tugas-sebagai', d.tugasSebagai);
-
-      const st = str(d.status);
-      if (!st || STATUS_STANDAR.includes(st)) {
-        setVal('tendik-status-select', st);
-        updateStatusLainnyaTendik();
-      } else {
-        setVal('tendik-status-select', 'Lainnya');
-        updateStatusLainnyaTendik();
-        setVal('tendik-status-lainnya', st);
+    if (docId) {
+      const g = dataTendikList.find(x => x.id === docId);
+      if (!g) {
+        if (global.Swal) global.Swal.fire('Tidak Ditemukan', 'Data tendik tidak ditemukan.', 'warning');
+        return;
       }
+      if (titleEl) titleEl.innerHTML = `<i class="fas fa-user-edit me-2"></i>Edit Data Tendik — ${escHtml(g.nama)}`;
+      const setV = (id, val) => { const el = document.getElementById(id); if (el) el.value = str(val); };
 
-      setVal('tendik-tmt-capeg', d.tmtCapeg);
-      setVal('tendik-tmt-berkala', d.tmtSkBerkalaTerakhir);
-      setVal('tendik-tahun-sertifikasi', d.tahunSertifikasi);
-      setVal('tendik-sk-terakhir', d.skTerakhir);
-      setVal('tendik-digaji-menurut', d.digajiMenurut);
-      setVal('tendik-gaji-pokok', d.gajiPokok);
-      setVal('tendik-penghasilan', d.besarPenghasilan);
-      setVal('tendik-tanggungan', d.tanggunganKeluarga);
-      setVal('tendik-mkg-tahun', d.mkGolonganTahun);
-      setVal('tendik-mkg-bulan', d.mkGolonganBulan);
-      setVal('tendik-mkcpns-tahun', d.mkCpnsTahun);
-      setVal('tendik-mkcpns-bulan', d.mkCpnsBulan);
+      setV('tendik-doc-id', g.id);
+      setV('tendik-nip-lama', g.nip);
+      setFotoPreviewTendik(g.foto);
 
-      if (Array.isArray(d.riwayatPendidikan)) d.riwayatPendidikan.forEach(x => tambahKartuPendidikanTendik(x));
-      if (Array.isArray(d.riwayatPekerjaan)) d.riwayatPekerjaan.forEach(x => tambahKartuPekerjaanTendik(x));
-      if (Array.isArray(d.riwayatPrestasi)) d.riwayatPrestasi.forEach(x => tambahKartuPrestasiTendik(x));
-      if (Array.isArray(d.riwayatPenghargaan)) d.riwayatPenghargaan.forEach(x => tambahKartuPenghargaanTendik(x));
-      if (Array.isArray(d.riwayatHasilKarya)) d.riwayatHasilKarya.forEach(x => tambahKartuKaryaTendik(x));
-      if (Array.isArray(d.riwayatDiklat)) d.riwayatDiklat.forEach(x => tambahKartuDiklatTendik(x));
+      // Tab 1
+      setV('td-nama', g.nama);
+      setV('td-nip', g.nip);
+      setV('td-nik', g.nik);
+      setV('td-npwp', g.npwp);
+      setV('td-nuptk', g.nuptk);
+      setV('td-noSeriKarpeg', g.noSeriKarpeg);
+      setV('td-noKarisKarsu', g.noKarisKarsu);
+      setV('td-jk', g.jk);
+      setV('td-tempatLahir', g.tempatLahir);
+      setV('td-tanggalLahir', g.tanggalLahir);
+      setV('td-agama', g.agama);
+      setV('td-kebangsaan', g.kebangsaan || 'Indonesia');
+      setV('td-email', g.email);
+      setV('td-noHp', g.noHp);
+      setV('td-dusun', g.dusun);
+      setV('td-rt', g.rt);
+      setV('td-rw', g.rw);
+      setV('td-desa', g.desa);
+      setV('td-kecamatan', g.kecamatan);
+      setV('td-kabupaten', g.kabupaten);
 
-      const p = d.pasangan || {};
-      setVal('td-pasangan-nama', p.nama);
-      setVal('td-pasangan-tempat', p.tempatLahir);
-      setVal('td-pasangan-tgl', p.tanggalLahir);
-      setVal('td-pasangan-nipnik', p.nipNik);
-      setVal('td-pasangan-pekerjaan', p.pekerjaan);
-      setVal('td-pasangan-tgl-kawin', p.tanggalPerkawinan);
-      setVal('td-pasangan-ke', p.pasanganKe);
-      setVal('td-pasangan-penghasilan', p.penghasilan);
+      // Tab 2
+      if (STATUS_KEPEGAWAIAN_OPTS.includes(g.status)) {
+        setV('td-status', g.status);
+        setV('td-statusLainnya', '');
+      } else if (g.status) {
+        setV('td-status', 'Lainnya');
+        setV('td-statusLainnya', g.status);
+      }
+      setV('td-jabatan', g.jabatan);
+      setV('td-tugasSebagai', g.tugasSebagai);
+      setV('td-pangkat', g.pangkat);
+      setV('td-golru', g.golru);
+      setV('td-tmtPangkat', g.tmtPangkat);
+      setV('td-tmtCapeg', g.tmtCapeg);
+      setV('td-tmtSkBerkala', g.tmtSkBerkala);
+      setV('td-tahunSertifikasi', g.tahunSertifikasi);
+      setV('td-digajiMenurut', g.digajiMenurut);
+      setV('td-gajiPokok', g.gajiPokok);
+      setV('td-besarPenghasilan', g.besarPenghasilan);
+      setV('td-tanggunganKeluarga', g.tanggunganKeluarga);
+      setV('td-skTerakhir', g.skTerakhir);
+      setV('td-mkGolonganTahun', g.mkGolonganTahun);
+      setV('td-mkGolonganBulan', g.mkGolonganBulan);
+      setV('td-mkCpnsTahun', g.mkCpnsTahun);
+      setV('td-mkCpnsBulan', g.mkCpnsBulan);
 
-      const ortu = d.orangTua || {};
-      const ayah = ortu.ayah || {};
-      const ibu = ortu.ibu || {};
-      setVal('td-ortu-ayah-nik', ayah.nik);
-      setVal('td-ortu-ayah-nama', ayah.nama);
-      setVal('td-ortu-ayah-tempat', ayah.tempatLahir);
-      setVal('td-ortu-ayah-tgl', ayah.tanggalLahir);
-      setVal('td-ortu-ayah-status', ayah.status);
-      setVal('td-ortu-ibu-nik', ibu.nik);
-      setVal('td-ortu-ibu-nama', ibu.nama);
-      setVal('td-ortu-ibu-tempat', ibu.tempatLahir);
-      setVal('td-ortu-ibu-tgl', ibu.tanggalLahir);
-      setVal('td-ortu-ibu-status', ibu.status);
+      // Tab 3 - 11
+      (g.riwayatPendidikan || []).forEach(r => tambahKartuPendidikanTendik(r));
+      (g.riwayatPekerjaan || []).forEach(r => tambahKartuPekerjaanTendik(r));
+      (g.riwayatGajiBerkala || []).forEach(r => tambahKartuKgbTendik(r));
+      (g.riwayatJabatan || []).forEach(r => tambahKartuJabatanTendik(r));
+      (g.riwayatMutasi || []).forEach(r => tambahKartuMutasiTendik(r));
+      (g.riwayatPrestasi || []).forEach(r => tambahKartuPrestasiTendik(r));
+      (g.riwayatPenghargaan || []).forEach(r => tambahKartuPenghargaanTendik(r));
+      (g.riwayatHasilKarya || []).forEach(r => tambahKartuKaryaTendik(r));
+      (g.riwayatDiklat || []).forEach(r => tambahKartuDiklatTendik(r));
 
-      if (Array.isArray(d.anak)) d.anak.forEach(a => tambahKartuAnakTendik(a));
+      // Tab 12
+      setV('td-namaPasangan', g.namaPasangan);
+      setV('td-tempatLahirPasangan', g.tempatLahirPasangan);
+      setV('td-tglLahirPasangan', g.tglLahirPasangan);
+      setV('td-nipNikPasangan', g.nipNikPasangan);
+      setV('td-pekerjaanPasangan', g.pekerjaanPasangan);
+      setV('td-tglPerkawinan', g.tglPerkawinan);
+      setV('td-pasanganKe', g.pasanganKe);
+      setV('td-penghasilanPasangan', g.penghasilanPasangan);
+      setV('td-nikAyah', g.nikAyah);
+      setV('td-namaAyah', g.namaAyah);
+      setV('td-tempatLahirAyah', g.tempatLahirAyah);
+      setV('td-tglLahirAyah', g.tglLahirAyah);
+      setV('td-statusAyah', g.statusAyah);
+      setV('td-nikIbu', g.nikIbu);
+      setV('td-namaIbu', g.namaIbu);
+      setV('td-tempatLahirIbu', g.tempatLahirIbu);
+      setV('td-tglLahirIbu', g.tglLahirIbu);
+      setV('td-statusIbu', g.statusIbu);
+      (g.dataAnak || []).forEach(a => tambahKartuAnakTendik(a));
 
-      updateAutoFieldsTendik();
-      refreshSemuaBadgeTendik();
+      updateStatusLainnyaVisibility();
+      updateAutoFieldsInForm();
+      refreshSemuaBadgeForm();
     } else {
-      titleEl.innerHTML = '<i class="fas fa-user-plus me-2"></i>Tambah Data Tendik';
+      if (titleEl) titleEl.innerHTML = `<i class="fas fa-user-plus me-2"></i>Tambah Data Tendik Baru (12 Tab)`;
     }
 
     showModalById('modalTendikPro');
   }
 
   function editTendik(idOrIndex) {
-    if (typeof idOrIndex === 'number' && tendikCache[idOrIndex]) {
-      bukaModalTendik(tendikCache[idOrIndex]._id);
-    } else {
-      bukaModalTendik(idOrIndex);
+    if (typeof idOrIndex === 'number' && dataTendikList[idOrIndex]) {
+      return bukaModalTendik(dataTendikList[idOrIndex].id);
     }
+    return bukaModalTendik(String(idOrIndex || ''));
   }
 
-  async function simpanDataTendikForm(e) {
-    e.preventDefault();
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
+  function bukaEditDariProfilTendik() {
+    if (!currentTendikProfilDocId) return;
+    const id = currentTendikProfilDocId;
+    hideModalById('modalProfilTendikPro');
+    setTimeout(() => bukaModalTendik(id), 220);
+  }
 
-    const submitter = e.submitter || document.getElementById('btn-simpan-tendik');
-    const keepOpen = !!(submitter && submitter.dataset && submitter.dataset.keepOpen === 'true');
+  async function simpanDataTendikForm(e, opts = {}) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const { keepOpen = false, paneId = '', tabLabel = '', triggerBtn = null } = opts;
 
-    const getVal = id => str(document.getElementById(id).value);
-    const docId = getVal('tendik-doc-id');
-    const nipLama = getVal('tendik-nip-lama');
-    const statusSel = getVal('tendik-status-select');
-    const statusFinal = statusSel === 'Lainnya' ? getVal('tendik-status-lainnya') : statusSel;
-
-    if (!getVal('tendik-nama')) {
-      const tab1 = document.getElementById('tab-td-identitas-btn');
-      if (tab1 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-        bootstrap.Tab.getOrCreateInstance(tab1).show();
-      }
-      Swal.fire('Perhatian', 'Nama Lengkap pada Tab 1 wajib diisi.', 'warning');
+    const getVal = id => str(document.getElementById(id)?.value);
+    const nama = getVal('td-nama');
+    if (!nama) {
+      const firstTab = document.querySelector('#tendikFormTabs button[data-bs-target="#tendik-tab-identitas"]');
+      if (firstTab && global.bootstrap) global.bootstrap.Tab.getOrCreateInstance(firstTab).show();
+      if (global.Swal) global.Swal.fire('Nama Wajib Diisi', 'Mohon isi Nama Lengkap Tendik pada Tab 1 terlebih dahulu.', 'warning');
+      else alert('Nama Lengkap Tendik wajib diisi.');
       return;
     }
 
-    if (statusSel === 'Lainnya' && !statusFinal) {
-      const tab2 = document.getElementById('tab-td-kepegawaian-btn');
-      if (tab2 && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
-        bootstrap.Tab.getOrCreateInstance(tab2).show();
-      }
-      Swal.fire('Perhatian', 'Status Kepegawaian Lainnya pada Tab 2 wajib diisi.', 'warning');
-      return;
-    }
+    const statusSel = getVal('td-status');
+    const statusFinal = statusSel === 'Lainnya' ? (getVal('td-statusLainnya') || 'Lainnya') : statusSel;
 
-    const tmtCapeg = getVal('tendik-tmt-capeg');
-    const mkCpnsThn = numInt(getVal('tendik-mkcpns-tahun'));
-    const mkCpnsBln = numInt(getVal('tendik-mkcpns-bulan'));
-    const mkTotal = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-    const tglLahir = getVal('tendik-tgl-lahir');
-    const bup = hitungBUPTendik(tglLahir);
+    const formDataObj = {
+      nama,
+      nip: getVal('td-nip'),
+      nik: getVal('td-nik'),
+      npwp: getVal('td-npwp'),
+      nuptk: getVal('td-nuptk'),
+      noSeriKarpeg: getVal('td-noSeriKarpeg'),
+      noKarisKarsu: getVal('td-noKarisKarsu'),
+      jk: getVal('td-jk'),
+      tempatLahir: getVal('td-tempatLahir'),
+      tanggalLahir: getVal('td-tanggalLahir'),
+      agama: getVal('td-agama'),
+      kebangsaan: getVal('td-kebangsaan') || 'Indonesia',
+      email: getVal('td-email'),
+      noHp: getVal('td-noHp'),
+      dusun: getVal('td-dusun'),
+      rt: getVal('td-rt'),
+      rw: getVal('td-rw'),
+      desa: getVal('td-desa'),
+      kecamatan: getVal('td-kecamatan'),
+      kabupaten: getVal('td-kabupaten'),
+      foto: getVal('tendik-foto-data'),
 
-    const payload = {
-      foto: safeImgSrc(getVal('tendik-foto-data')),
-      nama: getVal('tendik-nama'),
-      jk: getVal('tendik-jk'),
-      agama: getVal('tendik-agama'),
-      nip: getVal('tendik-nip'),
-      nik: getVal('tendik-nik'),
-      npwp: getVal('tendik-npwp'),
-      nuptk: getVal('tendik-nuptk'),
-      noSeriKarpeg: getVal('tendik-no-seri-karpeg'),
-      tempatLahir: getVal('tendik-tempat-lahir'),
-      tanggalLahir: tglLahir,
-      kebangsaan: getVal('tendik-kebangsaan'),
-      email: getVal('tendik-email'),
-      noHp: getVal('tendik-nohp'),
-
-      dusun: getVal('tendik-dusun'),
-      rt: getVal('tendik-rt'),
-      rw: getVal('tendik-rw'),
-      desa: getVal('tendik-desa'),
-      kecamatan: getVal('tendik-kecamatan'),
-      kabupaten: getVal('tendik-kabupaten'),
-
-      pangkat: getVal('tendik-pangkat'),
-      golru: getVal('tendik-golru'),
-      tmtPangkatTerakhir: getVal('tendik-tmt-pangkat'),
-      jabatan: getVal('tendik-jabatan'),
-      tugasSebagai: getVal('tendik-tugas-sebagai'),
       status: statusFinal,
-      tmtCapeg: tmtCapeg,
-      tmtSkBerkalaTerakhir: getVal('tendik-tmt-berkala'),
-      tahunSertifikasi: getVal('tendik-tahun-sertifikasi'),
-      skTerakhir: getVal('tendik-sk-terakhir'),
-      digajiMenurut: getVal('tendik-digaji-menurut'),
-      gajiPokok: getVal('tendik-gaji-pokok'),
-      besarPenghasilan: getVal('tendik-penghasilan'),
-      tanggunganKeluarga: getVal('tendik-tanggungan'),
+      jabatan: getVal('td-jabatan'),
+      tugasSebagai: getVal('td-tugasSebagai'),
+      pangkat: getVal('td-pangkat'),
+      golru: getVal('td-golru'),
+      tmtPangkat: getVal('td-tmtPangkat'),
+      tmtCapeg: getVal('td-tmtCapeg'),
+      tmtSkBerkala: getVal('td-tmtSkBerkala'),
+      tahunSertifikasi: getVal('td-tahunSertifikasi'),
+      digajiMenurut: getVal('td-digajiMenurut'),
+      gajiPokok: getVal('td-gajiPokok'),
+      besarPenghasilan: getVal('td-besarPenghasilan'),
+      tanggunganKeluarga: getVal('td-tanggunganKeluarga'),
+      skTerakhir: getVal('td-skTerakhir'),
+      mkGolonganTahun: getVal('td-mkGolonganTahun'),
+      mkGolonganBulan: getVal('td-mkGolonganBulan'),
+      mkCpnsTahun: getVal('td-mkCpnsTahun'),
+      mkCpnsBulan: getVal('td-mkCpnsBulan'),
 
-      mkGolonganTahun: numInt(getVal('tendik-mkg-tahun')),
-      mkGolonganBulan: numInt(getVal('tendik-mkg-bulan')),
-      mkCpnsTahun: mkCpnsThn,
-      mkCpnsBulan: mkCpnsBln,
-      mkKeseluruhanTahun: mkTotal.tahun,
-      mkKeseluruhanBulan: mkTotal.bulan,
-      bupBulan: bup.bulan,
-      bupTahun: bup.tahun,
+      riwayatPendidikan: ambilPendidikanDariForm(),
+      riwayatPekerjaan: ambilPekerjaanDariForm(),
+      riwayatGajiBerkala: ambilKgbDariForm(),
+      riwayatJabatan: ambilJabatanDariForm(),
+      riwayatMutasi: ambilMutasiDariForm(),
+      riwayatPrestasi: ambilPrestasiDariForm(),
+      riwayatPenghargaan: ambilPenghargaanDariForm(),
+      riwayatHasilKarya: ambilKaryaDariForm(),
+      riwayatDiklat: ambilDiklatDariForm(),
 
-      riwayatPendidikan: ambilPendidikanTendik(),
-      riwayatPekerjaan: ambilPekerjaanTendik(),
-      riwayatPrestasi: ambilPrestasiTendik(),
-      riwayatPenghargaan: ambilPenghargaanTendik(),
-      riwayatHasilKarya: ambilKaryaTendik(),
-      riwayatDiklat: ambilDiklatTendik(),
-
-      pasangan: {
-        nama: getVal('td-pasangan-nama'),
-        tempatLahir: getVal('td-pasangan-tempat'),
-        tanggalLahir: getVal('td-pasangan-tgl'),
-        nipNik: getVal('td-pasangan-nipnik'),
-        pekerjaan: getVal('td-pasangan-pekerjaan'),
-        tanggalPerkawinan: getVal('td-pasangan-tgl-kawin'),
-        pasanganKe: getVal('td-pasangan-ke'),
-        penghasilan: getVal('td-pasangan-penghasilan')
-      },
-      orangTua: {
-        ayah: {
-          nik: getVal('td-ortu-ayah-nik'),
-          nama: getVal('td-ortu-ayah-nama'),
-          tempatLahir: getVal('td-ortu-ayah-tempat'),
-          tanggalLahir: getVal('td-ortu-ayah-tgl'),
-          status: getVal('td-ortu-ayah-status')
-        },
-        ibu: {
-          nik: getVal('td-ortu-ibu-nik'),
-          nama: getVal('td-ortu-ibu-nama'),
-          tempatLahir: getVal('td-ortu-ibu-tempat'),
-          tanggalLahir: getVal('td-ortu-ibu-tgl'),
-          status: getVal('td-ortu-ibu-status')
-        }
-      },
-      anak: ambilDaftarAnakTendik(),
-      updatedAt: Date.now()
+      namaPasangan: getVal('td-namaPasangan'),
+      tempatLahirPasangan: getVal('td-tempatLahirPasangan'),
+      tglLahirPasangan: getVal('td-tglLahirPasangan'),
+      nipNikPasangan: getVal('td-nipNikPasangan'),
+      pekerjaanPasangan: getVal('td-pekerjaanPasangan'),
+      tglPerkawinan: getVal('td-tglPerkawinan'),
+      pasanganKe: getVal('td-pasanganKe'),
+      penghasilanPasangan: getVal('td-penghasilanPasangan'),
+      nikAyah: getVal('td-nikAyah'),
+      namaAyah: getVal('td-namaAyah'),
+      tempatLahirAyah: getVal('td-tempatLahirAyah'),
+      tglLahirAyah: getVal('td-tglLahirAyah'),
+      statusAyah: getVal('td-statusAyah'),
+      nikIbu: getVal('td-nikIbu'),
+      namaIbu: getVal('td-namaIbu'),
+      tempatLahirIbu: getVal('td-tempatLahirIbu'),
+      tglLahirIbu: getVal('td-tglLahirIbu'),
+      statusIbu: getVal('td-statusIbu'),
+      dataAnak: ambilDaftarAnakDariForm()
     };
 
-    const allBtns = Array.from(document.querySelectorAll('#formTendikPro .btn-simpan-tendik-action, #btn-simpan-tendik'));
-    const oldHtmlMap = allBtns.map(b => b.innerHTML);
-    allBtns.forEach(b => {
-      b.disabled = true;
-      b.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...';
-    });
+    const fullPayload = bangunPayloadFirestoreTendik(formDataObj);
+    const docId = getVal('tendik-doc-id');
+    const nipLama = getVal('tendik-nip-lama');
+    const activeBtn = triggerBtn || document.getElementById('btnSimpanTendikPro');
+    const oldBtnHtml = activeBtn ? activeBtn.innerHTML : '';
+
+    if (activeBtn) {
+      activeBtn.disabled = true;
+      activeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+    }
 
     try {
-      if (docId) {
-        await db.collection(COL.TENDIK).doc(docId).set(payload, { merge: true });
+      let savedDocId = docId;
+      let perluSinkronAkun = false;
+
+      if (savedDocId) {
+        const dataToSave = (keepOpen && paneId)
+          ? bangunPayloadPerTabTendik(paneId, fullPayload)
+          : fullPayload;
+        await getCol().doc(savedDocId).set(dataToSave, { merge: true });
+        perluSinkronAkun = !keepOpen || !paneId || paneId === 'tendik-tab-identitas';
       } else {
-        payload.createdAt = Date.now();
-        const docRef = await db.collection(COL.TENDIK).add(payload);
-        document.getElementById('tendik-doc-id').value = docRef.id;
-        document.getElementById('modalTendikProTitle').innerHTML = '<i class="fas fa-user-edit me-2"></i>Edit Data Tendik';
+        fullPayload.createdAt = new Date().toISOString();
+        const docRef = await getCol().add(fullPayload);
+        savedDocId = docRef.id;
+        perluSinkronAkun = true;
+        const docIdEl = document.getElementById('tendik-doc-id');
+        if (docIdEl) docIdEl.value = savedDocId;
       }
 
-      await sinkronAkunTendik(payload.nip, payload.nama, nipLama);
-      document.getElementById('tendik-nip-lama').value = payload.nip;
-
-      if (!keepOpen) {
-        hideModalById('modalTendikPro');
+      if (perluSinkronAkun) {
+        await sinkronAkunTendik(fullPayload.nip, fullPayload.nama, nipLama);
+        const nipLamaEl = document.getElementById('tendik-nip-lama');
+        if (nipLamaEl) nipLamaEl.value = fullPayload.nip;
+        const titleEl = document.getElementById('modalTendikProTitle');
+        if (titleEl) titleEl.innerHTML = `<i class="fas fa-user-edit me-2"></i>Edit Data Tendik — ${escHtml(fullPayload.nama)}`;
       }
+
       await loadDataTendik();
-      Swal.fire({
-        icon: 'success',
-        title: 'Berhasil Disimpan',
-        text: keepOpen
-          ? 'Perubahan tersimpan ke Cloud Firestore. Anda dapat melanjutkan ke tab berikutnya.'
-          : 'Seluruh data tendik dan riwayat berhasil disimpan ke Cloud Firestore.',
-        timer: 1600,
-        showConfirmButton: false
-      });
+      if (typeof global.refreshProfilSaya === 'function') {
+        try { global.refreshProfilSaya(); } catch (_) {}
+      }
+
+      if (keepOpen) {
+        const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const statusEl = paneId ? document.getElementById(`status-save-${paneId}`) : null;
+        if (statusEl) {
+          statusEl.classList.add('saved');
+          statusEl.innerHTML = `<i class="fas fa-check-circle"></i> <strong>${escHtml(tabLabel)}</strong> tersimpan pukul ${jam}`;
+        }
+        if (global.Swal) {
+          global.Swal.fire({
+            toast: true, position: 'top-end', icon: 'success',
+            title: `${tabLabel || 'Tab'} berhasil disimpan`,
+            showConfirmButton: false, timer: 2000, timerProgressBar: true
+          });
+        }
+      } else {
+        hideModalById('modalTendikPro');
+        if (global.Swal) {
+          global.Swal.fire({
+            icon: 'success', title: 'Tersimpan!',
+            text: `Data ${fullPayload.nama} berhasil disinkronkan.`,
+            timer: 1800, showConfirmButton: false
+          });
+        } else {
+          alert(`Data ${fullPayload.nama} berhasil disimpan & disinkronkan.`);
+        }
+      }
+      return true;
     } catch (err) {
-      console.error('[Simpan Tendik]', err);
-      Swal.fire('Gagal Menyimpan', err.message || String(err), 'error');
+      console.error('[Modul Tendik] Gagal simpan:', err);
+      if (global.Swal) {
+        global.Swal.fire('Gagal Menyimpan', err.message || 'Terjadi kesalahan saat menyimpan data tendik.', 'error');
+      } else {
+        alert('Gagal menyimpan data tendik: ' + (err.message || err));
+      }
+      return false;
     } finally {
-      allBtns.forEach((b, idx) => {
-        b.disabled = false;
-        b.innerHTML = oldHtmlMap[idx];
-      });
+      if (activeBtn) {
+        activeBtn.disabled = false;
+        activeBtn.innerHTML = oldBtnHtml || '<i class="fas fa-save me-1"></i> Simpan Semua &amp; Tutup';
+      }
     }
   }
 
   async function hapusTendik(idOrIndex) {
-    const d = typeof idOrIndex === 'number' ? tendikCache[idOrIndex] : tendikById[idOrIndex];
-    if (!d) return;
+    const g = typeof idOrIndex === 'number'
+      ? dataTendikList[idOrIndex]
+      : dataTendikList.find(x => x.id === String(idOrIndex));
+    if (!g) return;
 
-    const konfirm = await Swal.fire({
-      title: 'Hapus Data Tendik?',
-      html: `Seluruh data <strong>${escHtml(d.nama)}</strong> (termasuk seluruh riwayat, data keluarga, dan akun login terkait) akan dihapus permanen dari aplikasi dan Cloud Firestore.`,
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonColor: '#dc2626',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: 'Ya, Hapus Permanen',
-      cancelButtonText: 'Batal'
-    });
+    let ok = false;
+    if (global.Swal) {
+      const res = await global.Swal.fire({
+        icon: 'warning',
+        title: 'Hapus Data Tendik?',
+        text: `Data "${g.nama}" akan dihapus permanen dari Firestore.`,
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+      });
+      ok = res.isConfirmed;
+    } else {
+      ok = confirm(`Hapus permanen data tendik "${g.nama}"?`);
+    }
+    if (!ok) return;
 
-    if (!konfirm.isConfirmed) return;
-
-    const db = getDB();
-    const COL = getCol();
     try {
-      Swal.fire({ title: 'Menghapus data...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-      await db.collection(COL.TENDIK).doc(d._id).delete();
-
-      const nip = str(d.nip);
-      if (nip && nip !== '-') {
-        const akunSnap = await db.collection(COL.AKUN).where('username', '==', nip).get();
-        const batch = db.batch();
-        akunSnap.forEach(doc => batch.delete(doc.ref));
-        if (!akunSnap.empty) await batch.commit();
-      }
-
-      delete tendikById[d._id];
-      tendikCache = tendikCache.filter(x => x._id !== d._id);
+      await getCol().doc(g.id).delete();
       await loadDataTendik();
-
-      Swal.fire({ icon: 'success', title: 'Terhapus', text: 'Data tendik berhasil dihapus dari aplikasi dan database.', timer: 1800, showConfirmButton: false });
+      if (global.Swal) {
+        global.Swal.fire({ icon: 'success', title: 'Terhapus', text: `Data ${g.nama} telah dihapus.`, timer: 1600, showConfirmButton: false });
+      }
     } catch (err) {
-      console.error('[Hapus Tendik]', err);
-      Swal.fire('Gagal Menghapus', err.message || String(err), 'error');
+      if (global.Swal) global.Swal.fire('Gagal Menghapus', err.message || 'Terjadi kesalahan.', 'error');
+      else alert('Gagal menghapus data tendik: ' + err.message);
     }
   }
 
   // ==========================================================================
-  // 5. MODAL PROFIL LENGKAP TENDIK (9 BAGIAN) + CETAK LANDSCAPE
+  // 9. MODAL LIHAT PROFIL LENGKAP TENDIK (12 BAGIAN SINKRON PROFIL PRO v2.3)
   // ==========================================================================
-  function lihatProfilTendik(docId) {
+  function renderInfoItemTendik(k, v) {
+    return `<div class="tendik-profil-info-item"><div class="k">${escHtml(k)}</div><div class="v">${escHtml(str(v) || '-')}</div></div>`;
+  }
+
+  function renderSubTableTendik(headers, rowsHtml, emptyText) {
+    if (!rowsHtml) return `<div class="tendik-dyn-empty-info py-3">${escHtml(emptyText)}</div>`;
+    return `
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered tendik-profil-sub-table mb-0">
+          <thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function lihatProfilTendik(docId, keepOpen) {
     initTendikProUI();
-    const d = typeof docId === 'number' ? tendikCache[docId] : tendikById[docId];
-    if (!d) return;
+    const g = dataTendikList.find(x => x.id === docId);
+    if (!g) {
+      if (global.Swal) global.Swal.fire('Tidak Ditemukan', 'Data tendik tidak ditemukan.', 'warning');
+      else alert('Data tendik tidak ditemukan.');
+      return;
+    }
+    currentTendikProfilDocId = g.id;
 
-    const mkLive = hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan);
-    const bupLive = hitungBUPTendik(d.tanggalLahir);
-    const bupTampil = (bupLive.bulan && bupLive.tahun)
-      ? `${bupLive.bulan} ${bupLive.tahun}`
-      : (str(d.bupBulan) || str(d.bupTahun) ? `${str(d.bupBulan)} ${str(d.bupTahun)}`.trim() : '-');
+    const usia = hitungUsiaRealtime(g.tanggalLahir);
+    const bup = hitungBUPTendik(g.tanggalLahir);
+    const bupTxt = (g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : (bup.tampil || '-');
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+    const ringkasanJab = hitungRingkasanMkJabatan(g.riwayatJabatan);
 
-    const pendList = Array.isArray(d.riwayatPendidikan) ? d.riwayatPendidikan : [];
-    const pekList = Array.isArray(d.riwayatPekerjaan) ? d.riwayatPekerjaan : [];
-    const presList = Array.isArray(d.riwayatPrestasi) ? d.riwayatPrestasi : [];
-    const hrgList = Array.isArray(d.riwayatPenghargaan) ? d.riwayatPenghargaan : [];
-    const karyaList = Array.isArray(d.riwayatHasilKarya) ? d.riwayatHasilKarya : [];
-    const diklatList = Array.isArray(d.riwayatDiklat) ? d.riwayatDiklat : [];
-    const p = d.pasangan || {};
-    const ortu = d.orangTua || {};
-    const ayah = ortu.ayah || {};
-    const ibu = ortu.ibu || {};
-    const anakList = Array.isArray(d.anak) ? d.anak : [];
+    const body = document.getElementById('bodyProfilTendikPro');
+    if (body) {
+      body.innerHTML = `
+        <div class="tendik-profil-banner mb-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 position-relative">
+            <div class="d-flex align-items-center gap-3">
+              <div class="tendik-profil-avatar">${renderAvatarContent(g.foto, g.nama)}</div>
+              <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                  ${renderStatusBadge(g.status)}
+                  ${g.tugasSebagai ? `<span class="badge bg-light text-dark fw-semibold">${escHtml(g.tugasSebagai)}</span>` : ''}
+                </div>
+                <h4 class="fw-bold mb-1">${escHtml(g.nama)}</h4>
+                <div class="small" style="opacity:.92;">NIP: ${escHtml(g.nip || '-')} &bull; ${escHtml(g.jabatan || 'Tenaga Kependidikan')}</div>
+                <div class="small" style="opacity:.86;">${escHtml(g.pangkat || '-')} (${escHtml(g.golru || '-')})</div>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <div class="tendik-profil-mini-stat">
+                <div class="lbl">Usia Real-time</div>
+                <div class="val">${escHtml(usia.teks)}</div>
+              </div>
+              <div class="tendik-profil-mini-stat">
+                <div class="lbl">BUP (58 Thn)</div>
+                <div class="val">${escHtml(bupTxt)}</div>
+                <div class="sub">${escHtml(bup.sisaTeks || '')}</div>
+              </div>
+              <div class="tendik-profil-mini-stat">
+                <div class="lbl">MK Keseluruhan</div>
+                <div class="val">${escHtml(mkTxt)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
 
-    const item = (label, val) => `
-      <div class="profil-info-item">
-        <div class="k">${label}</div>
-        <div class="v">${escHtml(str(val) || '-')}</div>
-      </div>
-    `;
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-id-card"></i> 1. Identitas &amp; Alamat</div>
+          <div class="tendik-profil-info-grid">
+            ${renderInfoItemTendik('Nama Lengkap', g.nama)}
+            ${renderInfoItemTendik('NIP', g.nip)}
+            ${renderInfoItemTendik('NIK', g.nik)}
+            ${renderInfoItemTendik('NPWP', g.npwp)}
+            ${renderInfoItemTendik('NUPTK', g.nuptk)}
+            ${renderInfoItemTendik('No. Seri Karpeg', g.noSeriKarpeg)}
+            ${renderInfoItemTendik('No. Karis / Karsu', g.noKarisKarsu)}
+            ${renderInfoItemTendik('Jenis Kelamin', g.jk)}
+            ${renderInfoItemTendik('Tempat, Tgl Lahir', `${g.tempatLahir || '-'}, ${formatTanggalIndo(g.tanggalLahir)}`)}
+            ${renderInfoItemTendik('Agama / Kebangsaan', `${g.agama || '-'} / ${g.kebangsaan || 'Indonesia'}`)}
+            ${renderInfoItemTendik('Email', g.email)}
+            ${renderInfoItemTendik('No. HP / WhatsApp', g.noHp)}
+            ${renderInfoItemTendik('Alamat Lengkap', susunAlamatLengkap(g))}
+          </div>
+        </div>
 
-    const buildTable = (list, emptyText, headers, rowFn) => {
-      if (!list.length) return `<div class="text-muted small py-2">${emptyText}</div>`;
-      return `
-        <div class="table-responsive">
-          <table class="table table-sm table-bordered table-hover align-middle mb-0 profil-sub-table">
-            <thead>
-              <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
-            </thead>
-            <tbody>
-              ${list.map((r, i) => rowFn(r, i)).join('')}
-            </tbody>
-          </table>
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-user-cog"></i> 2. Kepegawaian &amp; Penggajian</div>
+          <div class="tendik-profil-info-grid">
+            ${renderInfoItemTendik('Status Kepegawaian', g.status)}
+            ${renderInfoItemTendik('Jabatan', g.jabatan)}
+            ${renderInfoItemTendik('Tugas Sebagai', g.tugasSebagai)}
+            ${renderInfoItemTendik('Pangkat / Golru', `${g.pangkat || '-'} (${g.golru || '-'})`)}
+            ${renderInfoItemTendik('TMT Pangkat Terakhir', formatTanggalIndo(g.tmtPangkat))}
+            ${renderInfoItemTendik('TMT Capeg', formatTanggalIndo(g.tmtCapeg))}
+            ${renderInfoItemTendik('TMT SK Berkala Terakhir', formatTanggalIndo(g.tmtSkBerkala))}
+            ${renderInfoItemTendik('Tahun Sertifikasi', g.tahunSertifikasi)}
+            ${renderInfoItemTendik('Digaji Menurut', g.digajiMenurut)}
+            ${renderInfoItemTendik('Gaji Pokok', formatRupiah(g.gajiPokok))}
+            ${renderInfoItemTendik('Besarnya Penghasilan', formatRupiah(g.besarPenghasilan))}
+            ${renderInfoItemTendik('Tanggungan Keluarga', g.tanggunganKeluarga)}
+            ${renderInfoItemTendik('SK Terakhir', g.skTerakhir)}
+            ${renderInfoItemTendik('MK Golongan', `${g.mkGolonganTahun || 0} Thn ${g.mkGolonganBulan || 0} Bln`)}
+            ${renderInfoItemTendik('MK CPNS', `${g.mkCpnsTahun || 0} Thn ${g.mkCpnsBulan || 0} Bln`)}
+            ${renderInfoItemTendik('MK Keseluruhan', mkTxt)}
+            ${renderInfoItemTendik('BUP (58 Tahun)', bupTxt)}
+          </div>
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-graduation-cap"></i> 3. Riwayat Pendidikan (${g.riwayatPendidikan.length})</div>
+          ${renderSubTableTendik(
+            ['No', 'Tingkat', 'Jurusan', 'Nama Sekolah / PT', 'Tahun', 'No. Ijazah', 'Tempat', 'Pejabat', 'Gelar'],
+            g.riwayatPendidikan.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.tingkat || '-')}</td>
+              <td>${escHtml(r.jurusan || '-')}</td>
+              <td>${escHtml(r.namaSekolah || '-')}</td>
+              <td>${escHtml(r.tahunMulai || '-')} - ${escHtml(r.tahunLulus || '-')}</td>
+              <td>${escHtml(r.noIjazah || '-')}</td>
+              <td>${escHtml(r.tempat || '-')}</td>
+              <td>${escHtml(r.pejabat || '-')}</td>
+              <td>${escHtml(`${r.gelarDepan || ''} ${r.gelarBelakang || ''}`.trim() || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat pendidikan.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-briefcase"></i> 4. Riwayat Kepangkatan (${g.riwayatPekerjaan.length})</div>
+          ${renderSubTableTendik(
+            ['No', 'Skema', 'Gol/Ruang', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK', 'No. SK', 'Tgl SK', 'Pejabat', 'Unit Kerja'],
+            g.riwayatPekerjaan.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.skema || '-')}</td>
+              <td>${escHtml(r.golongan || '-')}</td>
+              <td>${escHtml(r.pangkat || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td>
+              <td>${escHtml(formatTanggalIndo(r.tmtSelesai))}</td>
+              <td>${escHtml(formatRupiah(r.gajiPokok))}</td>
+              <td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td>
+              <td>${escHtml(r.noSk || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSk))}</td>
+              <td>${escHtml(r.pejabat || '-')}</td>
+              <td>${escHtml(r.unitKerja || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat kepangkatan.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-money-bill-wave"></i> 5. Riwayat Gaji Berkala (${g.riwayatGajiBerkala.length})</div>
+          ${renderSubTableTendik(
+            ['No', 'Skema', 'Gol/Ruang', 'No. SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK'],
+            g.riwayatGajiBerkala.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.skema || '-')}</td>
+              <td>${escHtml(r.golongan || '-')}</td>
+              <td>${escHtml(r.noSk || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSk))}</td>
+              <td>${escHtml(formatTanggalIndo(r.tmtSk))}</td>
+              <td>${escHtml(formatRupiah(r.gajiPokok))}</td>
+              <td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td>
+            </tr>`).join(''),
+            'Belum ada riwayat gaji berkala.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-sitemap"></i> 6. Riwayat Jabatan (${g.riwayatJabatan.length})</div>
+          ${ringkasanJab ? `
+            <div class="alert alert-info py-2 px-3 small mb-2">
+              <b>Jabatan Terakhir:</b> ${escHtml(ringkasanJab.jabatanTerakhir)} (TMT ${escHtml(ringkasanJab.tmtTerakhir)})
+              &bull; <b>MK Jabatan Aktif:</b> ${ringkasanJab.mkAktif ? `${ringkasanJab.mkAktif.tahun} Thn ${ringkasanJab.mkAktif.bulan} Bln` : '-'}
+              &bull; <b>Total MK Sejak Jabatan Pertama (${escHtml(ringkasanJab.tmtPertama)}):</b> ${ringkasanJab.mkTotal ? `${ringkasanJab.mkTotal.tahun} Thn ${ringkasanJab.mkTotal.bulan} Bln` : '-'}
+            </div>
+          ` : ''}
+          ${renderSubTableTendik(
+            ['No', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No. SK', 'MK Jabatan'],
+            g.riwayatJabatan.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.jabatan || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tmtJabatan))}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSk))}</td>
+              <td>${escHtml(r.noSk || '-')}</td>
+              <td><b>${escHtml(r.mkTahun || 0)} Thn ${escHtml(r.mkBulan || 0)} Bln</b></td>
+            </tr>`).join(''),
+            'Belum ada riwayat jabatan.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-exchange-alt"></i> 7. Riwayat Mutasi (${g.riwayatMutasi.length})</div>
+          ${renderSubTableTendik(
+            ['No', 'Unit Kerja Asal', 'Unit Kerja Baru', 'TMT Mutasi', 'Tgl SK', 'No. SK', 'Pejabat', 'Keterangan'],
+            g.riwayatMutasi.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.unitKerjaAsal || '-')}</td>
+              <td>${escHtml(r.unitKerjaBaru || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tmtMutasi))}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSk))}</td>
+              <td>${escHtml(r.noSk || '-')}</td>
+              <td>${escHtml(r.pejabat || '-')}</td>
+              <td>${escHtml(r.keterangan || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat mutasi.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-trophy"></i> 8 &amp; 9. Prestasi (${g.riwayatPrestasi.length}) &amp; Penghargaan (${g.riwayatPenghargaan.length})</div>
+          <div class="mb-2 fw-bold small">8. Riwayat Prestasi</div>
+          ${renderSubTableTendik(
+            ['No', 'Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No. Sertifikat', 'Ket.'],
+            g.riwayatPrestasi.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.tahun || '-')}</td>
+              <td>${escHtml(r.jenis || '-')}</td>
+              <td>${escHtml(r.nama || '-')}</td>
+              <td>${escHtml(r.tingkat || '-')}</td>
+              <td>${escHtml(r.juara || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td>
+              <td>${escHtml(r.noSertifikat || '-')}</td>
+              <td>${escHtml(r.keterangan || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat prestasi.'
+          )}
+          <div class="mt-3 mb-2 fw-bold small">9. Riwayat Penghargaan</div>
+          ${renderSubTableTendik(
+            ['No', 'Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Predikat', 'Tgl Sertifikat', 'No. Sertifikat', 'Ket.'],
+            g.riwayatPenghargaan.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.tahun || '-')}</td>
+              <td>${escHtml(r.jenis || '-')}</td>
+              <td>${escHtml(r.nama || '-')}</td>
+              <td>${escHtml(r.tingkat || '-')}</td>
+              <td>${escHtml(r.juara || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td>
+              <td>${escHtml(r.noSertifikat || '-')}</td>
+              <td>${escHtml(r.keterangan || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat penghargaan.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-book-open"></i> 10 &amp; 11. Hasil Karya (${g.riwayatHasilKarya.length}) &amp; Diklat (${g.riwayatDiklat.length})</div>
+          <div class="mb-2 fw-bold small">10. Riwayat Hasil Karya</div>
+          ${renderSubTableTendik(
+            ['No', 'Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+            g.riwayatHasilKarya.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.nama || '-')}</td>
+              <td>${escHtml(r.tahun || '-')}</td>
+              <td>${escHtml(r.statusPublikasi || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglPublikasi))}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat hasil karya.'
+          )}
+          <div class="mt-3 mb-2 fw-bold small">11. Riwayat Diklat &amp; Bimtek</div>
+          ${renderSubTableTendik(
+            ['No', 'Nama Diklat / Bimtek', 'JP', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Ket.'],
+            g.riwayatDiklat.map((r, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(r.nama || '-')}</td>
+              <td>${escHtml(r.lamaJp || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglPelaksanaan))}</td>
+              <td>${escHtml(r.noSertifikat || '-')}</td>
+              <td>${escHtml(formatTanggalIndo(r.tglSertifikat))}</td>
+              <td>${escHtml(r.penyelenggara || '-')}</td>
+              <td>${escHtml(r.keterangan || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada riwayat diklat.'
+          )}
+        </div>
+
+        <div class="tendik-section-box">
+          <div class="tendik-section-title"><i class="fas fa-users"></i> 12. Data Keluarga (Anak: ${g.dataAnak.length})</div>
+          <div class="tendik-profil-info-grid mb-3">
+            ${renderInfoItemTendik('Nama Suami / Istri', g.namaPasangan)}
+            ${renderInfoItemTendik('NIP / NIK Pasangan', g.nipNikPasangan)}
+            ${renderInfoItemTendik('TTL Pasangan', `${g.tempatLahirPasangan || '-'}, ${formatTanggalIndo(g.tglLahirPasangan)}`)}
+            ${renderInfoItemTendik('Pekerjaan / Tgl Kawin', `${g.pekerjaanPasangan || '-'} (${formatTanggalIndo(g.tglPerkawinan)})`)}
+            ${renderInfoItemTendik('Pasangan Ke / Penghasilan', `${g.pasanganKe || '-'} / ${formatRupiah(g.penghasilanPasangan)}`)}
+            ${renderInfoItemTendik('Ayah (NIK / Status)', `${g.namaAyah || '-'} (${g.nikAyah || '-'} • ${g.statusAyah || '-'})`)}
+            ${renderInfoItemTendik('Ibu (NIK / Status)', `${g.namaIbu || '-'} (${g.nikIbu || '-'} • ${g.statusIbu || '-'})`)}
+          </div>
+          ${renderSubTableTendik(
+            ['No', 'Nama Anak', 'NIK', 'TTL', 'Status Anak', 'Pasangan Ke', 'JK', 'Tunjangan', 'Kawin', 'Bekerja', 'Sekolah/Kuliah', 'Petugas Pengadilan'],
+            g.dataAnak.map((a, i) => `<tr>
+              <td class="text-center">${i + 1}</td>
+              <td>${escHtml(a.nama || '-')}</td>
+              <td>${escHtml(a.nik || '-')}</td>
+              <td>${escHtml(a.tempatLahir || '-')}, ${escHtml(formatTanggalIndo(a.tglLahir))}</td>
+              <td>${escHtml(a.statusAnak || '-')}</td>
+              <td>${escHtml(a.dariPasanganKe || '-')}</td>
+              <td>${escHtml(a.jk || '-')}</td>
+              <td>${escHtml(a.tunjangan || '-')}</td>
+              <td>${escHtml(a.statusKawin || '-')}</td>
+              <td>${escHtml(a.statusBekerja || '-')}</td>
+              <td>${escHtml(a.statusSekolah || '-')}</td>
+              <td>${escHtml(a.petugasPengadilan || '-')}</td>
+            </tr>`).join(''),
+            'Belum ada data anak.'
+          )}
         </div>
       `;
-    };
+    }
 
-    const tabelPend = buildTable(
-      pendList,
-      'Tidak ada riwayat pendidikan tercatat.',
-      ['No', 'Tingkat', 'Jurusan', 'PT / Sekolah', 'Thn Mulai', 'Thn Lulus', 'No Ijazah', 'Tempat', 'Pejabat Penandatangan', 'Gelar Depan', 'Gelar Belakang'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td><span class="badge bg-primary-subtle text-primary">${escHtml(r.tingkat || '-')}</span></td>
-          <td>${escHtml(r.jurusan || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.namaSekolah || '-')}</td>
-          <td class="text-center">${escHtml(r.tahunMulai || '-')}</td>
-          <td class="text-center">${escHtml(r.tahunLulus || '-')}</td>
-          <td>${escHtml(r.noIjazah || '-')}</td>
-          <td>${escHtml(r.tempat || '-')}</td>
-          <td>${escHtml(r.pejabatPenandatangan || '-')}</td>
-          <td>${escHtml(r.gelarDepan || '-')}</td>
-          <td>${escHtml(r.gelarBelakang || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelPek = buildTable(
-      pekList,
-      'Tidak ada riwayat pekerjaan tercatat.',
-      ['No', 'Skema', 'Pangkat', 'Golongan', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'Pejabat Mengangkat', 'No SK', 'Tanggal SK', 'Unit Kerja', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td>${escHtml(r.kategori || inferKategoriGolongan(r.golongan, ''))}</td>
-          <td class="fw-semibold">${escHtml(r.pangkat || '-')}</td>
-          <td class="text-center"><span class="badge bg-info-subtle text-dark">${escHtml(r.golongan || '-')}</span></td>
-          <td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td>
-          <td>${escHtml(formatTanggalIndo(r.tmtSelesai))}</td>
-          <td>${escHtml(formatRupiah(r.gajiPokok))}</td>
-          <td>${escHtml(r.pejabatMengangkat || '-')}</td>
-          <td>${escHtml(r.noSk || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSk))}</td>
-          <td>${escHtml(r.unitKerja || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelPres = buildTable(
-      presList,
-      'Tidak ada riwayat prestasi tercatat.',
-      ['No', 'Tahun', 'Jenis Prestasi', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${escHtml(r.jenis || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td>${escHtml(r.tingkat || '-')}</td>
-          <td>${escHtml(r.juara || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelHrg = buildTable(
-      hrgList,
-      'Tidak ada riwayat penghargaan tercatat.',
-      ['No', 'Tahun', 'Jenis Penghargaan', 'Nama Penghargaan', 'Tingkat', 'Juara / Predikat', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${escHtml(r.jenis || '-')}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td>${escHtml(r.tingkat || '-')}</td>
-          <td>${escHtml(r.juara || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelKarya = buildTable(
-      karyaList,
-      'Tidak ada riwayat hasil karya tercatat.',
-      ['No', 'Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tanggal Publikasi'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td class="text-center">${escHtml(r.tahun || '-')}</td>
-          <td>${r.statusPublikasi === 'Sudah Dipublikasikan'
-            ? '<span class="badge bg-success-subtle text-success">Sudah Dipublikasikan</span>'
-            : '<span class="badge bg-secondary-subtle text-secondary">' + escHtml(r.statusPublikasi || '-') + '</span>'}</td>
-          <td>${r.statusPublikasi === 'Sudah Dipublikasikan' ? escHtml(formatTanggalIndo(r.tanggalPublikasi)) : '-'}</td>
-        </tr>
-      `
-    );
-
-    const tabelDiklat = buildTable(
-      diklatList,
-      'Tidak ada riwayat diklat, seminar, workshop atau bimtek tercatat.',
-      ['No', 'Nama Diklat / Seminar / Workshop / Bimtek', 'Lama (JP)', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'],
-      (r, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(r.nama || '-')}</td>
-          <td class="text-center">${escHtml(r.lamaJp || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalPelaksanaan))}</td>
-          <td>${escHtml(r.noSertifikat || '-')}</td>
-          <td>${escHtml(formatTanggalIndo(r.tanggalSertifikat))}</td>
-          <td>${escHtml(r.penyelenggara || '-')}</td>
-          <td>${escHtml(r.keterangan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tabelAnakHtml = buildTable(
-      anakList,
-      'Tidak ada data anak tercatat.',
-      ['No', 'Nama Anak', 'NIK Anak', 'Tempat, Tgl Lahir', 'Status Anak', 'Istri/Suami Ke', 'L/P', 'Tunjangan', 'Kawin', 'Bekerja', 'Sekolah/Kuliah', 'Petugas Pengadilan (aa)'],
-      (a, i) => `
-        <tr>
-          <td class="text-center">${i + 1}</td>
-          <td class="fw-semibold">${escHtml(a.nama || '-')}</td>
-          <td>${escHtml(a.nik || '-')}</td>
-          <td>${escHtml(a.tempatLahir || '-')}, ${escHtml(formatTanggalIndo(a.tanggalLahir))}</td>
-          <td>${escHtml(a.statusAnak || '-')}</td>
-          <td class="text-center">${escHtml(a.dariPasanganKe || '-')}</td>
-          <td>${escHtml(a.jk || '-')}</td>
-          <td>${escHtml(a.tunjangan || '-')}</td>
-          <td>${escHtml(a.statusKawin || '-')}</td>
-          <td>${escHtml(a.statusBekerja || '-')}</td>
-          <td>${escHtml(a.statusSekolah || '-')}</td>
-          <td>${escHtml(a.petugasPengadilan || '-')}</td>
-        </tr>
-      `
-    );
-
-    const tugasBadge = str(d.tugasSebagai)
-      ? `<span class="badge bg-warning text-dark fw-bold px-2 py-1">Tugas: ${escHtml(d.tugasSebagai)}</span>`
-      : '';
-
-    const htmlProfil = `
-      <div class="profil-banner mb-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div class="d-flex align-items-center gap-3">
-            <div class="profil-avatar">${renderAvatarContent(d.foto, d.nama)}</div>
-            <div>
-              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                ${tugasBadge}
-                ${renderStatusBadge(d.status)}
-              </div>
-              <h4 class="fw-bold mb-1">${escHtml(d.nama || '-')}</h4>
-              <div class="small" style="opacity:.9;">
-                <i class="fas fa-briefcase me-1"></i> ${escHtml(d.jabatan || '-')}
-                ${str(d.tugasSebagai) ? `&nbsp;|&nbsp;<i class="fas fa-tasks me-1"></i> ${escHtml(d.tugasSebagai)}` : ''}
-                &nbsp;|&nbsp;
-                <i class="fas fa-envelope me-1"></i> ${escHtml(d.email || '-')}
-                &nbsp;|&nbsp;
-                <i class="fas fa-phone me-1"></i> ${escHtml(d.noHp || '-')}
-              </div>
-            </div>
-          </div>
-          <div class="d-flex gap-2 flex-wrap">
-            <div class="px-3 py-2 rounded-3" style="background:rgba(255,255,255,0.14);">
-              <div style="font-size:.7rem;opacity:.85;text-transform:uppercase;">Masa Kerja Keseluruhan</div>
-              <div class="fw-bold">${mkLive.tahun} Tahun ${mkLive.bulan} Bulan</div>
-            </div>
-            <div class="px-3 py-2 rounded-3" style="background:rgba(255,255,255,0.14);">
-              <div style="font-size:.7rem;opacity:.85;text-transform:uppercase;">Batas Usia Pensiun (${BUP_USIA_TENDIK} Thn)</div>
-              <div class="fw-bold">${escHtml(bupTampil)}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-id-card"></i> Identitas Pribadi &amp; Alamat</div>
-        <div class="profil-info-grid">
-          ${item('NIP', d.nip)}
-          ${item('NIK', d.nik)}
-          ${item('NPWP', d.npwp)}
-          ${item('NUPTK', d.nuptk)}
-          ${item('No. Seri Karpeg', d.noSeriKarpeg)}
-          ${item('Jenis Kelamin', d.jk === 'L' ? 'Laki-laki' : (d.jk === 'P' ? 'Perempuan' : d.jk))}
-          ${item('Tempat, Tanggal Lahir', `${str(d.tempatLahir) || '-'}, ${formatTanggalIndo(d.tanggalLahir)}`)}
-          ${item('Agama', d.agama)}
-          ${item('Kebangsaan', d.kebangsaan)}
-          ${item('Email', d.email)}
-          ${item('No HP', d.noHp)}
-        </div>
-        <div class="profil-info-item mt-2">
-          <div class="k">Alamat Lengkap</div>
-          <div class="v">${escHtml(susunAlamatLengkap(d))}</div>
-        </div>
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-briefcase"></i> Data Kepegawaian &amp; Penggajian</div>
-        <div class="profil-info-grid">
-          ${item('Pangkat', d.pangkat)}
-          ${item('Golongan Ruang (Golru)', d.golru)}
-          ${item('TMT Pangkat Terakhir', formatTanggalIndo(d.tmtPangkatTerakhir))}
-          ${item('Jabatan', d.jabatan)}
-          ${item('Tugas Sebagai', d.tugasSebagai)}
-          ${item('Status Kepegawaian', d.status)}
-          ${item('TMT Capeg', formatTanggalIndo(d.tmtCapeg))}
-          ${item('TMT SK Berkala Terakhir', formatTanggalIndo(d.tmtSkBerkalaTerakhir))}
-          ${item('Tahun Sertifikasi', d.tahunSertifikasi)}
-          ${item('SK Terakhir Yang Dimiliki', d.skTerakhir)}
-          ${item('Digaji Menurut (PP/SK)', d.digajiMenurut)}
-          ${item('Gaji Pokok', formatRupiah(d.gajiPokok))}
-          ${item('Besarnya Penghasilan', formatRupiah(d.besarPenghasilan))}
-          ${item('Tanggungan Keluarga', d.tanggunganKeluarga)}
-          ${item('Masa Kerja Golongan', `${numInt(d.mkGolonganTahun)} Tahun ${numInt(d.mkGolonganBulan)} Bulan`)}
-          ${item('Masa Kerja CPNS', `${numInt(d.mkCpnsTahun)} Tahun ${numInt(d.mkCpnsBulan)} Bulan`)}
-          ${item('Masa Kerja Keseluruhan (Realtime)', `${mkLive.tahun} Tahun ${mkLive.bulan} Bulan`)}
-          ${item(`Batas Usia Pensiun (${BUP_USIA_TENDIK} Tahun)`, bupTampil)}
-        </div>
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-graduation-cap"></i> Riwayat Pendidikan (${pendList.length})</div>
-        ${tabelPend}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-building"></i> Riwayat Pekerjaan (${pekList.length})</div>
-        ${tabelPek}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-trophy"></i> Riwayat Prestasi (${presList.length})</div>
-        ${tabelPres}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-medal"></i> Riwayat Penghargaan (${hrgList.length})</div>
-        ${tabelHrg}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-book-open"></i> Riwayat Hasil Karya (${karyaList.length})</div>
-        ${tabelKarya}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-chalkboard"></i> Riwayat Diklat, Seminar, Workshop atau Bimtek (${diklatList.length})</div>
-        ${tabelDiklat}
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-ring"></i> Data Suami / Istri</div>
-        <div class="profil-info-grid">
-          ${item('Nama Suami / Istri', p.nama)}
-          ${item('Tempat, Tanggal Lahir', `${str(p.tempatLahir) || '-'}, ${formatTanggalIndo(p.tanggalLahir)}`)}
-          ${item('NIP / NIK', p.nipNik)}
-          ${item('Pekerjaan', p.pekerjaan)}
-          ${item('Tanggal Perkawinan', formatTanggalIndo(p.tanggalPerkawinan))}
-          ${item('Istri / Suami Ke', p.pasanganKe)}
-          ${item('Penghasilan', formatRupiah(p.penghasilan))}
-        </div>
-      </div>
-
-      <div class="guru-section-box">
-        <div class="guru-section-title"><i class="fas fa-user-friends"></i> Data Orang Tua Pegawai</div>
-        <div class="table-responsive">
-          <table class="table table-sm table-bordered align-middle mb-0 profil-sub-table">
-            <thead>
-              <tr>
-                <th>Hubungan</th>
-                <th>NIK</th>
-                <th>Nama Orang Tua</th>
-                <th>Tempat Lahir</th>
-                <th>Tanggal Lahir</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td class="fw-semibold">Ayah</td>
-                <td>${escHtml(ayah.nik || '-')}</td>
-                <td class="fw-semibold">${escHtml(ayah.nama || '-')}</td>
-                <td>${escHtml(ayah.tempatLahir || '-')}</td>
-                <td>${escHtml(formatTanggalIndo(ayah.tanggalLahir))}</td>
-                <td>${escHtml(ayah.status || '-')}</td>
-              </tr>
-              <tr>
-                <td class="fw-semibold">Ibu</td>
-                <td>${escHtml(ibu.nik || '-')}</td>
-                <td class="fw-semibold">${escHtml(ibu.nama || '-')}</td>
-                <td>${escHtml(ibu.tempatLahir || '-')}</td>
-                <td>${escHtml(formatTanggalIndo(ibu.tanggalLahir))}</td>
-                <td>${escHtml(ibu.status || '-')}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="guru-section-box mb-0">
-        <div class="guru-section-title"><i class="fas fa-child"></i> Data Anak (${anakList.length})</div>
-        ${tabelAnakHtml}
-      </div>
-    `;
-
-    document.getElementById('body-profil-tendik-pro').innerHTML = htmlProfil;
-
-    document.getElementById('btn-edit-tendik-dari-profil').onclick = () => {
-      hideModalById('modalProfilTendikPro');
-      setTimeout(() => bukaModalTendik(d._id), 250);
-    };
-
-    document.getElementById('btn-cetak-profil-tendik').onclick = () => {
-      const win = window.open('', '_blank', 'width=1120,height=740');
-      win.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Profil Tendik - ${escHtml(d.nama)}</title>
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
-          <style>
-            @page { size: A4 landscape; margin: 10mm; }
-            body { padding: 14px; font-family: Arial, sans-serif; color: #0f172a; font-size: 11px; }
-            .profil-banner { background: #1e3a8a !important; color: #fff !important; padding: 14px 18px; border-radius: 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-            .profil-avatar { width: 24mm; height: 32mm; aspect-ratio: 3 / 4; border-radius: 0 !important; border: 2px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.18); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; overflow: hidden; flex-shrink: 0; }
-            .profil-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block; }
-            .guru-section-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; page-break-inside: avoid; }
-            .guru-section-title { font-weight: 800; font-size: 0.78rem; text-transform: uppercase; color: #1e3a8a; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 8px; }
-            .profil-info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-            .profil-info-item { border: 1px solid #e2e8f0; border-radius: 5px; padding: 5px 8px; }
-            .profil-info-item .k { font-size: 0.65rem; color: #64748b; text-transform: uppercase; font-weight: 700; }
-            .profil-info-item .v { font-size: 0.78rem; font-weight: 600; }
-            .profil-sub-table { font-size: 0.68rem !important; }
-            .profil-sub-table th, .profil-sub-table td { padding: 3px 5px !important; }
-            .guru-badge { padding: 2px 7px; border-radius: 99px; font-size: 0.68rem; font-weight: 700; background: #fff; color: #1e3a8a; }
-          </style>
-        </head>
-        <body>${htmlProfil}</body>
-        </html>
-      `);
-      win.document.close();
-      setTimeout(() => win.print(), 450);
-    };
-
-    showModalById('modalProfilTendikPro');
+    if (!keepOpen) showModalById('modalProfilTendikPro');
   }
 
   // ==========================================================================
-  // 6. DOWNLOAD TEMPLATE EXCEL 8 SHEET (KOSONGAN / TERISI DATA TENDIK)
+  // 10. CETAK A4, UNDUH PDF (ANTI KOSONG) & UNDUH EXCEL PER TENDIK
   // ==========================================================================
-  const HEADER_SHEET_TENDIK = [
-    'Nama Lengkap', 'NIP', 'NIK', 'NPWP', 'NUPTK', 'No. Seri Karpeg', 'Jenis Kelamin (L/P)',
-    'Tempat Lahir', 'Tanggal Lahir (YYYY-MM-DD)', 'Agama', 'Kebangsaan',
-    'Pangkat', 'Golru', 'TMT Pangkat Terakhir (YYYY-MM-DD)', 'Jabatan', 'Tugas Sebagai',
-    'Email', 'No HP', 'Status (PNS/PPPK/THL/Lainnya)',
-    'Dusun', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten',
-    'TMT Capeg (YYYY-MM-DD)', 'TMT SK Berkala Terakhir (YYYY-MM-DD)', 'Tahun Sertifikasi',
-    'Digaji Menurut (PP/SK)', 'Gaji Pokok',
-    'Besarnya Penghasilan', 'Tanggungan Keluarga', 'SK Terakhir Yang Dimiliki',
-    'MK Golongan (Tahun)', 'MK Golongan (Bulan)',
-    'MK CPNS (Tahun)', 'MK CPNS (Bulan)',
-    'MK Keseluruhan (Tahun)', 'MK Keseluruhan (Bulan)',
-    'BUP (Bulan)', 'BUP (Tahun)',
-    'Nama Suami/Istri', 'Tempat Lahir Pasangan', 'Tgl Lahir Pasangan (YYYY-MM-DD)',
-    'NIP/NIK Pasangan', 'Pekerjaan Pasangan', 'Tgl Perkawinan (YYYY-MM-DD)',
-    'Istri/Suami Ke', 'Penghasilan Pasangan',
-    'NIK Ayah', 'Nama Ayah', 'Tempat Lahir Ayah', 'Tgl Lahir Ayah (YYYY-MM-DD)', 'Status Ayah (Masih Hidup/Meninggal)',
-    'NIK Ibu', 'Nama Ibu', 'Tempat Lahir Ibu', 'Tgl Lahir Ibu (YYYY-MM-DD)', 'Status Ibu (Masih Hidup/Meninggal)'
-  ];
+  function loadScriptOnceTendik(url) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${url}"]`);
+      if (existing) {
+        if (existing.getAttribute('data-loaded') === '1') return resolve();
+        existing.addEventListener('load', () => resolve());
+        existing.addEventListener('error', () => reject(new Error('Gagal memuat ' + url)));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = url;
+      s.async = true;
+      s.onload = () => { s.setAttribute('data-loaded', '1'); resolve(); };
+      s.onerror = () => reject(new Error('Gagal memuat ' + url));
+      document.head.appendChild(s);
+    });
+  }
 
-  const HEADER_TD_PENDIDIKAN = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Tingkat Pendidikan', 'Jurusan', 'Nama Perguruan Tinggi/Sekolah',
-    'Tahun Mulai', 'Tahun Lulus', 'No Ijazah', 'Tempat',
-    'Pejabat Penandatangan', 'Gelar Depan', 'Gelar Belakang'
-  ];
+  async function ambilInfoSekolahUntukCetak() {
+    let sek = {
+      namaSekolah: 'SATUAN PENDIDIKAN',
+      tahunPelajaran: '-',
+      semester: '-',
+      statusKepalaSekolah: 'Definitif',
+      namaKepalaSekolah: '-',
+      nipKepalaSekolah: '-'
+    };
+    try {
+      const cached = localStorage.getItem('siipin_pengaturan_sekolah');
+      if (cached) sek = Object.assign(sek, JSON.parse(cached));
+    } catch (_) {}
+    try {
+      const snap = await getDB().collection('pengaturan').doc('sekolah').get();
+      if (snap.exists && snap.data()) sek = Object.assign(sek, snap.data());
+    } catch (_) {}
+    const low = str(sek.statusKepalaSekolah).toLowerCase();
+    sek.labelKepalaSekolah = (!low || low.includes('definitif'))
+      ? 'Kepala Sekolah'
+      : (low.includes('plt') || low.includes('pelaksana tugas') ? 'Plt. Kepala Sekolah' : str(sek.statusKepalaSekolah));
+    return sek;
+  }
 
-  const HEADER_TD_PEKERJAAN = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Skema (PNS/PPPK/Lainnya)', 'Pangkat', 'Golongan',
-    'TMT Gol Mulai (YYYY-MM-DD)', 'TMT Gol Selesai (YYYY-MM-DD)',
-    'Gaji Pokok', 'Pejabat yang Mengangkat', 'No SK',
-    'Tanggal SK (YYYY-MM-DD)', 'Unit Kerja', 'Keterangan'
-  ];
+  function renderTabelDokumenTendik(headers, rowsHtml) {
+    if (!rowsHtml) return '<div class="doc-empty">Tidak ada data.</div>';
+    return `<table class="doc-tbl"><thead><tr>${headers.map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+  }
 
-  const HEADER_TD_PRESTASI = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Tahun', 'Jenis Prestasi', 'Nama Prestasi', 'Tingkat', 'Juara',
-    'Tanggal Sertifikat (YYYY-MM-DD)', 'No Sertifikat', 'Keterangan'
-  ];
+  function bangunDokumenProfilTendik(g, sek) {
+    const usia = hitungUsiaRealtime(g.tanggalLahir);
+    const bup = hitungBUPTendik(g.tanggalLahir);
+    const bupTxt = (g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : (bup.tampil || '-');
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+    const tglCetak = formatTanggalIndo(new Date().toISOString().slice(0, 10));
+    const fotoSrc = safeImgSrc(g.foto);
 
-  const HEADER_TD_PENGHARGAAN = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Tahun', 'Jenis Penghargaan', 'Nama Penghargaan', 'Tingkat', 'Juara/Predikat',
-    'Tanggal Sertifikat (YYYY-MM-DD)', 'No Sertifikat', 'Keterangan'
-  ];
+    const css = `
+      .doc-wrap { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.4; background: #fff; padding: 14px 18px; }
+      .doc-kop { border-bottom: 3px double #0f172a; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+      .doc-kop h2 { margin: 0; font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: #0f172a; }
+      .doc-kop .sub { font-size: 10px; color: #475569; margin-top: 2px; }
+      .doc-header-box { display: flex; gap: 14px; align-items: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+      .doc-foto { width: 72px; height: 96px; border: 1px solid #94a3b8; border-radius: 6px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #e2e8f0; flex-shrink: 0; font-weight: 800; font-size: 18px; color: #334155; }
+      .doc-foto img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+      .doc-sec { margin-bottom: 11px; page-break-inside: avoid; }
+      .doc-sec-title { background: #1e293b; color: #fff; font-weight: 700; font-size: 10.5px; padding: 4px 9px; border-radius: 4px; text-transform: uppercase; margin-bottom: 6px; }
+      .doc-kv { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+      .doc-kv td { border: 1px solid #cbd5e1; padding: 4px 7px; vertical-align: top; }
+      .doc-kv td.k { width: 20%; background: #f1f5f9; font-weight: 700; color: #334155; }
+      .doc-kv td.v { width: 30%; }
+      .doc-tbl { width: 100%; border-collapse: collapse; font-size: 9.5px; }
+      .doc-tbl th { background: #e2e8f0; color: #0f172a; border: 1px solid #94a3b8; padding: 4px 5px; text-align: left; font-weight: 700; }
+      .doc-tbl td { border: 1px solid #cbd5e1; padding: 3.5px 5px; vertical-align: top; }
+      .doc-empty { font-style: italic; color: #64748b; padding: 5px 8px; border: 1px dashed #cbd5e1; border-radius: 4px; }
+      .doc-ttd { margin-top: 20px; display: flex; justify-content: space-between; page-break-inside: avoid; }
+      .doc-ttd-col { width: 42%; text-align: center; }
+      .doc-ttd-sp { height: 52px; }
+      @media print { @page { size: A4 portrait; margin: 10mm; } body { margin: 0; } }
+    `;
 
-  const HEADER_TD_KARYA = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Nama Hasil Karya', 'Tahun',
-    'Status Publikasi (Sudah Dipublikasikan/Belum Dipublikasikan)',
-    'Tanggal Publikasi (YYYY-MM-DD)'
-  ];
+    const html = `
+      <div class="doc-wrap">
+        <div class="doc-kop">
+          <div>
+            <h2>BIODATA &amp; PORTOFOLIO TENAGA KEPENDIDIKAN</h2>
+            <div class="sub">${escHtml(sek.namaSekolah)} &bull; Tahun Pelajaran ${escHtml(sek.tahunPelajaran)} (${escHtml(sek.semester)})</div>
+          </div>
+          <div style="text-align:right;font-size:9.5px;color:#475569;">
+            <div>Dicetak: ${escHtml(tglCetak)}</div>
+            <div>SI IPIN Pro v3.4</div>
+          </div>
+        </div>
 
-  const HEADER_TD_DIKLAT = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Nama Diklat/Seminar/Workshop/Bimtek',
-    'Lama Bimtek/Sosialisasi/dll (JP)',
-    'Tanggal Pelaksanaan (YYYY-MM-DD)',
-    'No. Sertifikat', 'Tanggal Sertifikat (YYYY-MM-DD)',
-    'Penyelenggara', 'Keterangan'
-  ];
+        <div class="doc-header-box">
+          <div class="doc-foto">${fotoSrc ? `<img src="${escHtml(fotoSrc)}" alt="Foto">` : escHtml(getInitials(g.nama))}</div>
+          <div style="flex:1;">
+            <div style="font-size:14px;font-weight:800;color:#0f172a;">${escHtml(g.nama || '-')}</div>
+            <div style="font-size:10.5px;color:#334155;margin-top:2px;">NIP: <b>${escHtml(g.nip || '-')}</b> &bull; Status: <b>${escHtml(g.status || '-')}</b></div>
+            <div style="font-size:10.5px;color:#334155;">Jabatan: <b>${escHtml(g.jabatan || '-')}</b> &bull; Tugas Sebagai: <b>${escHtml(g.tugasSebagai || '-')}</b></div>
+            <div style="font-size:10px;color:#475569;margin-top:3px;">
+              Usia: <b>${escHtml(usia.teks)}</b> &bull; MK Keseluruhan: <b>${escHtml(mkTxt)}</b> &bull; BUP (58 Thn): <b>${escHtml(bupTxt)}</b>
+            </div>
+          </div>
+        </div>
 
-  const HEADER_TD_ANAK = [
-    'NIP Tendik', 'NIK Tendik', 'Nama Tendik',
-    'Nama Anak', 'NIK Anak', 'Tempat Lahir Anak', 'Tgl Lahir Anak (YYYY-MM-DD)',
-    'Status Anak (Anak Kandung (ak)/Anak Tiri (at)/Anak Angkat (aa))',
-    'Dari Istri/Suami Ke', 'Jenis Kelamin (Laki-laki/Perempuan)',
-    'Dapat/Tidak Tunjangan (Dapat/Tidak)',
-    'Status Kawin (Belum Kawin/Sudah Kawin)',
-    'Status Bekerja (Belum Bekerja/Sudah Bekerja)',
-    'Status Sekolah/Kuliah (Masih Sekolah/Kuliah/Tidak Sekolah/Kuliah)',
-    'Petugas Pengadilan Khusus (aa)'
-  ];
+        <div class="doc-sec">
+          <div class="doc-sec-title">1. Identitas &amp; Alamat</div>
+          <table class="doc-kv">
+            <tr><td class="k">Nama Lengkap</td><td class="v">${escHtml(g.nama || '-')}</td><td class="k">NIP</td><td class="v">${escHtml(g.nip || '-')}</td></tr>
+            <tr><td class="k">NIK</td><td class="v">${escHtml(g.nik || '-')}</td><td class="k">NPWP</td><td class="v">${escHtml(g.npwp || '-')}</td></tr>
+            <tr><td class="k">NUPTK</td><td class="v">${escHtml(g.nuptk || '-')}</td><td class="k">No. Seri Karpeg</td><td class="v">${escHtml(g.noSeriKarpeg || '-')}</td></tr>
+            <tr><td class="k">No. Karis / Karsu</td><td class="v">${escHtml(g.noKarisKarsu || '-')}</td><td class="k">Jenis Kelamin</td><td class="v">${escHtml(g.jk || '-')}</td></tr>
+            <tr><td class="k">Tempat, Tgl Lahir</td><td class="v">${escHtml(g.tempatLahir || '-')}, ${escHtml(formatTanggalIndo(g.tanggalLahir))}</td><td class="k">Agama / Kebangsaan</td><td class="v">${escHtml(g.agama || '-')} / ${escHtml(g.kebangsaan || 'Indonesia')}</td></tr>
+            <tr><td class="k">Email</td><td class="v">${escHtml(g.email || '-')}</td><td class="k">No. HP / WA</td><td class="v">${escHtml(g.noHp || '-')}</td></tr>
+            <tr><td class="k">Alamat Lengkap</td><td class="v" colspan="3">${escHtml(susunAlamatLengkap(g))}</td></tr>
+          </table>
+        </div>
 
-  function setupExcelSheet(wb, name, headers, fillArgb, textColsIdx1Based) {
-    const sheet = wb.addWorksheet(name);
-    const row = sheet.addRow(headers);
-    row.height = 30;
-    row.eachCell(cell => {
+        <div class="doc-sec">
+          <div class="doc-sec-title">2. Kepegawaian &amp; Penggajian</div>
+          <table class="doc-kv">
+            <tr><td class="k">Status Kepegawaian</td><td class="v">${escHtml(g.status || '-')}</td><td class="k">Jabatan</td><td class="v">${escHtml(g.jabatan || '-')}</td></tr>
+            <tr><td class="k">Tugas Sebagai</td><td class="v">${escHtml(g.tugasSebagai || '-')}</td><td class="k">Pangkat / Golru</td><td class="v">${escHtml(g.pangkat || '-')} (${escHtml(g.golru || '-')})</td></tr>
+            <tr><td class="k">TMT Pangkat Terakhir</td><td class="v">${escHtml(formatTanggalIndo(g.tmtPangkat))}</td><td class="k">TMT Capeg</td><td class="v">${escHtml(formatTanggalIndo(g.tmtCapeg))}</td></tr>
+            <tr><td class="k">TMT SK Berkala</td><td class="v">${escHtml(formatTanggalIndo(g.tmtSkBerkala))}</td><td class="k">Tahun Sertifikasi</td><td class="v">${escHtml(g.tahunSertifikasi || '-')}</td></tr>
+            <tr><td class="k">Digaji Menurut</td><td class="v">${escHtml(g.digajiMenurut || '-')}</td><td class="k">Gaji Pokok</td><td class="v">${escHtml(formatRupiah(g.gajiPokok))}</td></tr>
+            <tr><td class="k">Besar Penghasilan</td><td class="v">${escHtml(formatRupiah(g.besarPenghasilan))}</td><td class="k">Tanggungan Keluarga</td><td class="v">${escHtml(g.tanggunganKeluarga || '-')}</td></tr>
+            <tr><td class="k">SK Terakhir</td><td class="v" colspan="3">${escHtml(g.skTerakhir || '-')}</td></tr>
+            <tr><td class="k">MK Golongan</td><td class="v">${escHtml(g.mkGolonganTahun || 0)} Thn ${escHtml(g.mkGolonganBulan || 0)} Bln</td><td class="k">MK CPNS</td><td class="v">${escHtml(g.mkCpnsTahun || 0)} Thn ${escHtml(g.mkCpnsBulan || 0)} Bln</td></tr>
+            <tr><td class="k">MK Keseluruhan</td><td class="v">${escHtml(mkTxt)}</td><td class="k">BUP (58 Tahun)</td><td class="v">${escHtml(bupTxt)}</td></tr>
+          </table>
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">3. Riwayat Pendidikan (${g.riwayatPendidikan.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Tingkat', 'Jurusan', 'Nama Sekolah / PT', 'Tahun', 'No. Ijazah', 'Gelar'],
+            g.riwayatPendidikan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.tingkat || '-')}</td><td>${escHtml(r.jurusan || '-')}</td><td>${escHtml(r.namaSekolah || '-')}</td><td>${escHtml(r.tahunMulai || '-')}-${escHtml(r.tahunLulus || '-')}</td><td>${escHtml(r.noIjazah || '-')}</td><td>${escHtml(`${r.gelarDepan || ''} ${r.gelarBelakang || ''}`.trim() || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">4. Riwayat Kepangkatan (${g.riwayatPekerjaan.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Skema', 'Gol', 'Pangkat', 'TMT Mulai', 'Gaji Pokok', 'MK', 'No. SK', 'Unit Kerja'],
+            g.riwayatPekerjaan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.skema || '-')}</td><td>${escHtml(r.golongan || '-')}</td><td>${escHtml(r.pangkat || '-')}</td><td>${escHtml(formatTanggalIndo(r.tmtMulai))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td><td>${escHtml(r.noSk || '-')}</td><td>${escHtml(r.unitKerja || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">5. Riwayat Gaji Berkala (${g.riwayatGajiBerkala.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Skema', 'Gol', 'No. SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK'],
+            g.riwayatGajiBerkala.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.skema || '-')}</td><td>${escHtml(r.golongan || '-')}</td><td>${escHtml(r.noSk || '-')}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(formatTanggalIndo(r.tmtSk))}</td><td>${escHtml(formatRupiah(r.gajiPokok))}</td><td>${escHtml(r.mkTahun || 0)}T ${escHtml(r.mkBulan || 0)}B</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">6. Riwayat Jabatan (${g.riwayatJabatan.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Jabatan', 'TMT Jabatan', 'Tgl SK', 'No. SK', 'MK Jabatan'],
+            g.riwayatJabatan.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.jabatan || '-')}</td><td>${escHtml(formatTanggalIndo(r.tmtJabatan))}</td><td>${escHtml(formatTanggalIndo(r.tglSk))}</td><td>${escHtml(r.noSk || '-')}</td><td>${escHtml(r.mkTahun || 0)} Thn ${escHtml(r.mkBulan || 0)} Bln</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">7. Riwayat Mutasi (${g.riwayatMutasi.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Unit Asal', 'Unit Baru', 'TMT Mutasi', 'No. SK', 'Pejabat'],
+            g.riwayatMutasi.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.unitKerjaAsal || '-')}</td><td>${escHtml(r.unitKerjaBaru || '-')}</td><td>${escHtml(formatTanggalIndo(r.tmtMutasi))}</td><td>${escHtml(r.noSk || '-')}</td><td>${escHtml(r.pejabat || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">8 &amp; 9. Riwayat Prestasi (${g.riwayatPrestasi.length}) &amp; Penghargaan (${g.riwayatPenghargaan.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Kategori', 'Tahun', 'Nama', 'Tingkat', 'Juara/Predikat', 'No. Sertifikat'],
+            [
+              ...g.riwayatPrestasi.map(r => Object.assign({ _kat: 'Prestasi' }, r)),
+              ...g.riwayatPenghargaan.map(r => Object.assign({ _kat: 'Penghargaan' }, r))
+            ].map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r._kat)}</td><td>${escHtml(r.tahun || '-')}</td><td>${escHtml(r.nama || '-')}</td><td>${escHtml(r.tingkat || '-')}</td><td>${escHtml(r.juara || '-')}</td><td>${escHtml(r.noSertifikat || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">10 &amp; 11. Hasil Karya (${g.riwayatHasilKarya.length}) &amp; Diklat (${g.riwayatDiklat.length})</div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+            g.riwayatHasilKarya.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.nama || '-')}</td><td>${escHtml(r.tahun || '-')}</td><td>${escHtml(r.statusPublikasi || '-')}</td><td>${escHtml(formatTanggalIndo(r.tglPublikasi))}</td></tr>`).join('')
+          )}
+          <div style="height:6px;"></div>
+          ${renderTabelDokumenTendik(
+            ['No', 'Nama Diklat / Bimtek', 'JP', 'Tgl Pelaksanaan', 'No. Sertifikat', 'Penyelenggara'],
+            g.riwayatDiklat.map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.nama || '-')}</td><td>${escHtml(r.lamaJp || '-')}</td><td>${escHtml(formatTanggalIndo(r.tglPelaksanaan))}</td><td>${escHtml(r.noSertifikat || '-')}</td><td>${escHtml(r.penyelenggara || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-sec">
+          <div class="doc-sec-title">12. Data Keluarga (Anak: ${g.dataAnak.length})</div>
+          <table class="doc-kv">
+            <tr><td class="k">Suami / Istri</td><td class="v">${escHtml(g.namaPasangan || '-')}</td><td class="k">NIP/NIK Pasangan</td><td class="v">${escHtml(g.nipNikPasangan || '-')}</td></tr>
+            <tr><td class="k">TTL Pasangan</td><td class="v">${escHtml(g.tempatLahirPasangan || '-')}, ${escHtml(formatTanggalIndo(g.tglLahirPasangan))}</td><td class="k">Pekerjaan / Kawin</td><td class="v">${escHtml(g.pekerjaanPasangan || '-')} (${escHtml(formatTanggalIndo(g.tglPerkawinan))})</td></tr>
+            <tr><td class="k">Nama Ayah</td><td class="v">${escHtml(g.namaAyah || '-')} (${escHtml(g.statusAyah || '-')})</td><td class="k">Nama Ibu</td><td class="v">${escHtml(g.namaIbu || '-')} (${escHtml(g.statusIbu || '-')})</td></tr>
+          </table>
+          ${renderTabelDokumenTendik(
+            ['No', 'Nama Anak', 'NIK', 'TTL', 'Status Anak', 'JK', 'Tunjangan', 'Status Sekolah/Kerja'],
+            g.dataAnak.map((a, i) => `<tr><td>${i + 1}</td><td>${escHtml(a.nama || '-')}</td><td>${escHtml(a.nik || '-')}</td><td>${escHtml(a.tempatLahir || '-')}, ${escHtml(formatTanggalIndo(a.tglLahir))}</td><td>${escHtml(a.statusAnak || '-')}</td><td>${escHtml(a.jk || '-')}</td><td>${escHtml(a.tunjangan || '-')}</td><td>${escHtml(a.statusSekolah || '-')} / ${escHtml(a.statusBekerja || '-')}</td></tr>`).join('')
+          )}
+        </div>
+
+        <div class="doc-ttd">
+          <div class="doc-ttd-col">
+            <div>Mengetahui,</div>
+            <div>${escHtml(sek.labelKepalaSekolah)}</div>
+            <div class="doc-ttd-sp"></div>
+            <div style="font-weight:700;text-decoration:underline;">${escHtml(sek.namaKepalaSekolah || '-')}</div>
+            <div>NIP. ${escHtml(sek.nipKepalaSekolah || '-')}</div>
+          </div>
+          <div class="doc-ttd-col">
+            <div>${escHtml(tglCetak)}</div>
+            <div>Yang Bersangkutan,</div>
+            <div class="doc-ttd-sp"></div>
+            <div style="font-weight:700;text-decoration:underline;">${escHtml(g.nama || '-')}</div>
+            <div>NIP. ${escHtml(g.nip || '-')}</div>
+          </div>
+        </div>
+      </div>
+    `;
+    return { css, html };
+  }
+
+  async function cetakProfilTendik(docId) {
+    const idTarget = docId || currentTendikProfilDocId;
+    const g = dataTendikList.find(x => x.id === idTarget);
+    if (!g) return;
+    const sek = await ambilInfoSekolahUntukCetak();
+    const { css, html } = bangunDokumenProfilTendik(g, sek);
+
+    const win = window.open('', '_blank', 'width=960,height=760');
+    if (!win) {
+      if (global.Swal) global.Swal.fire('Popup Diblokir', 'Izinkan popup browser untuk mencetak profil tendik.', 'warning');
+      else alert('Popup diblokir browser.');
+      return;
+    }
+    win.document.open();
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Profil Tendik - ${escHtml(g.nama)}</title><style>${css}</style></head><body>${html}</body></html>`);
+    win.document.close();
+    setTimeout(() => { win.focus(); win.print(); }, 420);
+  }
+
+  async function unduhPdfProfilTendik(docId) {
+    const idTarget = docId || currentTendikProfilDocId;
+    const g = dataTendikList.find(x => x.id === idTarget);
+    if (!g) return;
+
+    if (global.Swal) {
+      global.Swal.fire({
+        title: 'Membuat PDF...',
+        text: `Merender dokumen profil ${g.nama}`,
+        allowOutsideClick: false,
+        didOpen: () => global.Swal.showLoading()
+      });
+    }
+
+    let host = null;
+    try {
+      if (typeof global.html2canvas === 'undefined') {
+        await loadScriptOnceTendik('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+      }
+      if (!((global.jspdf && global.jspdf.jsPDF) || global.jsPDF)) {
+        await loadScriptOnceTendik('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      }
+      const h2c = global.html2canvas;
+      const JsPdfCtor = (global.jspdf && global.jspdf.jsPDF) || global.jsPDF;
+      if (!h2c || !JsPdfCtor) throw new Error('Library PDF (html2canvas/jsPDF) gagal dimuat.');
+
+      const sek = await ambilInfoSekolahUntukCetak();
+      const { css, html } = bangunDokumenProfilTendik(g, sek);
+
+      host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#ffffff;z-index:-1;';
+      host.innerHTML = `<style>${css}</style>${html}`;
+      document.body.appendChild(host);
+
+      await new Promise(r => setTimeout(r, 260));
+      const canvas = await h2c(host, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+      if (!canvas || canvas.width === 0 || canvas.height === 0) throw new Error('Kanvas PDF kosong.');
+
+      const pdf = new JsPdfCtor('p', 'mm', 'a4');
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const usableW = pageW - margin * 2;
+      const usableH = pageH - margin * 2;
+
+      const pxPerMm = canvas.width / usableW;
+      const slicePxH = Math.floor(usableH * pxPerMm);
+      let offsetY = 0;
+      let pageIndex = 0;
+
+      while (offsetY < canvas.height) {
+        const curH = Math.min(slicePxH, canvas.height - offsetY);
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = canvas.width;
+        pageCanvas.height = curH;
+        const ctx = pageCanvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        ctx.drawImage(canvas, 0, offsetY, canvas.width, curH, 0, 0, canvas.width, curH);
+
+        const imgData = pageCanvas.toDataURL('image/jpeg', 0.94);
+        if (pageIndex > 0) pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', margin, margin, usableW, curH / pxPerMm);
+        offsetY += curH;
+        pageIndex++;
+      }
+
+      const safeName = str(g.nama || 'Tendik').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      pdf.save(`Profil_Tendik_${safeName}.pdf`);
+      if (global.Swal) global.Swal.close();
+    } catch (err) {
+      console.error('[unduhPdfProfilTendik]', err);
+      if (global.Swal) global.Swal.fire('Gagal Membuat PDF', (err && err.message) || 'Terjadi kesalahan saat merender PDF.', 'error');
+      else alert('Gagal membuat PDF: ' + (err && err.message));
+    } finally {
+      if (host && host.parentNode) host.parentNode.removeChild(host);
+    }
+  }
+
+  async function unduhExcelProfilTendik(docId) {
+    const idTarget = docId || currentTendikProfilDocId;
+    const g = dataTendikList.find(x => x.id === idTarget);
+    if (!g) return;
+
+    const bupTxt = (g.bupBulan && g.bupTahun) ? `${g.bupBulan} ${g.bupTahun}` : '-';
+    const mkTxt = `${g.mkKeseluruhanTahun || 0} Thn ${g.mkKeseluruhanBulan || 0} Bln`;
+    const safeName = str(g.nama || 'Tendik').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const filename = `Profil_Tendik_${safeName}.xlsx`;
+
+    const biodataRows = [
+      ['Keterangan', 'Nilai'],
+      ['Nama Lengkap', g.nama], ['NIP', g.nip], ['NIK', g.nik], ['NPWP', g.npwp],
+      ['NUPTK', g.nuptk], ['No. Seri Karpeg', g.noSeriKarpeg], ['No. Karis/Karsu', g.noKarisKarsu],
+      ['Jenis Kelamin', g.jk], ['Tempat Lahir', g.tempatLahir], ['Tanggal Lahir', g.tanggalLahir],
+      ['Agama', g.agama], ['Kebangsaan', g.kebangsaan], ['Email', g.email], ['No. HP', g.noHp],
+      ['Alamat Lengkap', susunAlamatLengkap(g)],
+      ['Status Kepegawaian', g.status], ['Jabatan', g.jabatan], ['Tugas Sebagai', g.tugasSebagai],
+      ['Pangkat', g.pangkat], ['Golru', g.golru], ['TMT Pangkat Terakhir', g.tmtPangkat],
+      ['TMT Capeg', g.tmtCapeg], ['TMT SK Berkala Terakhir', g.tmtSkBerkala], ['Tahun Sertifikasi', g.tahunSertifikasi],
+      ['Digaji Menurut', g.digajiMenurut], ['Gaji Pokok', g.gajiPokok], ['Besar Penghasilan', g.besarPenghasilan],
+      ['Tanggungan Keluarga', g.tanggunganKeluarga], ['SK Terakhir', g.skTerakhir],
+      ['MK Golongan', `${g.mkGolonganTahun || 0} Thn ${g.mkGolonganBulan || 0} Bln`],
+      ['MK CPNS', `${g.mkCpnsTahun || 0} Thn ${g.mkCpnsBulan || 0} Bln`],
+      ['MK Keseluruhan', mkTxt], ['BUP (58 Tahun)', bupTxt],
+      ['Nama Suami/Istri', g.namaPasangan], ['NIP/NIK Pasangan', g.nipNikPasangan],
+      ['TTL Pasangan', `${g.tempatLahirPasangan || ''}, ${g.tglLahirPasangan || ''}`],
+      ['Pekerjaan Pasangan', g.pekerjaanPasangan], ['Tgl Perkawinan', g.tglPerkawinan],
+      ['Pasangan Ke', g.pasanganKe], ['Penghasilan Pasangan', g.penghasilanPasangan],
+      ['Ayah', `${g.namaAyah || '-'} (NIK: ${g.nikAyah || '-'}, ${g.statusAyah || '-'})`],
+      ['Ibu', `${g.namaIbu || '-'} (NIK: ${g.nikIbu || '-'}, ${g.statusIbu || '-'})`]
+    ];
+
+    const sheetsData = [
+      {
+        name: '2_Pendidikan',
+        headers: ['Tingkat', 'Jurusan', 'Nama Sekolah/PT', 'Thn Mulai', 'Thn Lulus', 'No Ijazah', 'Tempat', 'Pejabat', 'Gelar Depan', 'Gelar Belakang'],
+        rows: g.riwayatPendidikan.map(r => [r.tingkat, r.jurusan, r.namaSekolah, r.tahunMulai, r.tahunLulus, r.noIjazah, r.tempat, r.pejabat, r.gelarDepan, r.gelarBelakang])
+      },
+      {
+        name: '3_Kepangkatan',
+        headers: ['Skema', 'Gol/Ruang', 'Pangkat', 'TMT Mulai', 'TMT Selesai', 'Gaji Pokok', 'MK Thn', 'MK Bln', 'Pejabat', 'No SK', 'Tgl SK', 'Unit Kerja', 'Keterangan'],
+        rows: g.riwayatPekerjaan.map(r => [r.skema, r.golongan, r.pangkat, r.tmtMulai, r.tmtSelesai, r.gajiPokok, r.mkTahun, r.mkBulan, r.pejabat, r.noSk, r.tglSk, r.unitKerja, r.keterangan])
+      },
+      {
+        name: '4_Gaji_Berkala',
+        headers: ['Skema', 'Gol/Ruang', 'No SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK Thn', 'MK Bln'],
+        rows: g.riwayatGajiBerkala.map(r => [r.skema, r.golongan, r.noSk, r.tglSk, r.tmtSk, r.gajiPokok, r.mkTahun, r.mkBulan])
+      },
+      {
+        name: '5_Jabatan',
+        headers: ['Jabatan', 'TMT Jabatan', 'Tgl SK', 'No SK', 'MK Thn', 'MK Bln'],
+        rows: g.riwayatJabatan.map(r => [r.jabatan, r.tmtJabatan, r.tglSk, r.noSk, r.mkTahun, r.mkBulan])
+      },
+      {
+        name: '6_Mutasi',
+        headers: ['Unit Asal', 'Unit Baru', 'TMT Mutasi', 'Tgl SK', 'No SK', 'Pejabat', 'Keterangan'],
+        rows: g.riwayatMutasi.map(r => [r.unitKerjaAsal, r.unitKerjaBaru, r.tmtMutasi, r.tglSk, r.noSk, r.pejabat, r.keterangan])
+      },
+      {
+        name: '7_Prestasi',
+        headers: ['Tahun', 'Jenis', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
+        rows: g.riwayatPrestasi.map(r => [r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan])
+      },
+      {
+        name: '8_Penghargaan',
+        headers: ['Tahun', 'Jenis', 'Nama Penghargaan', 'Tingkat', 'Juara/Predikat', 'Tgl Sertifikat', 'No Sertifikat', 'Keterangan'],
+        rows: g.riwayatPenghargaan.map(r => [r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan])
+      },
+      {
+        name: '9_Hasil_Karya',
+        headers: ['Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tgl Publikasi'],
+        rows: g.riwayatHasilKarya.map(r => [r.nama, r.tahun, r.statusPublikasi, r.tglPublikasi])
+      },
+      {
+        name: '10_Diklat',
+        headers: ['Nama Diklat', 'Lama JP', 'Tgl Pelaksanaan', 'No Sertifikat', 'Tgl Sertifikat', 'Penyelenggara', 'Keterangan'],
+        rows: g.riwayatDiklat.map(r => [r.nama, r.lamaJp, r.tglPelaksanaan, r.noSertifikat, r.tglSertifikat, r.penyelenggara, r.keterangan])
+      },
+      {
+        name: '11_Data_Anak',
+        headers: ['Nama Anak', 'NIK', 'Tempat Lahir', 'Tgl Lahir', 'Status Anak', 'Pasangan Ke', 'JK', 'Tunjangan', 'Status Kawin', 'Status Bekerja', 'Status Sekolah', 'Petugas Pengadilan'],
+        rows: g.dataAnak.map(a => [a.nama, a.nik, a.tempatLahir, a.tglLahir, a.statusAnak, a.dariPasanganKe, a.jk, a.tunjangan, a.statusKawin, a.statusBekerja, a.statusSekolah, a.petugasPengadilan])
+      }
+    ];
+
+    if (global.ExcelJS) {
+      try {
+        const wb = new global.ExcelJS.Workbook();
+        const wsBio = setupExcelSheet(wb, '1_Biodata_Tendik', biodataRows[0], 'FF1E3A8A');
+        biodataRows.slice(1).forEach((r, idx) => tambahBarisExcelRapi(wsBio, r, idx));
+        sheetsData.forEach(s => {
+          const ws = setupExcelSheet(wb, s.name, s.headers, 'FF0F766E');
+          s.rows.forEach((r, idx) => tambahBarisExcelRapi(ws, r, idx));
+        });
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      } catch (err) {
+        console.error('[unduhExcelProfilTendik ExcelJS]', err);
+      }
+    }
+
+    if (global.XLSX) {
+      const wb = global.XLSX.utils.book_new();
+      const wsBio = global.XLSX.utils.aoa_to_sheet(biodataRows);
+      global.XLSX.utils.book_append_sheet(wb, wsBio, '1_Biodata_Tendik');
+      sheetsData.forEach(s => {
+        const ws = global.XLSX.utils.aoa_to_sheet([s.headers, ...s.rows]);
+        global.XLSX.utils.book_append_sheet(wb, ws, s.name.slice(0, 31));
+      });
+      global.XLSX.writeFile(wb, filename);
+      return;
+    }
+
+    alert('Library ExcelJS / SheetJS belum tersedia.');
+  }
+
+  // ==========================================================================
+  // 11. TEMPLATE EXCEL 11 SHEET (KOSONGAN / ISI DATA) & IMPOR MULTI-SHEET
+  // ==========================================================================
+  function setupExcelSheet(wb, name, headers, fillArgb) {
+    const ws = wb.addWorksheet(name.slice(0, 31));
+    const headerRow = ws.addRow(headers);
+    headerRow.height = 24;
+    headerRow.eachCell(cell => {
       cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb || 'FF1E3A8A' } };
       cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
       cell.border = {
         top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
-        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
         bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
         right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
       };
     });
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    applyTextFormatToSheetCols(ws, headers);
+    return ws;
+  }
+
+  function applyTextFormatToSheetCols(ws, headers) {
     headers.forEach((h, i) => {
-      const col = sheet.getColumn(i + 1);
-      col.width = Math.max(16, Math.min(34, h.length + 4));
-      if (textColsIdx1Based && textColsIdx1Based.includes(i + 1)) {
+      const col = ws.getColumn(i + 1);
+      col.width = Math.min(34, Math.max(15, String(h).length + 4));
+      if (/nip|nik|npwp|nuptk|hp|sk|ijazah|sertifikat|karpeg|karis|tahun|rt|rw/i.test(String(h))) {
         col.numFmt = '@';
       }
     });
-    sheet.views = [{ state: 'frozen', ySplit: 1 }];
-    return sheet;
   }
 
-  async function downloadTemplateTendik() {
-    initTendikProUI();
-    const pilihan = await Swal.fire({
-      title: 'Unduh Template Excel Tendik (8 Sheet)',
-      text: 'Pilih jenis template Excel yang ingin diunduh:',
-      icon: 'question',
-      showDenyButton: true,
-      showCancelButton: true,
-      confirmButtonColor: '#2563eb',
-      denyButtonColor: '#059669',
-      cancelButtonColor: '#64748b',
-      confirmButtonText: '<i class="fas fa-file me-1"></i> Template Kosongan',
-      denyButtonText: `<i class="fas fa-database me-1"></i> Terisi Data Tendik (${tendikCache.length})`,
-      cancelButtonText: 'Batal'
-    });
-
-    if (pilihan.isDismissed) return;
-    const isiData = pilihan.isDenied;
-
-    try {
-      const wb = new ExcelJS.Workbook();
-      const wsTendik = setupExcelSheet(wb, 'Data_Tendik', HEADER_SHEET_TENDIK, 'FF1E3A8A', [2, 3, 4, 5, 6, 18, 21, 22, 45, 50, 55]);
-      const wsPend   = setupExcelSheet(wb, 'Riwayat_Pendidikan', HEADER_TD_PENDIDIKAN, 'FF4338CA', [1, 2, 9]);
-      const wsPek    = setupExcelSheet(wb, 'Riwayat_Pekerjaan', HEADER_TD_PEKERJAAN, 'FF0F766E', [1, 2, 11]);
-      const wsPres   = setupExcelSheet(wb, 'Riwayat_Prestasi', HEADER_TD_PRESTASI, 'FFB45309', [1, 2, 10]);
-      const wsHrg    = setupExcelSheet(wb, 'Riwayat_Penghargaan', HEADER_TD_PENGHARGAAN, 'FFBE123C', [1, 2, 10]);
-      const wsKarya  = setupExcelSheet(wb, 'Riwayat_Hasil_Karya', HEADER_TD_KARYA, 'FF6D28D9', [1, 2]);
-      const wsDiklat = setupExcelSheet(wb, 'Riwayat_Diklat', HEADER_TD_DIKLAT, 'FF047857', [1, 2, 7]);
-      const wsAnak   = setupExcelSheet(wb, 'Data_Anak', HEADER_TD_ANAK, 'FF0369A1', [1, 2, 5]);
-
-      if (isiData && tendikCache.length) {
-        tendikCache.forEach(d => {
-          const mk = hitungMasaKerjaKeseluruhan(d.tmtCapeg, d.mkCpnsTahun, d.mkCpnsBulan);
-          const bup = hitungBUPTendik(d.tanggalLahir);
-          const p = d.pasangan || {};
-          const ortu = d.orangTua || {};
-          const ayah = ortu.ayah || {};
-          const ibu = ortu.ibu || {};
-          const nip = str(d.nip);
-          const nik = str(d.nik);
-          const nama = str(d.nama);
-
-          wsTendik.addRow([
-            nama, nip, nik, str(d.npwp), str(d.nuptk), str(d.noSeriKarpeg), str(d.jk),
-            str(d.tempatLahir), str(d.tanggalLahir), str(d.agama), str(d.kebangsaan),
-            str(d.pangkat), str(d.golru), str(d.tmtPangkatTerakhir), str(d.jabatan), str(d.tugasSebagai),
-            str(d.email), str(d.noHp), str(d.status),
-            str(d.dusun), str(d.rt), str(d.rw), str(d.desa), str(d.kecamatan), str(d.kabupaten),
-            str(d.tmtCapeg), str(d.tmtSkBerkalaTerakhir), str(d.tahunSertifikasi),
-            str(d.digajiMenurut), str(d.gajiPokok),
-            str(d.besarPenghasilan), str(d.tanggunganKeluarga), str(d.skTerakhir),
-            numInt(d.mkGolonganTahun), numInt(d.mkGolonganBulan),
-            numInt(d.mkCpnsTahun), numInt(d.mkCpnsBulan),
-            mk.tahun, mk.bulan,
-            bup.bulan || str(d.bupBulan), bup.tahun || str(d.bupTahun),
-            str(p.nama), str(p.tempatLahir), str(p.tanggalLahir),
-            str(p.nipNik), str(p.pekerjaan), str(p.tanggalPerkawinan),
-            str(p.pasanganKe), str(p.penghasilan),
-            str(ayah.nik), str(ayah.nama), str(ayah.tempatLahir), str(ayah.tanggalLahir), str(ayah.status),
-            str(ibu.nik), str(ibu.nama), str(ibu.tempatLahir), str(ibu.tanggalLahir), str(ibu.status)
-          ]);
-
-          (Array.isArray(d.riwayatPendidikan) ? d.riwayatPendidikan : []).forEach(r => {
-            wsPend.addRow([
-              nip, nik, nama,
-              str(r.tingkat), str(r.jurusan), str(r.namaSekolah),
-              str(r.tahunMulai), str(r.tahunLulus), str(r.noIjazah), str(r.tempat),
-              str(r.pejabatPenandatangan), str(r.gelarDepan), str(r.gelarBelakang)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatPekerjaan) ? d.riwayatPekerjaan : []).forEach(r => {
-            wsPek.addRow([
-              nip, nik, nama,
-              str(r.kategori || inferKategoriGolongan(r.golongan, '')),
-              str(r.pangkat), str(r.golongan),
-              str(r.tmtMulai), str(r.tmtSelesai), str(r.gajiPokok),
-              str(r.pejabatMengangkat), str(r.noSk), str(r.tanggalSk),
-              str(r.unitKerja), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatPrestasi) ? d.riwayatPrestasi : []).forEach(r => {
-            wsPres.addRow([
-              nip, nik, nama,
-              str(r.tahun), str(r.jenis), str(r.nama), str(r.tingkat), str(r.juara),
-              str(r.tanggalSertifikat), str(r.noSertifikat), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatPenghargaan) ? d.riwayatPenghargaan : []).forEach(r => {
-            wsHrg.addRow([
-              nip, nik, nama,
-              str(r.tahun), str(r.jenis), str(r.nama), str(r.tingkat), str(r.juara),
-              str(r.tanggalSertifikat), str(r.noSertifikat), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatHasilKarya) ? d.riwayatHasilKarya : []).forEach(r => {
-            wsKarya.addRow([
-              nip, nik, nama,
-              str(r.nama), str(r.tahun), str(r.statusPublikasi), str(r.tanggalPublikasi)
-            ]);
-          });
-
-          (Array.isArray(d.riwayatDiklat) ? d.riwayatDiklat : []).forEach(r => {
-            wsDiklat.addRow([
-              nip, nik, nama,
-              str(r.nama), str(r.lamaJp), str(r.tanggalPelaksanaan),
-              str(r.noSertifikat), str(r.tanggalSertifikat),
-              str(r.penyelenggara), str(r.keterangan)
-            ]);
-          });
-
-          (Array.isArray(d.anak) ? d.anak : []).forEach(a => {
-            wsAnak.addRow([
-              nip, nik, nama,
-              str(a.nama), str(a.nik), str(a.tempatLahir), str(a.tanggalLahir),
-              str(a.statusAnak), str(a.dariPasanganKe), str(a.jk),
-              str(a.tunjangan), str(a.statusKawin), str(a.statusBekerja),
-              str(a.statusSekolah), str(a.petugasPengadilan)
-            ]);
-          });
-        });
+  function tambahBarisExcelRapi(ws, values, rowIndex) {
+    const r = ws.addRow(values.map(v => (v === null || v === undefined ? '' : String(v))));
+    r.eachCell({ includeEmpty: true }, cell => {
+      cell.font = { size: 10, color: { argb: 'FF0F172A' } };
+      cell.alignment = { vertical: 'middle', wrapText: false };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } }
+      };
+      if (rowIndex % 2 === 1) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
       }
-
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = isiData ? 'Data_Tendik_SI_IPIN_Lengkap_8Sheet.xlsx' : 'Template_Kosong_Data_Tendik_SI_IPIN_8Sheet.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('[Template Tendik]', err);
-      Swal.fire('Gagal Membuat Template', err.message || String(err), 'error');
-    }
+    });
+    return r;
   }
 
-  // ==========================================================================
-  // 7. IMPOR EXCEL CERDAS (8 SHEET, UPDATE OTOMATIS JIKA NIP/NIK SAMA)
-  // ==========================================================================
+  async function downloadTemplateTendik(mode) {
+    if (!global.ExcelJS) {
+      if (global.Swal) global.Swal.fire('ExcelJS Belum Siap', 'Library ExcelJS belum termuat pada halaman ini.', 'error');
+      else alert('Library ExcelJS belum tersedia.');
+      return;
+    }
+
+    const withData = (mode === 'isi');
+    if (withData && !dataTendikList.length) {
+      await loadDataTendik();
+    }
+
+    const wb = new global.ExcelJS.Workbook();
+    wb.creator = 'SI IPIN Pro v3.4';
+    wb.created = new Date();
+
+    const hBio = [
+      'Nama Lengkap', 'NIP', 'NIK', 'NPWP', 'NUPTK', 'No Seri Karpeg', 'No Karis Karsu',
+      'Jenis Kelamin', 'Tempat Lahir', 'Tanggal Lahir', 'Agama', 'Kebangsaan', 'Email', 'No HP',
+      'Dusun', 'RT', 'RW', 'Desa', 'Kecamatan', 'Kabupaten',
+      'Status Kepegawaian', 'Jabatan', 'Tugas Sebagai', 'Pangkat', 'Golru',
+      'TMT Pangkat Terakhir', 'TMT Capeg', 'TMT SK Berkala Terakhir', 'Tahun Sertifikasi',
+      'Digaji Menurut', 'Gaji Pokok', 'Besarnya Penghasilan', 'Tanggungan Keluarga', 'SK Terakhir',
+      'MK Golongan Tahun', 'MK Golongan Bulan', 'MK CPNS Tahun', 'MK CPNS Bulan',
+      'Nama Pasangan', 'Tempat Lahir Pasangan', 'Tgl Lahir Pasangan', 'NIP NIK Pasangan',
+      'Pekerjaan Pasangan', 'Tgl Perkawinan', 'Pasangan Ke', 'Penghasilan Pasangan',
+      'NIK Ayah', 'Nama Ayah', 'Tempat Lahir Ayah', 'Tgl Lahir Ayah', 'Status Ayah',
+      'NIK Ibu', 'Nama Ibu', 'Tempat Lahir Ibu', 'Tgl Lahir Ibu', 'Status Ibu'
+    ];
+
+    const ws1 = setupExcelSheet(wb, '1_Biodata_Kepegawaian', hBio, 'FF1E3A8A');
+    const ws2 = setupExcelSheet(wb, '2_Riwayat_Pendidikan', ['NIP', 'NIK', 'Nama Lengkap', 'Tingkat Pendidikan', 'Jurusan', 'Nama Sekolah/PT', 'Tahun Mulai', 'Tahun Lulus', 'No Ijazah', 'Tempat', 'Pejabat Penandatangan', 'Gelar Depan', 'Gelar Belakang'], 'FF0369A1');
+    const ws3 = setupExcelSheet(wb, '3_Riwayat_Kepangkatan', ['NIP', 'NIK', 'Nama Lengkap', 'Skema', 'Gol/Ruang', 'Pangkat', 'TMT Gol Mulai', 'TMT Gol Selesai', 'Gaji Pokok', 'MK Tahun', 'MK Bulan', 'Pejabat Mengangkat', 'No SK', 'Tanggal SK', 'Unit Kerja', 'Keterangan'], 'FF4338CA');
+    const ws4 = setupExcelSheet(wb, '4_Riwayat_Gaji_Berkala', ['NIP', 'NIK', 'Nama Lengkap', 'Skema', 'Gol/Ruang', 'No SK', 'Tgl SK', 'TMT SK', 'Gaji Pokok', 'MK Tahun', 'MK Bulan'], 'FF047857');
+    const ws5 = setupExcelSheet(wb, '5_Riwayat_Jabatan', ['NIP', 'NIK', 'Nama Lengkap', 'Jabatan', 'TMT Jabatan', 'Tanggal SK', 'No SK'], 'FF0F766E');
+    const ws6 = setupExcelSheet(wb, '6_Riwayat_Mutasi', ['NIP', 'NIK', 'Nama Lengkap', 'Unit Kerja Asal', 'Unit Kerja Baru', 'TMT Mutasi', 'Tgl SK', 'No SK', 'Pejabat Penandatangan', 'Keterangan'], 'FF0E7490');
+    const ws7 = setupExcelSheet(wb, '7_Riwayat_Prestasi', ['NIP', 'NIK', 'Nama Lengkap', 'Tahun', 'Jenis Prestasi', 'Nama Prestasi', 'Tingkat', 'Juara', 'Tanggal Sertifikat', 'No Sertifikat', 'Keterangan'], 'FFB45309');
+    const ws8 = setupExcelSheet(wb, '8_Riwayat_Penghargaan', ['NIP', 'NIK', 'Nama Lengkap', 'Tahun', 'Jenis Penghargaan', 'Nama Penghargaan', 'Tingkat', 'Juara/Predikat', 'Tanggal Sertifikat', 'No Sertifikat', 'Keterangan'], 'FFBE123C');
+    const ws9 = setupExcelSheet(wb, '9_Riwayat_Hasil_Karya', ['NIP', 'NIK', 'Nama Lengkap', 'Nama Hasil Karya', 'Tahun', 'Status Publikasi', 'Tanggal Publikasi'], 'FF6D28D9');
+    const ws10 = setupExcelSheet(wb, '10_Riwayat_Diklat', ['NIP', 'NIK', 'Nama Lengkap', 'Nama Diklat', 'Lama JP', 'Tanggal Pelaksanaan', 'No Sertifikat', 'Tanggal Sertifikat', 'Penyelenggara', 'Keterangan'], 'FF1D4ED8');
+    const ws11 = setupExcelSheet(wb, '11_Data_Anak', ['NIP', 'NIK', 'Nama Lengkap', 'Nama Anak', 'NIK Anak', 'Tempat Lahir Anak', 'Tgl Lahir Anak', 'Status Anak', 'Dari Pasangan Ke', 'Jenis Kelamin', 'Tunjangan', 'Status Kawin', 'Status Bekerja', 'Status Sekolah/Kuliah', 'Petugas Pengadilan'], 'FF15803D');
+
+    if (withData) {
+      let idx2 = 0, idx3 = 0, idx4 = 0, idx5 = 0, idx6 = 0, idx7 = 0, idx8 = 0, idx9 = 0, idx10 = 0, idx11 = 0;
+      dataTendikList.forEach((g, idx) => {
+        tambahBarisExcelRapi(ws1, [
+          g.nama, g.nip, g.nik, g.npwp, g.nuptk, g.noSeriKarpeg, g.noKarisKarsu,
+          g.jk, g.tempatLahir, g.tanggalLahir, g.agama, g.kebangsaan, g.email, g.noHp,
+          g.dusun, g.rt, g.rw, g.desa, g.kecamatan, g.kabupaten,
+          g.status, g.jabatan, g.tugasSebagai, g.pangkat, g.golru,
+          g.tmtPangkat, g.tmtCapeg, g.tmtSkBerkala, g.tahunSertifikasi,
+          g.digajiMenurut, g.gajiPokok, g.besarPenghasilan, g.tanggunganKeluarga, g.skTerakhir,
+          g.mkGolonganTahun, g.mkGolonganBulan, g.mkCpnsTahun, g.mkCpnsBulan,
+          g.namaPasangan, g.tempatLahirPasangan, g.tglLahirPasangan, g.nipNikPasangan,
+          g.pekerjaanPasangan, g.tglPerkawinan, g.pasanganKe, g.penghasilanPasangan,
+          g.nikAyah, g.namaAyah, g.tempatLahirAyah, g.tglLahirAyah, g.statusAyah,
+          g.nikIbu, g.namaIbu, g.tempatLahirIbu, g.tglLahirIbu, g.statusIbu
+        ], idx);
+
+        (g.riwayatPendidikan || []).forEach(r => tambahBarisExcelRapi(ws2, [g.nip, g.nik, g.nama, r.tingkat, r.jurusan, r.namaSekolah, r.tahunMulai, r.tahunLulus, r.noIjazah, r.tempat, r.pejabat, r.gelarDepan, r.gelarBelakang], idx2++));
+        (g.riwayatPekerjaan || []).forEach(r => tambahBarisExcelRapi(ws3, [g.nip, g.nik, g.nama, r.skema, r.golongan, r.pangkat, r.tmtMulai, r.tmtSelesai, r.gajiPokok, r.mkTahun, r.mkBulan, r.pejabat, r.noSk, r.tglSk, r.unitKerja, r.keterangan], idx3++));
+        (g.riwayatGajiBerkala || []).forEach(r => tambahBarisExcelRapi(ws4, [g.nip, g.nik, g.nama, r.skema, r.golongan, r.noSk, r.tglSk, r.tmtSk, r.gajiPokok, r.mkTahun, r.mkBulan], idx4++));
+        (g.riwayatJabatan || []).forEach(r => tambahBarisExcelRapi(ws5, [g.nip, g.nik, g.nama, r.jabatan, r.tmtJabatan, r.tglSk, r.noSk], idx5++));
+        (g.riwayatMutasi || []).forEach(r => tambahBarisExcelRapi(ws6, [g.nip, g.nik, g.nama, r.unitKerjaAsal, r.unitKerjaBaru, r.tmtMutasi, r.tglSk, r.noSk, r.pejabat, r.keterangan], idx6++));
+        (g.riwayatPrestasi || []).forEach(r => tambahBarisExcelRapi(ws7, [g.nip, g.nik, g.nama, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan], idx7++));
+        (g.riwayatPenghargaan || []).forEach(r => tambahBarisExcelRapi(ws8, [g.nip, g.nik, g.nama, r.tahun, r.jenis, r.nama, r.tingkat, r.juara, r.tglSertifikat, r.noSertifikat, r.keterangan], idx8++));
+        (g.riwayatHasilKarya || []).forEach(r => tambahBarisExcelRapi(ws9, [g.nip, g.nik, g.nama, r.nama, r.tahun, r.statusPublikasi, r.tglPublikasi], idx9++));
+        (g.riwayatDiklat || []).forEach(r => tambahBarisExcelRapi(ws10, [g.nip, g.nik, g.nama, r.nama, r.lamaJp, r.tglPelaksanaan, r.noSertifikat, r.tglSertifikat, r.penyelenggara, r.keterangan], idx10++));
+        (g.dataAnak || []).forEach(a => tambahBarisExcelRapi(ws11, [g.nip, g.nik, g.nama, a.nama, a.nik, a.tempatLahir, a.tglLahir, a.statusAnak, a.dariPasanganKe, a.jk, a.tunjangan, a.statusKawin, a.statusBekerja, a.statusSekolah, a.petugasPengadilan], idx11++));
+      });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = withData ? 'Template_Data_Tendik_Terisi_11Sheet.xlsx' : 'Template_Tendik_Kosongan_11Sheet.xlsx';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function createHeaderGetter(headerRow) {
     const map = {};
-    (headerRow || []).forEach((h, i) => {
-      const k = normHeader(h);
-      if (k && map[k] === undefined) map[k] = i;
+    headerRow.eachCell((cell, colNumber) => {
+      const val = cell.value;
+      const raw = (val && typeof val === 'object' && val.text) ? val.text : val;
+      const key = normHeader(raw);
+      if (key && !map[key]) map[key] = colNumber;
     });
-    return {
-      has(name) {
-        return map[normHeader(name)] !== undefined;
-      },
-      get(row, name, fallbackIdx) {
-        const key = normHeader(name);
-        if (map[key] !== undefined) return row[map[key]];
-        if (fallbackIdx !== undefined) return row[fallbackIdx];
-        return '';
-      },
-      getAny(row, names) {
-        for (let i = 0; i < names.length; i++) {
-          const key = normHeader(names[i]);
-          if (map[key] !== undefined) return row[map[key]];
+    return (row, aliases) => {
+      for (const alias of aliases) {
+        const idx = map[normHeader(alias)];
+        if (idx) {
+          const v = row.getCell(idx).value;
+          if (v !== null && v !== undefined && v !== '') {
+            if (typeof v === 'object' && v.text) return str(v.text);
+            if (typeof v === 'object' && v.result !== undefined) return str(v.result);
+            if (v instanceof Date) return parseTanggalISO(v);
+            return str(v);
+          }
         }
-        return '';
       }
+      return '';
     };
   }
 
   function bukaModalImporTendik() {
     initTendikProUI();
-    importedTendikData = [];
-    importedTendikSheets = {};
-    document.getElementById('input-file-impor-tendik').value = '';
-    document.getElementById('impor-td-preview-box').classList.add('d-none');
-    document.getElementById('impor-td-preview-tbody').innerHTML = '';
-    document.getElementById('btn-proses-impor-tendik').disabled = true;
+    imporTendikPreviewList = [];
+    const inp = document.getElementById('inputFileImporTendik');
+    if (inp) inp.value = '';
+    const st = document.getElementById('impor-tendik-status');
+    if (st) st.innerHTML = '';
+    const wrap = document.getElementById('impor-tendik-preview-wrap');
+    if (wrap) wrap.classList.add('d-none');
+    const opt = document.getElementById('tendik-impor-opt-wrap');
+    if (opt) opt.classList.add('d-none');
+    const btn = document.getElementById('btnProsesImporTendik');
+    if (btn) btn.classList.add('d-none');
     showModalById('modalImporTendikPro');
   }
 
-  async function handleFileImporTendikSelected(e) {
-    const file = e.target.files[0];
-    if (!file) return;
+  function updateTendikTombolImporSummary() {
+    const btn = document.getElementById('btnProsesImporTendik');
+    if (!btn) return;
+    const dipilih = imporTendikPreviewList.filter(r => r.selected);
+    const nBaru = dipilih.filter(r => r.status === 'BARU').length;
+    const nUbah = dipilih.filter(r => r.status === 'UBAH').length;
+    btn.disabled = dipilih.length === 0;
+    btn.innerHTML = `<i class="fas fa-database me-1"></i> Terapkan Impor (${nBaru} Baru, ${nUbah} Ubah)`;
+  }
 
-    const db = getDB();
-    const COL = getCol();
-    let existingList = tendikCache.slice();
-    if (db) {
-      try {
-        const freshSnap = await db.collection(COL.TENDIK).get();
-        existingList = freshSnap.docs.map(doc => Object.assign({ _id: doc.id }, doc.data()));
-        tendikCache = existingList;
-        tendikById = {};
-        existingList.forEach(item => { tendikById[item._id] = item; });
-      } catch (_) {}
+  function renderTabelPreviewImporTendik() {
+    const tbody = document.getElementById('body-preview-impor-tendik');
+    const statusBox = document.getElementById('impor-tendik-status');
+    const wrap = document.getElementById('impor-tendik-preview-wrap');
+    const opt = document.getElementById('tendik-impor-opt-wrap');
+    const btn = document.getElementById('btnProsesImporTendik');
+    if (!tbody) return;
+
+    const totalBaru = imporTendikPreviewList.filter(r => r.status === 'BARU').length;
+    const totalUbah = imporTendikPreviewList.filter(r => r.status === 'UBAH').length;
+    const totalSama = imporTendikPreviewList.filter(r => r.status === 'SAMA').length;
+
+    if (statusBox) {
+      statusBox.innerHTML = `
+        <div class="alert alert-info py-2 px-3 small mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span>Terbaca <b>${imporTendikPreviewList.length}</b> tendik dari file Excel.</span>
+          <span class="d-flex gap-2">
+            <span class="badge badge-impor-baru">Baru: ${totalBaru}</span>
+            <span class="badge badge-impor-update">Ubah: ${totalUbah}</span>
+            <span class="badge bg-secondary">Sama: ${totalSama}</span>
+          </span>
+        </div>`;
     }
 
-    const reader = new FileReader();
-    reader.onload = function (evt) {
-      try {
-        const data = new Uint8Array(evt.target.result);
-        const wb = XLSX.read(data, { type: 'array' });
+    tbody.innerHTML = imporTendikPreviewList.map((row, idx) => {
+      let badgeHtml = '<span class="badge bg-secondary">SAMA</span>';
+      let detailHtml = '<span class="text-muted small">Tidak ada perubahan data.</span>';
 
-        const sheetTendikName = wb.SheetNames.includes('Data_Tendik') ? 'Data_Tendik' : wb.SheetNames[0];
-        const rowsTendik = XLSX.utils.sheet_to_json(wb.Sheets[sheetTendikName], { header: 1, defval: '' });
-        if (!rowsTendik.length) {
-          Swal.fire('File Kosong', 'Sheet Data_Tendik tidak memiliki baris header.', 'warning');
-          return;
-        }
-
-        const ht = createHeaderGetter(rowsTendik[0]);
-        const hasNpwpCol = ht.has('NPWP');
-
-        const parsed = [];
-        for (let i = 1; i < rowsTendik.length; i++) {
-          const r = rowsTendik[i];
-          if (!r) continue;
-          const nama = str(ht.get(r, 'Nama Lengkap', 0));
-          if (!nama) continue;
-
-          const nip = str(ht.getAny(r, ['NIP', 'NIP / NUPTK']));
-          const nik = str(ht.get(r, 'NIK'));
-          const tglLahir = parseExcelDate(ht.get(r, 'Tanggal Lahir (YYYY-MM-DD)'));
-          const tmtCapeg = parseExcelDate(ht.get(r, 'TMT Capeg (YYYY-MM-DD)'));
-          const mkCpnsThn = numInt(ht.get(r, 'MK CPNS (Tahun)'));
-          const mkCpnsBln = numInt(ht.get(r, 'MK CPNS (Bulan)'));
-          const mkTotal = hitungMasaKerjaKeseluruhan(tmtCapeg, mkCpnsThn, mkCpnsBln);
-          const bup = hitungBUPTendik(tglLahir);
-
-          const item = {
-            nama: nama,
-            nip: nip,
-            nik: nik,
-            jk: str(ht.get(r, 'Jenis Kelamin (L/P)')),
-            tempatLahir: str(ht.get(r, 'Tempat Lahir')),
-            tanggalLahir: tglLahir,
-            agama: str(ht.get(r, 'Agama')),
-            kebangsaan: str(ht.get(r, 'Kebangsaan')),
-            pangkat: str(ht.get(r, 'Pangkat')),
-            golru: str(ht.getAny(r, ['Golru', 'Golongan Ruang'])),
-            tmtPangkatTerakhir: parseExcelDate(ht.get(r, 'TMT Pangkat Terakhir (YYYY-MM-DD)')),
-            jabatan: str(ht.get(r, 'Jabatan')),
-            tugasSebagai: str(ht.get(r, 'Tugas Sebagai')),
-            email: str(ht.get(r, 'Email')),
-            noHp: str(ht.get(r, 'No HP')),
-            status: str(ht.get(r, 'Status (PNS/PPPK/THL/Lainnya)')),
-            dusun: str(ht.get(r, 'Dusun')),
-            rt: str(ht.get(r, 'RT')),
-            rw: str(ht.get(r, 'RW')),
-            desa: str(ht.get(r, 'Desa')),
-            kecamatan: str(ht.get(r, 'Kecamatan')),
-            kabupaten: str(ht.get(r, 'Kabupaten')),
-            tmtCapeg: tmtCapeg,
-            digajiMenurut: str(ht.get(r, 'Digaji Menurut (PP/SK)')),
-            gajiPokok: str(ht.get(r, 'Gaji Pokok')),
-            besarPenghasilan: str(ht.get(r, 'Besarnya Penghasilan')),
-            tanggunganKeluarga: str(ht.get(r, 'Tanggungan Keluarga')),
-            skTerakhir: str(ht.get(r, 'SK Terakhir Yang Dimiliki')),
-            mkGolonganTahun: numInt(ht.get(r, 'MK Golongan (Tahun)')),
-            mkGolonganBulan: numInt(ht.get(r, 'MK Golongan (Bulan)')),
-            mkCpnsTahun: mkCpnsThn,
-            mkCpnsBulan: mkCpnsBln,
-            mkKeseluruhanTahun: mkTotal.tahun,
-            mkKeseluruhanBulan: mkTotal.bulan,
-            bupBulan: bup.bulan || str(ht.get(r, 'BUP (Bulan)')),
-            bupTahun: bup.tahun || str(ht.get(r, 'BUP (Tahun)')),
-            pasangan: {
-              nama: str(ht.get(r, 'Nama Suami/Istri')),
-              tempatLahir: str(ht.get(r, 'Tempat Lahir Pasangan')),
-              tanggalLahir: parseExcelDate(ht.get(r, 'Tgl Lahir Pasangan (YYYY-MM-DD)')),
-              nipNik: str(ht.get(r, 'NIP/NIK Pasangan')),
-              pekerjaan: str(ht.get(r, 'Pekerjaan Pasangan')),
-              tanggalPerkawinan: parseExcelDate(ht.get(r, 'Tgl Perkawinan (YYYY-MM-DD)')),
-              pasanganKe: str(ht.get(r, 'Istri/Suami Ke')),
-              penghasilan: str(ht.get(r, 'Penghasilan Pasangan'))
-            },
-            updatedAt: Date.now()
-          };
-
-          if (hasNpwpCol) item.npwp = str(ht.get(r, 'NPWP'));
-          if (ht.has('NUPTK')) item.nuptk = str(ht.get(r, 'NUPTK'));
-          if (ht.has('No. Seri Karpeg')) item.noSeriKarpeg = str(ht.get(r, 'No. Seri Karpeg'));
-          if (ht.has('TMT SK Berkala Terakhir (YYYY-MM-DD)')) {
-            item.tmtSkBerkalaTerakhir = parseExcelDate(ht.get(r, 'TMT SK Berkala Terakhir (YYYY-MM-DD)'));
-          }
-          if (ht.has('Tahun Sertifikasi')) item.tahunSertifikasi = str(ht.get(r, 'Tahun Sertifikasi'));
-          if (ht.has('NIK Ayah') || ht.has('Nama Ayah') || ht.has('NIK Ibu') || ht.has('Nama Ibu')) {
-            item.orangTua = {
-              ayah: {
-                nik: str(ht.get(r, 'NIK Ayah')),
-                nama: str(ht.get(r, 'Nama Ayah')),
-                tempatLahir: str(ht.get(r, 'Tempat Lahir Ayah')),
-                tanggalLahir: parseExcelDate(ht.get(r, 'Tgl Lahir Ayah (YYYY-MM-DD)')),
-                status: str(ht.get(r, 'Status Ayah (Masih Hidup/Meninggal)'))
-              },
-              ibu: {
-                nik: str(ht.get(r, 'NIK Ibu')),
-                nama: str(ht.get(r, 'Nama Ibu')),
-                tempatLahir: str(ht.get(r, 'Tempat Lahir Ibu')),
-                tanggalLahir: parseExcelDate(ht.get(r, 'Tgl Lahir Ibu (YYYY-MM-DD)')),
-                status: str(ht.get(r, 'Status Ibu (Masih Hidup/Meninggal)'))
-              }
-            };
-          }
-
-          const match = cariTendikEksisting(item, existingList);
-          item._matchId = match ? match.doc._id : null;
-          item._matchAlasan = match ? match.alasan : '';
-          item._oldNip = match ? str(match.doc.nip) : '';
-
-          parsed.push(item);
-        }
-
-        const maps = buildTendikLookupMaps(parsed);
-        const present = {
-          riwayatPendidikan: wb.SheetNames.includes('Riwayat_Pendidikan'),
-          riwayatPekerjaan: wb.SheetNames.includes('Riwayat_Pekerjaan'),
-          riwayatPrestasi: wb.SheetNames.includes('Riwayat_Prestasi'),
-          riwayatPenghargaan: wb.SheetNames.includes('Riwayat_Penghargaan'),
-          riwayatHasilKarya: wb.SheetNames.includes('Riwayat_Hasil_Karya'),
-          riwayatDiklat: wb.SheetNames.includes('Riwayat_Diklat'),
-          anak: wb.SheetNames.includes('Data_Anak')
-        };
-
-        parsed.forEach(item => {
-          Object.keys(present).forEach(field => {
-            if (present[field]) item[field] = [];
-          });
-        });
-
-        const getRefIds = (h, r) => [
-          h.getAny(r, ['NIP Tendik', 'NIP']),
-          h.getAny(r, ['NIK Tendik', 'NIK']),
-          h.getAny(r, ['Nama Tendik', 'Nama Lengkap'])
-        ];
-
-        // Sheet 2: Riwayat_Pendidikan
-        if (present.riwayatPendidikan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Pendidikan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tingkat: str(h.get(r, 'Tingkat Pendidikan')),
-              jurusan: str(h.get(r, 'Jurusan')),
-              namaSekolah: str(h.get(r, 'Nama Perguruan Tinggi/Sekolah')),
-              tahunMulai: str(h.get(r, 'Tahun Mulai')),
-              tahunLulus: str(h.get(r, 'Tahun Lulus')),
-              noIjazah: str(h.get(r, 'No Ijazah')),
-              tempat: str(h.get(r, 'Tempat')),
-              pejabatPenandatangan: str(h.get(r, 'Pejabat Penandatangan')),
-              gelarDepan: str(h.get(r, 'Gelar Depan')),
-              gelarBelakang: str(h.get(r, 'Gelar Belakang'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatPendidikan', obj);
-          }
-        }
-
-        // Sheet 3: Riwayat_Pekerjaan
-        if (present.riwayatPekerjaan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Pekerjaan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const gol = str(h.get(r, 'Golongan'));
-            const kat = inferKategoriGolongan(gol, str(h.get(r, 'Skema (PNS/PPPK/Lainnya)')));
-            const pangkatRaw = str(h.get(r, 'Pangkat'));
-            const pangkatAuto = pangkatRaw || (kat === 'PNS' ? (MAP_PANGKAT_PNS[gol] || '') : (kat === 'PPPK' ? (MAP_PANGKAT_PPPK[gol] || '') : ''));
-            const obj = {
-              kategori: kat,
-              pangkat: pangkatAuto,
-              golongan: gol,
-              tmtMulai: parseExcelDate(h.get(r, 'TMT Gol Mulai (YYYY-MM-DD)')),
-              tmtSelesai: parseExcelDate(h.get(r, 'TMT Gol Selesai (YYYY-MM-DD)')),
-              gajiPokok: str(h.get(r, 'Gaji Pokok')),
-              pejabatMengangkat: str(h.get(r, 'Pejabat yang Mengangkat')),
-              noSk: str(h.get(r, 'No SK')),
-              tanggalSk: parseExcelDate(h.get(r, 'Tanggal SK (YYYY-MM-DD)')),
-              unitKerja: str(h.get(r, 'Unit Kerja')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!obj.pangkat && !obj.golongan && !obj.noSk && !obj.unitKerja && !obj.tmtMulai) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatPekerjaan', obj);
-          }
-        }
-
-        // Sheet 4: Riwayat_Prestasi
-        if (present.riwayatPrestasi) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Prestasi'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tahun: str(h.get(r, 'Tahun')),
-              jenis: str(h.get(r, 'Jenis Prestasi')),
-              nama: str(h.get(r, 'Nama Prestasi')),
-              tingkat: str(h.get(r, 'Tingkat')),
-              juara: str(h.get(r, 'Juara')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No Sertifikat')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatPrestasi', obj);
-          }
-        }
-
-        // Sheet 5: Riwayat_Penghargaan
-        if (present.riwayatPenghargaan) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Penghargaan'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              tahun: str(h.get(r, 'Tahun')),
-              jenis: str(h.get(r, 'Jenis Penghargaan')),
-              nama: str(h.get(r, 'Nama Penghargaan')),
-              tingkat: str(h.get(r, 'Tingkat')),
-              juara: str(h.get(r, 'Juara/Predikat')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No Sertifikat')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatPenghargaan', obj);
-          }
-        }
-
-        // Sheet 6: Riwayat_Hasil_Karya
-        if (present.riwayatHasilKarya) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Hasil_Karya'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const statusPub = str(h.get(r, 'Status Publikasi (Sudah Dipublikasikan/Belum Dipublikasikan)'));
-            const obj = {
-              nama: str(h.get(r, 'Nama Hasil Karya')),
-              tahun: str(h.get(r, 'Tahun')),
-              statusPublikasi: statusPub,
-              tanggalPublikasi: statusPub === 'Sudah Dipublikasikan' ? parseExcelDate(h.get(r, 'Tanggal Publikasi (YYYY-MM-DD)')) : ''
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatHasilKarya', obj);
-          }
-        }
-
-        // Sheet 7: Riwayat_Diklat
-        if (present.riwayatDiklat) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Riwayat_Diklat'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              nama: str(h.get(r, 'Nama Diklat/Seminar/Workshop/Bimtek')),
-              lamaJp: str(h.get(r, 'Lama Bimtek/Sosialisasi/dll (JP)')),
-              tanggalPelaksanaan: parseExcelDate(h.get(r, 'Tanggal Pelaksanaan (YYYY-MM-DD)')),
-              noSertifikat: str(h.get(r, 'No. Sertifikat')),
-              tanggalSertifikat: parseExcelDate(h.get(r, 'Tanggal Sertifikat (YYYY-MM-DD)')),
-              penyelenggara: str(h.get(r, 'Penyelenggara')),
-              keterangan: str(h.get(r, 'Keterangan'))
-            };
-            if (!Object.values(obj).some(Boolean)) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'riwayatDiklat', obj);
-          }
-        }
-
-        // Sheet 8: Data_Anak
-        if (present.anak) {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets['Data_Anak'], { header: 1, defval: '' });
-          const h = createHeaderGetter(rows[0]);
-          for (let i = 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const obj = {
-              nama: str(h.get(r, 'Nama Anak')),
-              nik: h.has('NIK Anak') ? str(h.get(r, 'NIK Anak')) : '',
-              tempatLahir: str(h.get(r, 'Tempat Lahir Anak')),
-              tanggalLahir: parseExcelDate(h.get(r, 'Tgl Lahir Anak (YYYY-MM-DD)')),
-              statusAnak: str(h.get(r, 'Status Anak (Anak Kandung (ak)/Anak Tiri (at)/Anak Angkat (aa))')),
-              dariPasanganKe: str(h.get(r, 'Dari Istri/Suami Ke')),
-              jk: str(h.get(r, 'Jenis Kelamin (Laki-laki/Perempuan)')),
-              tunjangan: str(h.get(r, 'Dapat/Tidak Tunjangan (Dapat/Tidak)')),
-              statusKawin: str(h.get(r, 'Status Kawin (Belum Kawin/Sudah Kawin)')),
-              statusBekerja: str(h.get(r, 'Status Bekerja (Belum Bekerja/Sudah Bekerja)')),
-              statusSekolah: str(h.get(r, 'Status Sekolah/Kuliah (Masih Sekolah/Kuliah/Tidak Sekolah/Kuliah)')),
-              petugasPengadilan: str(h.get(r, 'Petugas Pengadilan Khusus (aa)'))
-            };
-            if (!obj.nama && !obj.nik && !obj.tanggalLahir) continue;
-            const [rnip, rnik, rnama] = getRefIds(h, r);
-            pushToMatchedTendik(maps, rnip, rnik, rnama, 'anak', obj);
-          }
-        }
-
-        importedTendikData = parsed;
-        importedTendikSheets = present;
-
-        const previewBox = document.getElementById('impor-td-preview-box');
-        const tbody = document.getElementById('impor-td-preview-tbody');
-        const summary = document.getElementById('impor-td-summary-text');
-        const btn = document.getElementById('btn-proses-impor-tendik');
-
-        if (!parsed.length) {
-          Swal.fire('File Kosong', 'Tidak ditemukan baris data tendik pada file Excel tersebut.', 'warning');
-          previewBox.classList.add('d-none');
-          btn.disabled = true;
-          return;
-        }
-
-        const jmlUpdate = parsed.filter(x => !!x._matchId).length;
-        const jmlBaru = parsed.length - jmlUpdate;
-        summary.innerHTML = `<i class="fas fa-check-circle me-1"></i> Berhasil membaca <strong>${parsed.length} tendik</strong> (<strong class="text-primary">${jmlUpdate} UPDATE</strong> data lama, <strong class="text-success">${jmlBaru} BARU</strong>). Siap disimpan ke Cloud Firestore.`;
-
-        tbody.innerHTML = parsed.slice(0, 100).map(item => {
-          const aksiBadge = item._matchId
-            ? `<span class="badge badge-impor-update" title="${escHtml(item._matchAlasan)}">UPDATE</span>`
-            : `<span class="badge badge-impor-baru">BARU</span>`;
-          const infoArr = [];
-          if (present.riwayatPendidikan) infoArr.push(`Pend:${item.riwayatPendidikan.length}`);
-          if (present.riwayatPekerjaan) infoArr.push(`Pek:${item.riwayatPekerjaan.length}`);
-          if (present.riwayatPrestasi) infoArr.push(`Pres:${item.riwayatPrestasi.length}`);
-          if (present.riwayatPenghargaan) infoArr.push(`Hrg:${item.riwayatPenghargaan.length}`);
-          if (present.riwayatHasilKarya) infoArr.push(`Karya:${item.riwayatHasilKarya.length}`);
-          if (present.riwayatDiklat) infoArr.push(`Diklat:${item.riwayatDiklat.length}`);
-          if (present.anak) infoArr.push(`Anak:${item.anak.length}`);
-          return `
-            <tr>
-              <td class="text-center">${aksiBadge}</td>
-              <td class="fw-semibold">${escHtml(item.nama)}</td>
-              <td>${escHtml(item.nip || '-')}</td>
-              <td>${escHtml(item.nik || '-')}</td>
-              <td>${escHtml(item.jabatan || '-')}</td>
-              <td>${escHtml(item.tugasSebagai || '-')}</td>
-              <td>${escHtml(item.status || '-')}</td>
-              <td class="small text-muted">${escHtml(infoArr.join(' · ') || 'Hanya Data_Tendik')}</td>
-            </tr>
-          `;
-        }).join('');
-
-        previewBox.classList.remove('d-none');
-        btn.disabled = false;
-      } catch (err) {
-        console.error('[Baca Excel Tendik]', err);
-        Swal.fire('Format File Tidak Valid', err.message || String(err), 'error');
+      if (row.status === 'BARU') {
+        badgeHtml = '<span class="badge badge-impor-baru">BARU</span>';
+        detailHtml = `<span class="small text-success">Tambah data baru (${escHtml(row.incoming.status || '-')})</span>`;
+      } else if (row.status === 'UBAH') {
+        badgeHtml = `<span class="badge badge-impor-update">UBAH (${escHtml(row.matchBy)})</span>`;
+        const previewChanges = row.changes.slice(0, 4).map(c =>
+          `<div><b>${escHtml(c.label)}:</b> <span class="text-danger text-decoration-line-through">${escHtml(c.from)}</span> &rarr; <span class="text-success fw-semibold">${escHtml(c.to)}</span></div>`
+        ).join('');
+        const sisa = row.changes.length > 4 ? `<div class="text-muted">+${row.changes.length - 4} perubahan lainnya</div>` : '';
+        detailHtml = `<div class="small">${previewChanges}${sisa}</div>`;
       }
-    };
-    reader.readAsArrayBuffer(file);
+
+      const rowClass = row.status === 'SAMA' ? 'table-light text-muted' : '';
+      return `
+        <tr class="${rowClass}">
+          <td class="text-center">
+            <input type="checkbox" class="form-check-input" ${row.selected ? 'checked' : ''} onchange="toggleBarisImporTendik(${idx}, this.checked)">
+          </td>
+          <td class="text-center">${idx + 1}</td>
+          <td>${badgeHtml}</td>
+          <td class="fw-semibold">${escHtml(row.incoming.nama || '-')}</td>
+          <td class="small font-monospace">${escHtml(row.incoming.nip || '-')}<br><span class="text-muted">${escHtml(row.incoming.nik || '-')}</span></td>
+          <td class="small">${escHtml(row.incoming.jabatan || '-')}<br><span class="text-muted">${escHtml(row.incoming.tugasSebagai || '-')}</span></td>
+          <td>${detailHtml}</td>
+        </tr>`;
+    }).join('');
+
+    if (wrap) wrap.classList.remove('d-none');
+    if (opt) opt.classList.remove('d-none');
+    if (btn) btn.classList.remove('d-none');
+    updateTendikTombolImporSummary();
+  }
+
+  function recalcPreviewImporTendik() {
+    const overwriteEmpty = !!document.getElementById('chkImporTendikOverwriteEmpty')?.checked;
+    imporTendikPreviewList = imporTendikPreviewList.map(item => {
+      const diff = gabungkanDanHitungPerubahanTendik(item.incoming, item.existing, overwriteEmpty);
+      return Object.assign({}, item, {
+        merged: diff.merged,
+        changes: diff.changes,
+        status: diff.status,
+        selected: diff.status === 'BARU' || diff.status === 'UBAH'
+      });
+    });
+    renderTabelPreviewImporTendik();
+  }
+
+  function toggleBarisImporTendik(idx, checked) {
+    if (imporTendikPreviewList[idx]) {
+      imporTendikPreviewList[idx].selected = !!checked;
+      updateTendikTombolImporSummary();
+    }
+  }
+
+  function togglePilihSemuaImporTendik(checked) {
+    imporTendikPreviewList.forEach(item => { item.selected = !!checked; });
+    renderTabelPreviewImporTendik();
+  }
+
+  async function handleTendikFileImporSelected(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!global.ExcelJS) { alert('Library ExcelJS belum tersedia.'); return; }
+
+    const statusBox = document.getElementById('impor-tendik-status');
+    if (statusBox) statusBox.innerHTML = '<div class="small text-primary"><i class="fas fa-spinner fa-spin me-1"></i> Membaca 11 sheet Excel...</div>';
+
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = new global.ExcelJS.Workbook();
+      await wb.xlsx.load(buf);
+
+      const wsBio = wb.worksheets.find(w => /biodata|identitas|tendik|kepegawaian/i.test(w.name)) || wb.worksheets[0];
+      if (!wsBio) throw new Error('Sheet Biodata Tendik tidak ditemukan.');
+
+      const getBio = createHeaderGetter(wsBio.getRow(1));
+      const incomingList = [];
+
+      wsBio.eachRow((row, rowNum) => {
+        if (rowNum === 1) return;
+        const nama = getBio(row, ['Nama Lengkap', 'Nama']);
+        if (!nama) return;
+        incomingList.push(normalisasiDocTendik({
+          nama,
+          nip: getBio(row, ['NIP']),
+          nik: getBio(row, ['NIK']),
+          npwp: getBio(row, ['NPWP']),
+          nuptk: getBio(row, ['NUPTK']),
+          noSeriKarpeg: getBio(row, ['No Seri Karpeg', 'No. Seri Karpeg', 'Karpeg']),
+          noKarisKarsu: getBio(row, ['No Karis Karsu', 'No. Karis / Karsu', 'Karis Karsu']),
+          jk: getBio(row, ['Jenis Kelamin', 'JK']),
+          tempatLahir: getBio(row, ['Tempat Lahir']),
+          tanggalLahir: parseTanggalISO(getBio(row, ['Tanggal Lahir', 'Tgl Lahir'])),
+          agama: getBio(row, ['Agama']),
+          kebangsaan: getBio(row, ['Kebangsaan']) || 'Indonesia',
+          email: getBio(row, ['Email']),
+          noHp: getBio(row, ['No HP', 'No. HP', 'No HP / WhatsApp']),
+          dusun: getBio(row, ['Dusun']),
+          rt: getBio(row, ['RT']),
+          rw: getBio(row, ['RW']),
+          desa: getBio(row, ['Desa', 'Desa / Kelurahan']),
+          kecamatan: getBio(row, ['Kecamatan']),
+          kabupaten: getBio(row, ['Kabupaten', 'Kabupaten / Kota']),
+          status: getBio(row, ['Status Kepegawaian', 'Status']),
+          jabatan: getBio(row, ['Jabatan']),
+          tugasSebagai: getBio(row, ['Tugas Sebagai', 'Tugas', 'Jenis Tendik']),
+          pangkat: getBio(row, ['Pangkat']),
+          golru: getBio(row, ['Golru', 'Golongan', 'Gol/Ruang']),
+          tmtPangkat: parseTanggalISO(getBio(row, ['TMT Pangkat Terakhir', 'TMT Pangkat'])),
+          tmtCapeg: parseTanggalISO(getBio(row, ['TMT Capeg'])),
+          tmtSkBerkala: parseTanggalISO(getBio(row, ['TMT SK Berkala Terakhir', 'TMT SK Berkala'])),
+          tahunSertifikasi: getBio(row, ['Tahun Sertifikasi']),
+          digajiMenurut: getBio(row, ['Digaji Menurut', 'Digaji Menurut (PP/SK)']),
+          gajiPokok: getBio(row, ['Gaji Pokok']),
+          besarPenghasilan: getBio(row, ['Besarnya Penghasilan', 'Besar Penghasilan']),
+          tanggunganKeluarga: getBio(row, ['Tanggungan Keluarga']),
+          skTerakhir: getBio(row, ['SK Terakhir', 'SK Terakhir Yang Dimiliki']),
+          mkGolonganTahun: getBio(row, ['MK Golongan Tahun', 'MK Golongan (Tahun)']),
+          mkGolonganBulan: getBio(row, ['MK Golongan Bulan', 'MK Golongan (Bulan)']),
+          mkCpnsTahun: getBio(row, ['MK CPNS Tahun', 'MK CPNS (Tahun)']),
+          mkCpnsBulan: getBio(row, ['MK CPNS Bulan', 'MK CPNS (Bulan)']),
+          namaPasangan: getBio(row, ['Nama Pasangan', 'Nama Suami/Istri']),
+          tempatLahirPasangan: getBio(row, ['Tempat Lahir Pasangan']),
+          tglLahirPasangan: parseTanggalISO(getBio(row, ['Tgl Lahir Pasangan', 'Tanggal Lahir Pasangan'])),
+          nipNikPasangan: getBio(row, ['NIP NIK Pasangan', 'NIP/NIK Pasangan']),
+          pekerjaanPasangan: getBio(row, ['Pekerjaan Pasangan']),
+          tglPerkawinan: parseTanggalISO(getBio(row, ['Tgl Perkawinan', 'Tanggal Perkawinan'])),
+          pasanganKe: getBio(row, ['Pasangan Ke', 'Istri/Suami Ke']),
+          penghasilanPasangan: getBio(row, ['Penghasilan Pasangan']),
+          nikAyah: getBio(row, ['NIK Ayah']),
+          namaAyah: getBio(row, ['Nama Ayah']),
+          tempatLahirAyah: getBio(row, ['Tempat Lahir Ayah']),
+          tglLahirAyah: parseTanggalISO(getBio(row, ['Tgl Lahir Ayah'])),
+          statusAyah: getBio(row, ['Status Ayah']),
+          nikIbu: getBio(row, ['NIK Ibu']),
+          namaIbu: getBio(row, ['Nama Ibu']),
+          tempatLahirIbu: getBio(row, ['Tempat Lahir Ibu']),
+          tglLahirIbu: parseTanggalISO(getBio(row, ['Tgl Lahir Ibu'])),
+          statusIbu: getBio(row, ['Status Ibu'])
+        }, ''));
+      });
+
+      const maps = buildTendikLookupMaps(incomingList);
+      const readChildSheet = (pattern, fieldName, mapper) => {
+        const ws = wb.worksheets.find(w => pattern.test(w.name));
+        if (!ws) return;
+        const getter = createHeaderGetter(ws.getRow(1));
+        ws.eachRow((row, rn) => {
+          if (rn === 1) return;
+          const obj = mapper(getter, row);
+          if (!obj || !Object.values(obj).some(Boolean)) return;
+          pushToMatchedTendik(
+            maps,
+            getter(row, ['NIP']),
+            getter(row, ['NIK']),
+            getter(row, ['Nama Lengkap', 'Nama']),
+            fieldName,
+            obj
+          );
+        });
+      };
+
+      readChildSheet(/pendidikan/i, 'riwayatPendidikan', (g, r) => ({
+        tingkat: g(r, ['Tingkat Pendidikan', 'Tingkat']),
+        jurusan: g(r, ['Jurusan']),
+        namaSekolah: g(r, ['Nama Sekolah/PT', 'Nama Perguruan Tinggi/Sekolah', 'Nama Sekolah']),
+        tahunMulai: g(r, ['Tahun Mulai']),
+        tahunLulus: g(r, ['Tahun Lulus']),
+        noIjazah: g(r, ['No Ijazah']),
+        tempat: g(r, ['Tempat']),
+        pejabat: g(r, ['Pejabat Penandatangan', 'Pejabat']),
+        gelarDepan: g(r, ['Gelar Depan']),
+        gelarBelakang: g(r, ['Gelar Belakang'])
+      }));
+
+      readChildSheet(/kepangkatan|pekerjaan/i, 'riwayatPekerjaan', (g, r) => ({
+        skema: g(r, ['Skema', 'Kategori']),
+        golongan: g(r, ['Gol/Ruang', 'Golongan']),
+        pangkat: g(r, ['Pangkat']),
+        tmtMulai: parseTanggalISO(g(r, ['TMT Gol Mulai', 'TMT Mulai'])),
+        tmtSelesai: parseTanggalISO(g(r, ['TMT Gol Selesai', 'TMT Selesai'])),
+        gajiPokok: g(r, ['Gaji Pokok']),
+        mkTahun: g(r, ['MK Tahun', 'MK (Thn)']),
+        mkBulan: g(r, ['MK Bulan', 'MK (Bln)']),
+        pejabat: g(r, ['Pejabat Mengangkat', 'Pejabat yang Mengangkat', 'Pejabat']),
+        noSk: g(r, ['No SK']),
+        tglSk: parseTanggalISO(g(r, ['Tanggal SK', 'Tgl SK'])),
+        unitKerja: g(r, ['Unit Kerja']),
+        keterangan: g(r, ['Keterangan'])
+      }));
+
+      readChildSheet(/berkala|kgb/i, 'riwayatGajiBerkala', (g, r) => ({
+        skema: g(r, ['Skema']),
+        golongan: g(r, ['Gol/Ruang', 'Golongan']),
+        noSk: g(r, ['No SK']),
+        tglSk: parseTanggalISO(g(r, ['Tgl SK', 'Tanggal SK'])),
+        tmtSk: parseTanggalISO(g(r, ['TMT SK'])),
+        gajiPokok: g(r, ['Gaji Pokok']),
+        mkTahun: g(r, ['MK Tahun', 'MK (Thn)']),
+        mkBulan: g(r, ['MK Bulan', 'MK (Bln)'])
+      }));
+
+      readChildSheet(/jabatan/i, 'riwayatJabatan', (g, r) => ({
+        jabatan: g(r, ['Jabatan']),
+        tmtJabatan: parseTanggalISO(g(r, ['TMT Jabatan'])),
+        tglSk: parseTanggalISO(g(r, ['Tanggal SK', 'Tgl SK'])),
+        noSk: g(r, ['No SK'])
+      }));
+
+      readChildSheet(/mutasi/i, 'riwayatMutasi', (g, r) => ({
+        unitKerjaAsal: g(r, ['Unit Kerja Asal']),
+        unitKerjaBaru: g(r, ['Unit Kerja Baru']),
+        tmtMutasi: parseTanggalISO(g(r, ['TMT Mutasi'])),
+        tglSk: parseTanggalISO(g(r, ['Tgl SK', 'Tanggal SK'])),
+        noSk: g(r, ['No SK']),
+        pejabat: g(r, ['Pejabat Penandatangan', 'Pejabat Penandatangan SK', 'Pejabat']),
+        keterangan: g(r, ['Keterangan'])
+      }));
+
+      readChildSheet(/prestasi/i, 'riwayatPrestasi', (g, r) => ({
+        tahun: g(r, ['Tahun']),
+        jenis: g(r, ['Jenis Prestasi', 'Jenis']),
+        nama: g(r, ['Nama Prestasi', 'Nama']),
+        tingkat: g(r, ['Tingkat']),
+        juara: g(r, ['Juara']),
+        tglSertifikat: parseTanggalISO(g(r, ['Tanggal Sertifikat', 'Tgl Sertifikat'])),
+        noSertifikat: g(r, ['No Sertifikat']),
+        keterangan: g(r, ['Keterangan'])
+      }));
+
+      readChildSheet(/penghargaan/i, 'riwayatPenghargaan', (g, r) => ({
+        tahun: g(r, ['Tahun']),
+        jenis: g(r, ['Jenis Penghargaan', 'Jenis']),
+        nama: g(r, ['Nama Penghargaan', 'Nama']),
+        tingkat: g(r, ['Tingkat']),
+        juara: g(r, ['Juara/Predikat', 'Juara', 'Predikat']),
+        tglSertifikat: parseTanggalISO(g(r, ['Tanggal Sertifikat', 'Tgl Sertifikat'])),
+        noSertifikat: g(r, ['No Sertifikat']),
+        keterangan: g(r, ['Keterangan'])
+      }));
+
+      readChildSheet(/karya/i, 'riwayatHasilKarya', (g, r) => ({
+        nama: g(r, ['Nama Hasil Karya', 'Nama']),
+        tahun: g(r, ['Tahun']),
+        statusPublikasi: g(r, ['Status Publikasi']),
+        tglPublikasi: parseTanggalISO(g(r, ['Tanggal Publikasi', 'Tgl Publikasi']))
+      }));
+
+      readChildSheet(/diklat/i, 'riwayatDiklat', (g, r) => ({
+        nama: g(r, ['Nama Diklat', 'Nama Diklat/Seminar/Workshop/Bimtek']),
+        lamaJp: g(r, ['Lama JP', 'Lama (JP)']),
+        tglPelaksanaan: parseTanggalISO(g(r, ['Tanggal Pelaksanaan', 'Tgl Pelaksanaan'])),
+        noSertifikat: g(r, ['No Sertifikat', 'No. Sertifikat']),
+        tglSertifikat: parseTanggalISO(g(r, ['Tanggal Sertifikat', 'Tgl Sertifikat'])),
+        penyelenggara: g(r, ['Penyelenggara']),
+        keterangan: g(r, ['Keterangan'])
+      }));
+
+      readChildSheet(/anak/i, 'dataAnak', (g, r) => ({
+        nama: g(r, ['Nama Anak']),
+        nik: g(r, ['NIK Anak']),
+        tempatLahir: g(r, ['Tempat Lahir Anak']),
+        tglLahir: parseTanggalISO(g(r, ['Tgl Lahir Anak', 'Tanggal Lahir Anak'])),
+        statusAnak: g(r, ['Status Anak']),
+        dariPasanganKe: g(r, ['Dari Pasangan Ke', 'Dari Istri/Suami Ke']),
+        jk: g(r, ['Jenis Kelamin', 'JK']),
+        tunjangan: g(r, ['Tunjangan']),
+        statusKawin: g(r, ['Status Kawin']),
+        statusBekerja: g(r, ['Status Bekerja']),
+        statusSekolah: g(r, ['Status Sekolah/Kuliah', 'Status Sekolah']),
+        petugasPengadilan: g(r, ['Petugas Pengadilan', 'Petugas Pengadilan Khusus (aa)'])
+      }));
+
+      incomingList.forEach(item => {
+        item.riwayatJabatan = hitungUlangMkRiwayatJabatan(item.riwayatJabatan);
+      });
+
+      const overwriteEmpty = !!document.getElementById('chkImporTendikOverwriteEmpty')?.checked;
+      imporTendikPreviewList = incomingList.map(incoming => {
+        const found = cariTendikEksisting(incoming, dataTendikList);
+        const existing = found ? found.match : null;
+        const diff = gabungkanDanHitungPerubahanTendik(incoming, existing, overwriteEmpty);
+        return {
+          incoming,
+          existing,
+          existingId: existing ? existing.id : '',
+          matchBy: found ? found.by : '',
+          merged: diff.merged,
+          changes: diff.changes,
+          status: diff.status,
+          selected: diff.status === 'BARU' || diff.status === 'UBAH'
+        };
+      });
+
+      renderTabelPreviewImporTendik();
+    } catch (err) {
+      console.error('[handleTendikFileImporSelected]', err);
+      if (statusBox) statusBox.innerHTML = `<div class="alert alert-danger py-2 px-3 small">Gagal membaca Excel: ${escHtml(err.message || err)}</div>`;
+    }
   }
 
   async function prosesSimpanImporTendikFirestore() {
-    if (!importedTendikData.length) return;
-    const db = getDB();
-    const COL = getCol();
-    if (!db) return;
+    const dipilih = imporTendikPreviewList.filter(r => r.selected);
+    if (!dipilih.length) return;
 
-    const btn = document.getElementById('btn-proses-impor-tendik');
-    btn.disabled = true;
-    Swal.fire({ title: 'Menyimpan ke Firestore...', html: 'Mohon tunggu hingga proses pembaruan selesai.', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const btn = document.getElementById('btnProsesImporTendik');
+    const oldHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Menyimpan...';
+    }
 
+    let jmlBaru = 0;
+    let jmlUbah = 0;
     try {
-      let jmlBaru = 0;
-      let jmlUpdate = 0;
-      const CHUNK = 350;
-
-      for (let i = 0; i < importedTendikData.length; i += CHUNK) {
-        const batch = db.batch();
-        const slice = importedTendikData.slice(i, i + CHUNK);
-        slice.forEach(rawItem => {
-          const existId = rawItem._matchId;
-          const payload = Object.assign({}, rawItem);
-          delete payload._matchId;
-          delete payload._matchAlasan;
-          delete payload._oldNip;
-
-          const ref = existId ? db.collection(COL.TENDIK).doc(existId) : db.collection(COL.TENDIK).doc();
-          if (existId) {
-            jmlUpdate++;
-          } else {
-            payload.createdAt = Date.now();
-            jmlBaru++;
-          }
-          batch.set(ref, payload, { merge: true });
-        });
-        await batch.commit();
-      }
-
-      for (const rawItem of importedTendikData) {
-        if (rawItem.nip && rawItem.nip !== '-') {
-          await sinkronAkunTendik(rawItem.nip, rawItem.nama, rawItem._oldNip || '');
+      for (const item of dipilih) {
+        const payload = bangunPayloadFirestoreTendik(item.merged);
+        if (item.existingId) {
+          await getCol().doc(item.existingId).set(payload, { merge: true });
+          jmlUbah++;
+        } else {
+          payload.createdAt = new Date().toISOString();
+          await getCol().add(payload);
+          jmlBaru++;
         }
+        await sinkronAkunTendik(payload.nip, payload.nama, item.existing ? item.existing.nip : '');
       }
 
-      hideModalById('modalImporTendikPro');
       await loadDataTendik();
-      Swal.fire('Impor Selesai', `Berhasil memperbarui ${jmlUpdate} data tendik dan menambahkan ${jmlBaru} data tendik baru ke Cloud Firestore.`, 'success');
+      if (typeof global.refreshProfilSaya === 'function') {
+        try { global.refreshProfilSaya(); } catch (_) {}
+      }
+      hideModalById('modalImporTendikPro');
+
+      const ringkasan = `Impor selesai: ${jmlBaru} data baru ditambahkan, ${jmlUbah} data diperbarui.`;
+      if (global.Swal) global.Swal.fire({ icon: 'success', title: 'Impor Selesai!', text: ringkasan });
+      else alert(ringkasan);
     } catch (err) {
-      console.error('[Impor Tendik Firestore]', err);
-      Swal.fire('Gagal Impor', err.message || String(err), 'error');
+      console.error('[prosesSimpanImporTendikFirestore]', err);
+      if (global.Swal) global.Swal.fire('Gagal Impor', err.message || 'Terjadi kesalahan saat menyimpan impor.', 'error');
+      else alert('Gagal impor: ' + (err.message || err));
     } finally {
-      btn.disabled = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
+      }
     }
   }
 
   // ==========================================================================
-  // 8. EKSPOR FUNGSI GLOBAL AGAR LANGSUNG TERHUBUNG KE MENU & TOMBOL HTML
+  // 12. EKSPOR GLOBAL (100% TERISOLASI, ANTI-BENTROK DENGAN MODUL GURU)
   // ==========================================================================
   global.loadDataTendik = loadDataTendik;
   global.bukaModalTendik = bukaModalTendik;
   global.editTendik = editTendik;
   global.hapusTendik = hapusTendik;
   global.lihatProfilTendik = lihatProfilTendik;
+  global.bukaEditDariProfilTendik = bukaEditDariProfilTendik;
+  global.cetakProfilTendik = cetakProfilTendik;
+  global.unduhPdfProfilTendik = unduhPdfProfilTendik;
+  global.unduhExcelProfilTendik = unduhExcelProfilTendik;
+  global.simpanDataTendikForm = simpanDataTendikForm;
+  global.simpanTabAktifTendik = simpanTabAktifTendik;
+
   global.downloadTemplateTendik = downloadTemplateTendik;
   global.bukaModalImporTendik = bukaModalImporTendik;
+  global.prosesSimpanImporTendikFirestore = prosesSimpanImporTendikFirestore;
+  global.recalcPreviewImporTendik = recalcPreviewImporTendik;
+  global.toggleBarisImporTendik = toggleBarisImporTendik;
+  global.togglePilihSemuaImporTendik = togglePilihSemuaImporTendik;
 
+  global.hapusFotoFormTendik = () => setFotoPreviewTendik('');
+  global.hapusKartuDinamisTendik = hapusKartuDinamisTendik;
+  global.tambahKartuPendidikanTendik = tambahKartuPendidikanTendik;
+  global.tambahKartuPekerjaanTendik = tambahKartuPekerjaanTendik;
+  global.tambahKartuKgbTendik = tambahKartuKgbTendik;
+  global.tambahKartuJabatanTendik = tambahKartuJabatanTendik;
+  global.tambahKartuMutasiTendik = tambahKartuMutasiTendik;
+  global.tambahKartuPrestasiTendik = tambahKartuPrestasiTendik;
+  global.tambahKartuPenghargaanTendik = tambahKartuPenghargaanTendik;
+  global.tambahKartuKaryaTendik = tambahKartuKaryaTendik;
+  global.tambahKartuDiklatTendik = tambahKartuDiklatTendik;
+  global.tambahKartuAnakTendik = tambahKartuAnakTendik;
+
+  global.onChangeSkemaPekerjaanTendikCard = onChangeSkemaPekerjaanCard;
+  global.onChangeGolPekerjaanTendikCard = onChangeGolPekerjaanTendikCard;
+  global.onChangeSkemaKgbTendikCard = onChangeSkemaKgbTendikCard;
+  global.hitungUlangMkJabatanDiFormTendik = hitungUlangMkJabatanDiForm;
+  global.onChangePublikasiKaryaTendik = onChangePublikasiKaryaTendik;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      if (document.getElementById('page-tendik')) initTendikProUI();
+    });
+  } else {
+    if (document.getElementById('page-tendik')) initTendikProUI();
+  }
 })(window);
+
 
 
 /**
@@ -18508,5 +22066,270 @@
   global.terapkanFormatForm = ubahFormatHurufGlobal;
   global.hapusFotoFormSiswa = hapusFotoFormSiswa;
 
+// ==========================================================================
+  // 9. SINKRON TEMA TERANG (ORIGINAL) & TEMA RAMADHAN (body.siipin-theme-ramadhan)
+  //    (Aman: tidak memengaruhi tampilan cetak Buku Induk F4 di jendela baru)
+  // ==========================================================================
+  function injectTemaSiswa() {
+    ['style-siswa-tema-v1', 'style-siswa-tema-v2'].forEach(id => {
+      const oldTema = document.getElementById(id);
+      if (oldTema) oldTema.remove();
+    });
+
+    const R = ':is(body.siipin-theme-ramadhan, html.siipin-theme-ramadhan)';
+
+    const st = document.createElement('style');
+    st.id = 'style-siswa-tema-v2';
+    st.textContent = `
+      /* ========== TEMA TERANG (ORIGINAL SI IPIN - SINKRON MODUL TENDIK) ========== */
+      body:not(.siipin-theme-ramadhan) #page-siswa .sp-hero {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%) !important;
+        color: #ffffff !important;
+        box-shadow: 0 12px 30px rgba(30, 58, 138, 0.20) !important;
+      }
+      body:not(.siipin-theme-ramadhan) #page-siswa .sp-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(56, 189, 248, 0.30), rgba(56, 189, 248, 0) 45%);
+        pointer-events: none;
+      }
+      body:not(.siipin-theme-ramadhan) #page-siswa .sp-hero > * {
+        position: relative;
+        z-index: 1;
+      }
+      body:not(.siipin-theme-ramadhan) #page-siswa .sp-hero-icon {
+        background: rgba(255, 255, 255, 0.16) !important;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #ffffff !important;
+      }
+      body:not(.siipin-theme-ramadhan) #page-siswa .sp-card {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05) !important;
+      }
+      body:not(.siipin-theme-ramadhan) #tabelSiswa thead th {
+        background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
+        color: #f8fafc !important;
+        border-bottom: none !important;
+      }
+      body:not(.siipin-theme-ramadhan) #tabelSiswa thead th:first-child {
+        border-top-left-radius: 10px;
+      }
+      body:not(.siipin-theme-ramadhan) #tabelSiswa thead th:last-child {
+        border-top-right-radius: 10px;
+      }
+      body:not(.siipin-theme-ramadhan) #tabelSiswa tbody tr:hover > * {
+        background-color: #f8fafc !important;
+      }
+
+      /* ========== SINKRON TEMA RAMADHAN GLOBAL (EMERALD & GOLD) ========== */
+      ${R} #page-siswa .sp-hero {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(128deg, #022c22 0%, #065f46 52%, #0f766e 100%) !important;
+        color: #ffffff !important;
+        border: 1px solid rgba(212, 175, 55, 0.48) !important;
+        box-shadow: 0 12px 30px rgba(6, 78, 59, 0.28) !important;
+      }
+      ${R} #page-siswa .sp-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: radial-gradient(circle at calc(100% - 80px) 10%, rgba(250, 204, 21, 0.28), rgba(250, 204, 21, 0) 45%) !important;
+        pointer-events: none;
+      }
+      ${R} #page-siswa .sp-hero > * {
+        position: relative;
+        z-index: 1;
+      }
+      ${R} #page-siswa .sp-hero .small {
+        color: #fef3c7 !important;
+        opacity: 0.94 !important;
+      }
+      ${R} #page-siswa .sp-hero-icon {
+        background: rgba(212, 175, 55, 0.18) !important;
+        border: 1px solid rgba(250, 204, 21, 0.42) !important;
+        color: #fef08a !important;
+      }
+      ${R} #page-siswa .sp-hero .btn-light {
+        background: #fffdf5 !important;
+        border: 1px solid rgba(250, 204, 21, 0.65) !important;
+        color: #065f46 !important;
+      }
+      ${R} #page-siswa .sp-hero .btn-light:hover {
+        background: #fef9c3 !important;
+        color: #022c22 !important;
+      }
+      ${R} #banner-readonly-siswa {
+        background: #ecfdf5 !important;
+        border: 1px solid rgba(16, 185, 129, 0.35) !important;
+        border-left: 4px solid #d4af37 !important;
+        color: #065f46 !important;
+      }
+      ${R} #page-siswa .sp-card {
+        background: #ffffff !important;
+        border: 1px solid rgba(16, 185, 129, 0.25) !important;
+        box-shadow: 0 10px 28px rgba(6, 78, 59, 0.08) !important;
+      }
+      ${R} #page-siswa .form-control:focus,
+      ${R} #page-siswa .form-select:focus,
+      ${R} #modalSiswaPro .form-control:focus,
+      ${R} #modalSiswaPro .form-select:focus,
+      ${R} #modalImporSiswaPro .form-control:focus {
+        border-color: #059669 !important;
+        box-shadow: 0 0 0 0.2rem rgba(5, 150, 105, 0.18) !important;
+      }
+      ${R} #tabelSiswa thead th {
+        background: linear-gradient(180deg, #064e3b 0%, #022c22 100%) !important;
+        color: #fef9c3 !important;
+        border-bottom: 2px solid rgba(212, 175, 55, 0.50) !important;
+      }
+      ${R} #tabelSiswa thead th:first-child {
+        border-top-left-radius: 10px;
+      }
+      ${R} #tabelSiswa thead th:last-child {
+        border-top-right-radius: 10px;
+      }
+      ${R} #tabelSiswa tbody tr:hover > * {
+        background-color: #ecfdf5 !important;
+      }
+      ${R} #page-siswa .btn-outline-primary {
+        color: #047857 !important;
+        border-color: #059669 !important;
+      }
+      ${R} #page-siswa .btn-outline-primary:hover {
+        background-color: #047857 !important;
+        border-color: #047857 !important;
+        color: #ffffff !important;
+      }
+      ${R} #page-siswa .sp-pagination .page-link {
+        color: #065f46 !important;
+        border-color: #a7f3d0 !important;
+      }
+      ${R} #page-siswa .sp-pagination .page-item.active .page-link {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        border-color: #065f46 !important;
+        color: #fef9c3 !important;
+      }
+
+      /* Modal Tambah/Edit, Profil & Impor - Tema Ramadhan */
+      ${R} #modalSiswaPro .modal-content,
+      ${R} #modalProfilSiswaPro .modal-content,
+      ${R} #modalImporSiswaPro .modal-content {
+        border: 1px solid rgba(212, 175, 55, 0.45) !important;
+      }
+      ${R} #modalSiswaPro .modal-header,
+      ${R} #modalProfilSiswaPro .modal-header,
+      ${R} #modalImporSiswaPro .modal-header {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 58%, #0f766e 100%) !important;
+        color: #ffffff !important;
+        border-bottom: 1px solid rgba(212, 175, 55, 0.45) !important;
+      }
+      ${R} #modalSiswaPro .modal-header .small {
+        color: #fef3c7 !important;
+      }
+      ${R} #modalSiswaPro .text-primary,
+      ${R} #modalProfilSiswaPro .text-primary {
+        color: #047857 !important;
+      }
+      ${R} #sp-form-case-group .btn-outline-primary,
+      ${R} #sp-profil-case-group .btn-outline-primary {
+        color: #065f46 !important;
+        border-color: #059669 !important;
+      }
+      ${R} #sp-form-case-group .btn-primary,
+      ${R} #sp-profil-case-group .btn-primary {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        border-color: #065f46 !important;
+        color: #fef9c3 !important;
+      }
+      ${R} #modalSiswaPro .sp-tabs-bar {
+        background: #ffffff !important;
+        border-bottom-color: rgba(16, 185, 129, 0.25) !important;
+      }
+      ${R} #modalSiswaPro .sp-tabs-bar .nav-link {
+        background: #f0fdf4 !important;
+        color: #065f46 !important;
+        border-color: #a7f3d0 !important;
+      }
+      ${R} #modalSiswaPro .sp-tabs-bar .nav-link.active {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        color: #fef9c3 !important;
+        border-color: #065f46 !important;
+      }
+      ${R} #modalSiswaPro .modal-body,
+      ${R} #modalProfilSiswaPro .modal-body {
+        background: #f0fdf4 !important;
+      }
+      ${R} #modalSiswaPro .sp-sec-box {
+        background: #ffffff !important;
+        border-color: rgba(16, 185, 129, 0.25) !important;
+      }
+      ${R} #modalSiswaPro .sp-sec-title {
+        color: #065f46 !important;
+        background: #ecfdf5 !important;
+        border-left: 4px solid #047857 !important;
+        border-bottom: none !important;
+        padding: 7px 11px !important;
+        border-radius: 8px;
+      }
+      ${R} #modalSiswaPro .sp-foto-frame {
+        background: #f0fdf4 !important;
+        border-color: #6ee7b7 !important;
+        color: #065f46 !important;
+      }
+      ${R} #modalSiswaPro .form-check-input:checked {
+        background-color: #047857 !important;
+        border-color: #047857 !important;
+      }
+      ${R} #btn-simpan-siswa-pro,
+      ${R} #btn-cetak-profil-siswa,
+      ${R} #btn-proses-impor-siswa {
+        background: linear-gradient(135deg, #065f46, #047857) !important;
+        border-color: #065f46 !important;
+        color: #fef9c3 !important;
+      }
+      ${R} #modalImporSiswaPro .alert-info {
+        background: #ecfdf5 !important;
+        border: 1px solid #a7f3d0 !important;
+        border-left: 4px solid #d4af37 !important;
+        color: #065f46 !important;
+      }
+      ${R} #modalProfilSiswaPro .bi-sheet {
+        border-color: rgba(16, 185, 129, 0.32) !important;
+      }
+      ${R} #modalProfilSiswaPro .bi-header {
+        border-bottom-color: #065f46 !important;
+      }
+      ${R} #modalProfilSiswaPro .bi-subtitle {
+        color: #047857 !important;
+      }
+      ${R} #modalProfilSiswaPro .bi-photo-box {
+        border-color: #065f46 !important;
+      }
+      ${R} #modalProfilSiswaPro .bi-sec-head {
+        background: linear-gradient(90deg, #022c22 0%, #065f46 60%, #0f766e 100%) !important;
+        color: #fef9c3 !important;
+        border-left: 3px solid #d4af37;
+      }
+      ${R} #modalProfilSiswaPro .bi-lamp-box {
+        background: #f0fdf4 !important;
+        border-color: #a7f3d0 !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  if (document.head) {
+    injectTemaSiswa();
+  } else {
+    document.addEventListener('DOMContentLoaded', injectTemaSiswa);
+  }
+  
 })(window);
 
