@@ -22333,3 +22333,4214 @@
   
 })(window);
 
+/**
+ * ============================================================================
+ * SI IPIN - MODUL ROMBONGAN BELAJAR PRO v3.0 (TERPADU CLOUD FIRESTORE)
+ * Sub-menu: Data Kelas, Data Mapel, Data Pembelajaran, Data Ekskul, Data Guru Wali
+ * ============================================================================
+ * Fitur & Perbaikan v3.0:
+ * 1. Sinkron Tema Terang & Tema Ramadhan global (body.siipin-theme-ramadhan)
+ *    untuk halaman Admin, Guru, Siswa, dan seluruh Modal (tanpa mengganggu
+ *    tombol pengatur tema di Beranda Admin).
+ * 2. Data Kelas: Ekspor ExcelJS & jsPDF F4 Portrait selalu 1 halaman penuh
+ *    dengan Kop Surat + Logo Pemda & Sekolah dari pengaturan/naskah; warna
+ *    status Siswa SMP = Biru, Siswa Pondok = Hijau.
+ * 3. Kontras tulisan tinggi pada seluruh Tab (aktif & non-aktif) di kedua tema.
+ * 4. Data Mapel: Tambah kolom & input Singkatan Mapel.
+ * 5. Data Pembelajaran: Tambah tombol & modal "+ Tambah Plotting" Pembelajaran.
+ * 6. Data Ekskul: Kop & logo Tata Naskah, ekspor Jurnal Landscape F4 dengan
+ *    lebar kolom Excel proporsional (No, Tanggal, dll.), Status/Nama/NIP Kepala
+ *    Sekolah otomatis dari profil admin, dan perbaikan kontras Jumlah Anggota.
+ * 7. Data Guru Wali: Perbaikan kontras Jumlah Anggota, label Nama Kelompok /
+ *    Kelas Wali tidak menabrak isian, ekspor Jurnal Landscape F4 dengan Kop
+ *    hanya di halaman 1, halaman lanjutan hanya mengulang header tabel, dan
+ *    blok tanda tangan hanya di akhir dokumen.
+ * 8. Halaman Guru: Data Kelas read-only (hanya lihat); Data Guru Wali hanya
+ *    tampil bagi Guru Wali; Data Ekskul hanya tampil bagi Pembina Ekskul.
+ * 9. Halaman Siswa: Menu dinamis Catatan Wali & Catatan Ekstrakurikuler pada
+ *    Sidebar Desktop (#menu-siswa) dan Grid Mobile (#mobile-menu-container).
+ * 10. Pengurutan kelas VII A..Z -> VIII A..Z -> IX A..Z & format nama siswa
+ *     sinkron otomatis dengan modul siswa.js (siipin_siswa_case_mode).
+ * ============================================================================
+ */
+(function (global) {
+  'use strict';
+
+  // ==========================================================================
+  // 1. KONSTANTA, STATE & HELPER DASAR
+  // ==========================================================================
+  const STORAGE_CASE_KEY = 'siipin_siswa_case_mode';
+  const STORAGE_KAT_LOCAL_KEY = 'siipin_rombel_kategori_cache';
+
+  const BULAN_INDO = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+
+  const SINGKATAN_TETAP = new Set([
+    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII',
+    'RT', 'RW', 'SD', 'SDN', 'SDI', 'MI', 'MIS', 'MIN', 'SMP', 'SMPN', 'MTS',
+    'SMA', 'SMAN', 'SMK', 'MA', 'PAUD', 'TK', 'RA', 'KB', 'PKBM',
+    'PNS', 'PPPK', 'TNI', 'POLRI', 'BUMN', 'BUMD', 'THL', 'ASN',
+    'KIP', 'KPS', 'KKS', 'PIP', 'PKH', 'BPJS', 'KTP', 'KK', 'NIK', 'NIS', 'NISN',
+    'WNI', 'WNA', 'TBC', 'FC', 'S1', 'S2', 'S3', 'D1', 'D2', 'D3', 'D4',
+    'BRI', 'BNI', 'BCA', 'BSI', 'BTN', 'SKHUN', 'STTB', 'SKL', 'UN', 'TB', 'BB', 'LK'
+  ]);
+
+  const DEFAULT_KATEGORI = {
+    wali: [
+      'Akademik / Belajar',
+      'Sikap & Karakter',
+      'Kehadiran / Disiplin',
+      'Prestasi / Apresiasi',
+      'Bimbingan & Konseling',
+      'Komunikasi Orang Tua'
+    ],
+    ekskul: [
+      'Keaktifan Latihan',
+      'Keterampilan & Teknik',
+      'Kedisiplinan & Sikap',
+      'Prestasi / Lomba',
+      'Kerja Sama Tim',
+      'Evaluasi Pembina'
+    ]
+  };
+
+  const state = {
+    kelasList: [],
+    mapelList: [],
+    pembelajaranList: [],
+    pembelajaranTabAktif: '',
+    guruList: [],
+    guruNipMap: {},
+    siswaList: [],
+    ekskulList: [],
+    anggotaEkskulList: [],
+    guruWaliList: [],
+    anggotaGuruWaliList: [],
+    profilCache: null,
+    naskahCache: null,
+    kategoriStore: {
+      wali: DEFAULT_KATEGORI.wali.slice(),
+      ekskul: DEFAULT_KATEGORI.ekskul.slice()
+    },
+    kelolaAnggotaCtx: null,
+    lihatPembinaanCtx: null,
+    catatanModalCtx: null,
+    siswaMembership: null,
+    guruTugasVerified: null,
+    initialized: false
+  };
+
+  function getDB() {
+    if (global.db && typeof global.db.collection === 'function') return global.db;
+    if (global.firebase && typeof global.firebase.firestore === 'function') {
+      return global.firebase.firestore();
+    }
+    return null;
+  }
+
+  function getCol(name) {
+    const db = getDB();
+    if (!db) throw new Error('Koneksi Cloud Firestore belum siap.');
+    return db.collection(name);
+  }
+
+  function str(v) {
+    return (v === undefined || v === null) ? '' : String(v).trim();
+  }
+
+  function low(v) {
+    return str(v).toLowerCase();
+  }
+
+  function escHtml(text) {
+    return String(text === undefined || text === null ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escJs(val) {
+    return String(val === undefined || val === null ? '' : val)
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/"/g, '&quot;')
+      .replace(/\r?\n/g, ' ');
+  }
+
+  function makeId(prefix) {
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function getCurrentUser() {
+    return global.currentUser || global.penggunaAktif || global.userData || null;
+  }
+
+  function getRoleKey() {
+    const u = getCurrentUser();
+    const r = low(u && u.role);
+    if (r.includes('admin') || r.includes('operator')) return 'admin';
+    if (r.includes('siswa') || r.includes('murid')) return 'siswa';
+    if (r.includes('tendik') || r.includes('tu') || r.includes('pegawai')) return 'tendik';
+    if (r.includes('wali') || r.includes('guru') || r.includes('kepala') || r.includes('kepsek')) return 'guru';
+    const elAdmin = document.getElementById('menu-admin');
+    if (elAdmin && elAdmin.style.display !== 'none') return 'admin';
+    const elSiswa = document.getElementById('menu-siswa');
+    if (elSiswa && elSiswa.style.display !== 'none') return 'siswa';
+    const elGuru = document.getElementById('menu-guru');
+    const elWali = document.getElementById('menu-wali');
+    if ((elGuru && elGuru.style.display !== 'none') || (elWali && elWali.style.display !== 'none')) return 'guru';
+    return 'admin';
+  }
+
+  function isAdmin() {
+    return getRoleKey() === 'admin';
+  }
+
+  function isGuruRole() {
+    return getRoleKey() === 'guru';
+  }
+
+  function isSiswaRole() {
+    return getRoleKey() === 'siswa';
+  }
+
+  function cocokIdentitasGuru(namaTarget, nipTarget, user) {
+    if (!user) return false;
+    const uNip = str(user.nip || user.username).replace(/\s+/g, '');
+    const uNama = low(user.nama || user.namaLengkap);
+    const tNip = str(nipTarget).replace(/\s+/g, '');
+    const tNama = low(namaTarget);
+    if (uNip && tNip && uNip === tNip) return true;
+    if (uNama && tNama && (uNama === tNama || tNama.includes(uNama) || uNama.includes(tNama))) return true;
+    return false;
+  }
+
+  function cocokIdentitasSiswa(rec, user) {
+    if (!rec || !user) return false;
+    const uNisn = str(user.nisn || user.username).replace(/\s+/g, '');
+    const uNis = str(user.nis).replace(/\s+/g, '');
+    const uNama = low(user.nama || user.namaLengkap);
+    const rNisn = str(rec.nisn).replace(/\s+/g, '');
+    const rNis = str(rec.nis).replace(/\s+/g, '');
+    const rNama = low(rec.nama || rec.namaSiswa);
+    if (uNisn && rNisn && uNisn === rNisn) return true;
+    if (uNis && rNis && uNis === rNis) return true;
+    if (uNama && rNama && uNama === rNama) return true;
+    return false;
+  }
+
+  // Format Nama Siswa sinkron dengan modul siswa.js
+  function getCaseModeSiswa() {
+    try {
+      return localStorage.getItem(STORAGE_CASE_KEY) || 'asli';
+    } catch (_) {
+      return 'asli';
+    }
+  }
+
+  function formatNamaSiswa(teks) {
+    const raw = str(teks).replace(/\s+/g, ' ');
+    if (!raw) return '';
+    const mode = getCaseModeSiswa();
+    if (mode === 'upper') return raw.toUpperCase();
+    if (mode === 'lower') return raw.toLowerCase();
+    if (mode === 'title') {
+      return raw.split(' ').map(w => {
+        const up = w.toUpperCase();
+        if (SINGKATAN_TETAP.has(up)) return up;
+        return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+      }).join(' ');
+    }
+    return raw;
+  }
+
+  // Pengurutan Tingkat & Kelas: VII A..Z -> VIII A..Z -> IX A..Z
+  function parseTingkatNum(raw) {
+    const s = str(raw).toUpperCase();
+    if (/^(VIII|8)\b/.test(s) || s === 'VIII' || s === '8') return 8;
+    if (/^(VII|7)\b/.test(s) || s === 'VII' || s === '7') return 7;
+    if (/^(IX|9)\b/.test(s) || s === 'IX' || s === '9') return 9;
+    const m = s.match(/\d+/);
+    return m ? parseInt(m[0], 10) : 99;
+  }
+
+  function parseKelasSortKey(kelasRaw) {
+    const s = str(kelasRaw).toUpperCase().replace(/\s+/g, ' ');
+    const tingkat = parseTingkatNum(s);
+    const sisa = s.replace(/^(VIII|VII|IX|7|8|9)[\s\-]*/, '').trim();
+    return { tingkat, sisa, full: s };
+  }
+
+  function bandingKelas(a, b) {
+    const kA = parseKelasSortKey(a);
+    const kB = parseKelasSortKey(b);
+    if (kA.tingkat !== kB.tingkat) return kA.tingkat - kB.tingkat;
+    return kA.sisa.localeCompare(kB.sisa, 'id', { numeric: true, sensitivity: 'base' });
+  }
+
+  function bandingTingkatDanKelas(itemA, itemB) {
+    const nA = str(itemA.nama || itemA.namaKelas);
+    const nB = str(itemB.nama || itemB.namaKelas);
+    const tA = parseTingkatNum(itemA.tingkat || nA);
+    const tB = parseTingkatNum(itemB.tingkat || nB);
+    if (tA !== tB) return tA - tB;
+    return bandingKelas(nA, nB);
+  }
+
+  function urutkanSiswaByKelasNama(list) {
+    return (list || []).slice().sort((a, b) => {
+      const k = bandingKelas(a.kelas || a.namaKelas, b.kelas || b.namaKelas);
+      if (k !== 0) return k;
+      return str(a.nama || a.namaSiswa).localeCompare(str(b.nama || b.namaSiswa), 'id', { sensitivity: 'base' });
+    });
+  }
+
+  function getStatusSiswaMeta(statusRaw) {
+    const s = str(statusRaw);
+    const up = s.toUpperCase();
+    if (up.includes('PONDOK')) {
+      return {
+        label: s || 'Siswa Pondok',
+        tipe: 'pondok',
+        badgeClass: 'rb-status-pondok',
+        hexText: '#15803d',
+        rgbPdf: [21, 128, 61],
+        argbExcel: 'FF15803D',
+        argbFill: 'FFDCFCE7'
+      };
+    }
+    if (up.includes('SMP') || !s) {
+      return {
+        label: s || 'Siswa SMP',
+        tipe: 'smp',
+        badgeClass: 'rb-status-smp',
+        hexText: '#1d4ed8',
+        rgbPdf: [29, 78, 216],
+        argbExcel: 'FF1D4ED8',
+        argbFill: 'FFDBEAFE'
+      };
+    }
+    return {
+      label: s,
+      tipe: 'lain',
+      badgeClass: 'rb-status-smp',
+      hexText: '#1d4ed8',
+      rgbPdf: [29, 78, 216],
+      argbExcel: 'FF1D4ED8',
+      argbFill: 'FFDBEAFE'
+    };
+  }
+
+  function formatLabelKepalaSekolah(statusRaw) {
+    const s = low(statusRaw);
+    if (!s || s.includes('definitif')) return 'Kepala Sekolah';
+    if (s.includes('plt') || s.includes('pelaksana tugas')) return 'Plt. Kepala Sekolah';
+    if (s.includes('plh') || s.includes('pelaksana harian')) return 'Plh. Kepala Sekolah';
+    return str(statusRaw) || 'Kepala Sekolah';
+  }
+
+  function getTodayISO() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatTanggalIndo(val) {
+    if (!val) return '-';
+    let d = null;
+    if (val instanceof Date) d = val;
+    else if (typeof val === 'object' && typeof val.toDate === 'function') d = val.toDate();
+    else {
+      const s = str(val);
+      const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) d = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+      else {
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) d = dt;
+      }
+    }
+    if (!d || isNaN(d.getTime())) return str(val) || '-';
+    return `${d.getDate()} ${BULAN_INDO[d.getMonth()]} ${d.getFullYear()}`;
+  }
+
+  function getTahunPelajaranOtomatis(profil) {
+    if (profil && str(profil.tahunPelajaran || profil.tapel)) {
+      return str(profil.tahunPelajaran || profil.tapel);
+    }
+    if (typeof global.getTahunPelajaranOtomatis === 'function') {
+      try {
+        const tp = global.getTahunPelajaranOtomatis();
+        if (str(tp)) return str(tp);
+      } catch (_) {}
+    }
+    const now = new Date();
+    const y = now.getFullYear();
+    return (now.getMonth() + 1 >= 7) ? `${y}/${y + 1}` : `${y - 1}/${y}`;
+  }
+
+  function parseKategoriList(doc) {
+    if (!doc) return [];
+    if (Array.isArray(doc.kategoriList) && doc.kategoriList.length) {
+      return doc.kategoriList.map(str).filter(Boolean);
+    }
+    if (Array.isArray(doc.kategori) && doc.kategori.length) {
+      return doc.kategori.map(str).filter(Boolean);
+    }
+    if (str(doc.kategori)) {
+      return str(doc.kategori).split(',').map(str).filter(Boolean);
+    }
+    return ['Umum'];
+  }
+
+  function showModal(id) {
+    const el = document.getElementById(id);
+    if (!el || !global.bootstrap) return;
+    global.bootstrap.Modal.getOrCreateInstance(el).show();
+  }
+
+  function hideModal(id) {
+    const el = document.getElementById(id);
+    if (!el || !global.bootstrap) return;
+    const inst = global.bootstrap.Modal.getInstance(el);
+    if (inst) inst.hide();
+  }
+
+  function notif(title, text, icon) {
+    if (global.Swal) {
+      return global.Swal.fire(title, text, icon || 'info');
+    }
+    alert(`${title}\n${text || ''}`);
+    return Promise.resolve();
+  }
+
+  async function konfirmasi(title, text) {
+    if (global.Swal) {
+      const res = await global.Swal.fire({
+        title,
+        text,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Lanjutkan',
+        cancelButtonText: 'Batal'
+      });
+      return !!res.isConfirmed;
+    }
+    return confirm(`${title}\n${text}`);
+  }
+
+  async function getAllDocs(colName) {
+    const snap = await getCol(colName).get();
+    return snap.docs.map(d => Object.assign({ id: d.id }, d.data() || {}));
+  }
+
+  async function commitOpsInChunks(ops) {
+    const db = getDB();
+    if (!db || !ops.length) return;
+    const chunkSize = 400;
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const batch = db.batch();
+      const slice = ops.slice(i, i + chunkSize);
+      slice.forEach(op => {
+        if (op.type === 'set') batch.set(op.ref, op.data, op.options || {});
+        else if (op.type === 'update') batch.update(op.ref, op.data);
+        else if (op.type === 'delete') batch.delete(op.ref);
+      });
+      await batch.commit();
+    }
+  }
+
+  // ==========================================================================
+  // 2. DATA PROFIL SEKOLAH, KEPALA SEKOLAH, NASKAH KOP & LOGO PNG
+  // ==========================================================================
+  async function getProfilDanNaskah(force) {
+    if (!force && state.profilCache && state.naskahCache) {
+      return { profil: state.profilCache, naskah: state.naskahCache };
+    }
+    const db = getDB();
+    const profil = {
+      namaSekolah: 'SMP NEGERI',
+      tahunPelajaran: '',
+      semester: '',
+      namaKepalaSekolah: '',
+      nipKepalaSekolah: '',
+      statusKepalaSekolah: 'Definitif',
+      labelKepalaSekolah: 'Kepala Sekolah',
+      kota: ''
+    };
+
+    const mergeProfil = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      if (str(obj.namaSekolah || obj.nama_sekolah)) profil.namaSekolah = str(obj.namaSekolah || obj.nama_sekolah);
+      if (str(obj.tahunPelajaran || obj.tapel)) profil.tahunPelajaran = str(obj.tahunPelajaran || obj.tapel);
+      if (str(obj.semester || obj.smt)) profil.semester = str(obj.semester || obj.smt);
+      if (str(obj.namaKepalaSekolah || obj.kepalaSekolah || obj.kepsek)) {
+        profil.namaKepalaSekolah = str(obj.namaKepalaSekolah || obj.kepalaSekolah || obj.kepsek);
+      }
+      if (str(obj.nipKepalaSekolah || obj.nipKepsek)) {
+        profil.nipKepalaSekolah = str(obj.nipKepalaSekolah || obj.nipKepsek);
+      }
+      const st = str(obj.statusKepalaSekolah || obj.statusKepsek || obj.jabatanKepalaSekolah);
+      if (st) profil.statusKepalaSekolah = st;
+      if (str(obj.kota || obj.kabupaten || obj.kotaTtd || obj.wilayah)) {
+        profil.kota = str(obj.kota || obj.kabupaten || obj.kotaTtd || obj.wilayah);
+      }
+    };
+
+    mergeProfil(global.SIIPIN_PENGATURAN);
+    try {
+      const localSek = JSON.parse(localStorage.getItem('siipin_pengaturan_sekolah') || 'null');
+      mergeProfil(localSek);
+    } catch (_) {}
+
+    let naskah = Object.assign({}, global.naskahConfigGlobal || {});
+
+    if (db) {
+      const kandidatProfil = [
+        ['pengaturan', 'profil'],
+        ['pengaturan', 'sekolah'],
+        ['profil', 'admin'],
+        ['config', 'sekolah']
+      ];
+      for (const [c, id] of kandidatProfil) {
+        try {
+          const snap = await db.collection(c).doc(id).get();
+          if (snap.exists) mergeProfil(snap.data());
+        } catch (_) {}
+      }
+
+      try {
+        const snapNaskah = await db.collection('pengaturan').doc('naskah').get();
+        if (snapNaskah.exists) {
+          naskah = Object.assign({}, naskah, snapNaskah.data() || {});
+        }
+      } catch (_) {}
+    }
+
+    profil.labelKepalaSekolah = formatLabelKepalaSekolah(profil.statusKepalaSekolah);
+    profil.tahunPelajaran = getTahunPelajaranOtomatis(profil);
+
+    // Normalisasi flag logo sesuai index.html
+    naskah.showPemda = (naskah.showPemda !== undefined) ? Boolean(naskah.showPemda) : Boolean(naskah.tampilPemda);
+    naskah.showSekolah = (naskah.showSekolah !== undefined) ? Boolean(naskah.showSekolah) : Boolean(naskah.tampilSekolah);
+
+    // Ekstrak kota default dari baris kop 1 / 4 jika kota profil kosong
+    if (!profil.kota) {
+      const barisAlamat = str(naskah.baris4 || naskah.baris5 || naskah.baris1);
+      const mKab = barisAlamat.match(/(?:KABUPATEN|KOTA)\s+([A-Z\s]+)/i);
+      if (mKab) {
+        profil.kota = mKab[1].trim().split(/\s+/).slice(0, 2)
+          .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
+      }
+    }
+
+    state.profilCache = profil;
+    state.naskahCache = naskah;
+    return { profil, naskah };
+  }
+
+  function muatGambarSebagaiPNG(src) {
+    return new Promise((resolve) => {
+      if (!src) { resolve(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          const canvas = document.createElement('canvas');
+          const w = img.naturalWidth || img.width || 120;
+          const h = img.naturalHeight || img.height || 120;
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/png');
+          resolve({
+            dataUrl,
+            base64: dataUrl.split(',')[1],
+            width: w,
+            height: h,
+            ratio: w / Math.max(h, 1)
+          });
+        } catch (e) {
+          resolve(null);
+        }
+      };
+      img.onerror = function () { resolve(null); };
+      img.src = src;
+    });
+  }
+
+  async function siapkanKeduaLogo(naskah) {
+    const n = naskah || {};
+    const showPemda = (n.showPemda !== undefined) ? Boolean(n.showPemda) : Boolean(n.tampilPemda);
+    const showSekolah = (n.showSekolah !== undefined) ? Boolean(n.showSekolah) : Boolean(n.tampilSekolah);
+    const [pemda, sekolah] = await Promise.all([
+      (showPemda && n.logoPemda) ? muatGambarSebagaiPNG(n.logoPemda) : Promise.resolve(null),
+      (showSekolah && n.logoSekolah) ? muatGambarSebagaiPNG(n.logoSekolah) : Promise.resolve(null)
+    ]);
+    return { pemda, sekolah };
+  }
+
+  async function loadGuruCache(force) {
+    if (!force && state.guruList.length) return state.guruList;
+    const docs = await getAllDocs('guru');
+    docs.sort((a, b) => str(a.nama).localeCompare(str(b.nama), 'id', { sensitivity: 'base' }));
+    state.guruList = docs;
+    state.guruNipMap = {};
+    docs.forEach(g => {
+      const nama = str(g.nama);
+      if (nama) state.guruNipMap[low(nama)] = str(g.nip);
+    });
+    return docs;
+  }
+
+  async function loadSiswaCache(force) {
+    if (!force && state.siswaList.length) return state.siswaList;
+    const docs = await getAllDocs('siswa');
+    state.siswaList = urutkanSiswaByKelasNama(docs);
+    return state.siswaList;
+  }
+
+  async function loadKelasCache(force) {
+    if (!force && state.kelasList.length) return state.kelasList;
+    const docs = await getAllDocs('kelas');
+    docs.sort(bandingTingkatDanKelas);
+    state.kelasList = docs;
+    return docs;
+  }
+
+  async function loadMapelCache(force) {
+    if (!force && state.mapelList.length) return state.mapelList;
+    const docs = await getAllDocs('mapel');
+    docs.sort((a, b) => str(a.nama || a.namaMapel).localeCompare(str(b.nama || b.namaMapel), 'id', { sensitivity: 'base' }));
+    state.mapelList = docs;
+    return docs;
+  }
+
+  // ==========================================================================
+  // 3. SINKRON TEMA GLOBAL (TERANG & RAMADHAN) + CSS KONTRAS TINGGI
+  // ==========================================================================
+  function isRamadhanActive() {
+    return document.body.classList.contains('siipin-theme-ramadhan') ||
+      document.documentElement.classList.contains('siipin-theme-ramadhan') ||
+      low(document.body.getAttribute('data-theme')).includes('ramadhan');
+  }
+
+  function sinkronKelasTemaRombel() {
+    const isRam = isRamadhanActive();
+    const targets = document.querySelectorAll(
+      '#page-kelas, #page-mapel, #page-pembelajaran, #page-ekskul, #page-guru-wali, ' +
+      '#page-catatan-wali-siswa, #page-catatan-ekskul-siswa, .rb-modal-pro'
+    );
+    targets.forEach(el => {
+      el.classList.toggle('rb-theme-ramadhan', isRam);
+      el.classList.toggle('rb-theme-light', !isRam);
+    });
+  }
+
+  function pasangObserverTemaGlobal() {
+    if (global.__rbThemeObserverInstalled) return;
+    global.__rbThemeObserverInstalled = true;
+    const obs = new MutationObserver(() => sinkronKelasTemaRombel());
+    obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+    sinkronKelasTemaRombel();
+  }
+
+  function injectRombelStyles() {
+    ['style-rombel-pro-v1', 'style-rombel-pro-v2', 'style-rombel-pro-v3'].forEach(id => {
+      const old = document.getElementById(id);
+      if (old) old.remove();
+    });
+
+    const R = ':is(body.siipin-theme-ramadhan, html.siipin-theme-ramadhan)';
+    const st = document.createElement('style');
+    st.id = 'style-rombel-pro-v3';
+    st.textContent = `
+      /* ================= TEMA TERANG (ORIGINAL SI IPIN) ================= */
+      .rb-hero {
+        position: relative;
+        overflow: hidden;
+        border-radius: 18px;
+        padding: 20px 24px;
+        margin-bottom: 18px;
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+        color: #ffffff;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+      }
+      .rb-hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at calc(100% - 70px) 15%, rgba(56, 189, 248, 0.30), rgba(56, 189, 248, 0) 48%);
+        pointer-events: none;
+      }
+      .rb-hero > * { position: relative; z-index: 1; }
+      .rb-hero-icon {
+        width: 52px; height: 52px; border-radius: 14px;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 1.35rem;
+        background: rgba(255, 255, 255, 0.16);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        color: #ffffff;
+        flex-shrink: 0;
+      }
+      .rb-hero-sub { color: rgba(255, 255, 255, 0.90); font-size: 0.86rem; }
+
+      .rb-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+        overflow: hidden;
+      }
+      .rb-card-body { padding: 18px 20px; }
+
+      .rb-table thead th {
+        background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%) !important;
+        color: #f8fafc !important;
+        font-weight: 700;
+        font-size: 0.82rem;
+        letter-spacing: 0.25px;
+        border-bottom: none !important;
+        vertical-align: middle;
+      }
+      .rb-table tbody td {
+        color: #0f172a;
+        vertical-align: middle;
+        border-color: #e2e8f0;
+      }
+      .rb-table tbody tr:hover > td { background-color: #f8fafc; }
+
+      /* BADGE JUMLAH ANGGOTA (KONTRAS TINGGI - PERBAIKAN EKSKUL & GURU WALI) */
+      .rb-count-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.80rem;
+        font-weight: 700;
+        background: #dbeafe !important;
+        color: #1e3a8a !important;
+        border: 1px solid #93c5fd !important;
+        white-space: nowrap;
+      }
+      .rb-count-pill i { color: #1d4ed8 !important; }
+
+      /* BADGE STATUS SISWA: SMP = BIRU, PONDOK = HIJAU */
+      .rb-status-smp {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        background: #dbeafe !important;
+        color: #1d4ed8 !important;
+        border: 1px solid #93c5fd !important;
+      }
+      .rb-status-pondok {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        background: #dcfce7 !important;
+        color: #15803d !important;
+        border: 1px solid #86efac !important;
+      }
+
+      /* BADGE SINGKATAN MAPEL */
+      .rb-singkatan-badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 8px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        background: #eef2ff;
+        color: #3730a3;
+        border: 1px solid #c7d2fe;
+      }
+
+      /* TAB KONTRAS TINGGI (PEMBELAJARAN, MODAL, CATATAN, DLL.) */
+      .rb-tabs-wrap,
+      #page-kelas .nav-tabs,
+      #page-mapel .nav-tabs,
+      #page-pembelajaran .nav-tabs,
+      #page-ekskul .nav-tabs,
+      #page-guru-wali .nav-tabs,
+      #page-catatan-wali-siswa .nav-tabs,
+      #page-catatan-ekskul-siswa .nav-tabs,
+      .rb-modal-pro .nav-tabs,
+      .rb-modal-pro .nav-pills {
+        gap: 6px;
+        border-bottom: 1px solid #cbd5e1 !important;
+        padding-bottom: 8px;
+      }
+      .rb-tabs-wrap .rb-tab-btn,
+      #page-kelas .nav-link,
+      #page-mapel .nav-link,
+      #page-pembelajaran .nav-link,
+      #page-ekskul .nav-link,
+      #page-guru-wali .nav-link,
+      #page-catatan-wali-siswa .nav-link,
+      #page-catatan-ekskul-siswa .nav-link,
+      .rb-modal-pro .nav-link {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 10px !important;
+        font-weight: 700 !important;
+        font-size: 0.84rem !important;
+        padding: 7px 14px !important;
+        opacity: 1 !important;
+        transition: all 0.18s ease;
+      }
+      .rb-tabs-wrap .rb-tab-btn:hover,
+      #page-pembelajaran .nav-link:hover,
+      .rb-modal-pro .nav-link:hover {
+        background: #e2e8f0 !important;
+        color: #0f172a !important;
+        border-color: #94a3b8 !important;
+      }
+      .rb-tabs-wrap .rb-tab-btn.active,
+      #page-kelas .nav-link.active,
+      #page-mapel .nav-link.active,
+      #page-pembelajaran .nav-link.active,
+      #page-ekskul .nav-link.active,
+      #page-guru-wali .nav-link.active,
+      #page-catatan-wali-siswa .nav-link.active,
+      #page-catatan-ekskul-siswa .nav-link.active,
+      .rb-modal-pro .nav-link.active {
+        background: linear-gradient(135deg, #1e3a8a 0%, #0284c7 100%) !important;
+        color: #ffffff !important;
+        border-color: #1e3a8a !important;
+        box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
+      }
+
+      /* GRID INFO RAPI (LABEL NAMA KELOMPOK / KELAS WALI ANTI-TABRAKAN) */
+      .rb-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 10px 18px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 14px;
+      }
+      .rb-meta-row {
+        display: grid;
+        grid-template-columns: minmax(175px, auto) 12px 1fr;
+        align-items: start;
+        gap: 4px;
+        font-size: 0.86rem;
+        line-height: 1.4;
+      }
+      .rb-meta-label {
+        font-weight: 700;
+        color: #334155;
+        white-space: nowrap;
+      }
+      .rb-meta-sep { font-weight: 700; color: #64748b; text-align: center; }
+      .rb-meta-val {
+        font-weight: 700;
+        color: #0f172a;
+        word-break: break-word;
+      }
+
+      /* KARTU CATATAN & CHIP KATEGORI */
+      .rb-kat-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 0.80rem;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #1e293b;
+        user-select: none;
+        transition: all 0.15s ease;
+      }
+      .rb-kat-chip.selected {
+        background: #1e3a8a;
+        color: #ffffff;
+        border-color: #1e3a8a;
+      }
+      .rb-kat-badge {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid #bae6fd;
+        margin: 2px 4px 2px 0;
+      }
+      .rb-note-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-left: 4px solid #0284c7;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+      }
+      .rb-banner-readonly {
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-left: 4px solid #2563eb;
+        color: #1e3a8a;
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+
+      /* MODAL HEADER */
+      .rb-modal-pro .modal-content {
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        overflow: hidden;
+      }
+      .rb-modal-pro .modal-header {
+        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #0284c7 100%);
+        color: #ffffff;
+        border-bottom: none;
+      }
+      .rb-modal-pro .modal-header .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+
+      /* ================= SINKRON TEMA RAMADHAN GLOBAL (EMERALD & GOLD) ================= */
+      ${R} .rb-hero {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 52%, #0f766e 100%) !important;
+        border: 1px solid rgba(212, 175, 55, 0.48) !important;
+        box-shadow: 0 12px 30px rgba(6, 78, 59, 0.28) !important;
+      }
+      ${R} .rb-hero::before {
+        background: radial-gradient(circle at calc(100% - 70px) 15%, rgba(250, 204, 21, 0.28), rgba(250, 204, 21, 0) 48%) !important;
+      }
+      ${R} .rb-hero-icon {
+        background: rgba(212, 175, 55, 0.18) !important;
+        border: 1px solid rgba(250, 204, 21, 0.48) !important;
+        color: #fef08a !important;
+      }
+      ${R} .rb-hero-sub { color: #fef3c7 !important; }
+      ${R} .rb-hero .btn-light {
+        background: #fffdf5 !important;
+        border: 1px solid rgba(212, 175, 55, 0.7) !important;
+        color: #065f46 !important;
+      }
+      ${R} .rb-hero .btn-light:hover {
+        background: #fef9c3 !important;
+        color: #022c22 !important;
+      }
+      ${R} .rb-card {
+        background: #ffffff !important;
+        border: 1px solid rgba(16, 185, 129, 0.28) !important;
+        box-shadow: 0 10px 26px rgba(6, 78, 59, 0.08) !important;
+      }
+      ${R} .rb-table thead th {
+        background: linear-gradient(180deg, #065f46 0%, #022c22 100%) !important;
+        color: #fef9c3 !important;
+      }
+      ${R} .rb-table tbody tr:hover > td { background-color: #f0fdf4 !important; }
+
+      ${R} .rb-count-pill {
+        background: #ecfdf5 !important;
+        color: #065f46 !important;
+        border: 1px solid #d4af37 !important;
+      }
+      ${R} .rb-count-pill i { color: #b45309 !important; }
+
+      ${R} .rb-singkatan-badge {
+        background: #fef9c3 !important;
+        color: #065f46 !important;
+        border: 1px solid #d4af37 !important;
+      }
+
+      /* Tab Kontras Tinggi Tema Ramadhan */
+      ${R} .rb-tabs-wrap,
+      ${R} #page-pembelajaran .nav-tabs,
+      ${R} .rb-modal-pro .nav-tabs {
+        border-bottom-color: rgba(16, 185, 129, 0.35) !important;
+      }
+      ${R} .rb-tabs-wrap .rb-tab-btn,
+      ${R} #page-kelas .nav-link,
+      ${R} #page-mapel .nav-link,
+      ${R} #page-pembelajaran .nav-link,
+      ${R} #page-ekskul .nav-link,
+      ${R} #page-guru-wali .nav-link,
+      ${R} #page-catatan-wali-siswa .nav-link,
+      ${R} #page-catatan-ekskul-siswa .nav-link,
+      ${R} .rb-modal-pro .nav-link {
+        background: #ecfdf5 !important;
+        color: #064e3b !important;
+        border: 1px solid rgba(16, 185, 129, 0.40) !important;
+      }
+      ${R} .rb-tabs-wrap .rb-tab-btn:hover,
+      ${R} #page-pembelajaran .nav-link:hover,
+      ${R} .rb-modal-pro .nav-link:hover {
+        background: #d1fae5 !important;
+        color: #022c22 !important;
+      }
+      ${R} .rb-tabs-wrap .rb-tab-btn.active,
+      ${R} #page-kelas .nav-link.active,
+      ${R} #page-mapel .nav-link.active,
+      ${R} #page-pembelajaran .nav-link.active,
+      ${R} #page-ekskul .nav-link.active,
+      ${R} #page-guru-wali .nav-link.active,
+      ${R} #page-catatan-wali-siswa .nav-link.active,
+      ${R} #page-catatan-ekskul-siswa .nav-link.active,
+      ${R} .rb-modal-pro .nav-link.active {
+        background: linear-gradient(135deg, #065f46 0%, #0f766e 100%) !important;
+        color: #fef08a !important;
+        border-color: #d4af37 !important;
+        box-shadow: 0 4px 12px rgba(6, 78, 59, 0.30) !important;
+      }
+
+      ${R} .rb-meta-grid {
+        background: #f0fdf4 !important;
+        border: 1px solid rgba(16, 185, 129, 0.32) !important;
+      }
+      ${R} .rb-meta-label { color: #065f46 !important; }
+      ${R} .rb-meta-val { color: #022c22 !important; }
+
+      ${R} .rb-kat-chip {
+        background: #f0fdf4;
+        border-color: rgba(16, 185, 129, 0.35);
+        color: #065f46;
+      }
+      ${R} .rb-kat-chip.selected {
+        background: #065f46 !important;
+        color: #fef08a !important;
+        border-color: #d4af37 !important;
+      }
+      ${R} .rb-kat-badge {
+        background: #ecfdf5 !important;
+        color: #065f46 !important;
+        border-color: #6ee7b7 !important;
+      }
+      ${R} .rb-note-card {
+        border-color: rgba(16, 185, 129, 0.25) !important;
+        border-left: 4px solid #d4af37 !important;
+      }
+      ${R} .rb-banner-readonly {
+        background: #ecfdf5 !important;
+        border-color: rgba(16, 185, 129, 0.35) !important;
+        border-left-color: #d4af37 !important;
+        color: #065f46 !important;
+      }
+      ${R} .rb-modal-pro .modal-header {
+        background: linear-gradient(128deg, #022c22 0%, #065f46 55%, #0f766e 100%) !important;
+        border-bottom: 2px solid #d4af37 !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // ==========================================================================
+  // 4. MANAJEMEN KATEGORI CATATAN (FIRESTORE + LOCALSTORAGE)
+  // ==========================================================================
+  async function loadKategoriStore(force) {
+    try {
+      const local = JSON.parse(localStorage.getItem(STORAGE_KAT_LOCAL_KEY) || 'null');
+      if (local && Array.isArray(local.wali)) state.kategoriStore.wali = local.wali;
+      if (local && Array.isArray(local.ekskul)) state.kategoriStore.ekskul = local.ekskul;
+    } catch (_) {}
+
+    if (!force && state._katLoaded) return state.kategoriStore;
+    try {
+      const snap = await getCol('pengaturan').doc('kategori_catatan_rombel').get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        if (Array.isArray(d.wali) && d.wali.length) state.kategoriStore.wali = d.wali.map(str).filter(Boolean);
+        if (Array.isArray(d.ekskul) && d.ekskul.length) state.kategoriStore.ekskul = d.ekskul.map(str).filter(Boolean);
+      }
+      state._katLoaded = true;
+    } catch (_) {}
+    return state.kategoriStore;
+  }
+
+  async function saveKategoriStore() {
+    try {
+      localStorage.setItem(STORAGE_KAT_LOCAL_KEY, JSON.stringify(state.kategoriStore));
+    } catch (_) {}
+    try {
+      await getCol('pengaturan').doc('kategori_catatan_rombel').set({
+        wali: state.kategoriStore.wali,
+        ekskul: state.kategoriStore.ekskul,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (_) {}
+  }
+
+  // ==========================================================================
+  // 5. INJEKSI MODAL-MODAL PRO ROMBONGAN BELAJAR
+  // ==========================================================================
+  function injectRombelModals() {
+    if (document.getElementById('rb-modals-root')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'rb-modals-root';
+    wrap.innerHTML = `
+      <!-- MODAL TAMBAH / EDIT KELAS -->
+      <div class="modal fade rb-modal-pro" id="rbModalKelas" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalKelasTitle"><i class="fas fa-chalkboard me-2"></i>Data Kelas</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="rbFormKelas">
+              <div class="modal-body">
+                <input type="hidden" id="rb-k-id">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Tingkat</label>
+                  <select class="form-select" id="rb-k-tingkat" required>
+                    <option value="7">Tingkat 7 (VII)</option>
+                    <option value="8">Tingkat 8 (VIII)</option>
+                    <option value="9">Tingkat 9 (IX)</option>
+                  </select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Nama Kelas</label>
+                  <input type="text" class="form-control" id="rb-k-nama" required placeholder="Contoh: VII A">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Wali Kelas</label>
+                  <select class="form-select" id="rb-k-wali"></select>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary fw-semibold"><i class="fas fa-save me-1"></i>Simpan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL LIHAT ANGGOTA KELAS (STATUS SMP BIRU, PONDOK HIJAU + UNDUH 1 HALAMAN) -->
+      <div class="modal fade rb-modal-pro" id="rbModalAnggotaKelas" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalAnggotaKelasTitle"><i class="fas fa-users me-2"></i>Anggota Kelas</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="rbModalAnggotaKelasBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL TAMBAH / EDIT MAPEL (+ SINGKATAN MAPEL) -->
+      <div class="modal fade rb-modal-pro" id="rbModalMapel" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalMapelTitle"><i class="fas fa-book me-2"></i>Data Mata Pelajaran</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="rbFormMapel">
+              <div class="modal-body">
+                <input type="hidden" id="rb-m-id">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Nama Mata Pelajaran</label>
+                  <input type="text" class="form-control" id="rb-m-nama" required placeholder="Contoh: Matematika">
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Singkatan Mapel</label>
+                  <input type="text" class="form-control text-uppercase" id="rb-m-singkatan" required maxlength="18" placeholder="Contoh: MTK, B.IND, IPA, PAI">
+                  <div class="form-text">Digunakan pada jadwal pelajaran, rekap nilai, dan tampilan tabel ringkas.</div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Kelompok / Keterangan (Opsional)</label>
+                  <input type="text" class="form-control" id="rb-m-kelompok" placeholder="Contoh: Wajib / Muatan Lokal">
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary fw-semibold"><i class="fas fa-save me-1"></i>Simpan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL TAMBAH / EDIT PLOTTING PEMBELAJARAN -->
+      <div class="modal fade rb-modal-pro" id="rbModalPlotting" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalPlottingTitle"><i class="fas fa-book-open me-2"></i>Tambah Plotting Pembelajaran</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="rbFormPlotting">
+              <div class="modal-body">
+                <input type="hidden" id="rb-p-id">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Kelas</label>
+                  <select class="form-select" id="rb-p-kelas" required></select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Mata Pelajaran</label>
+                  <select class="form-select" id="rb-p-mapel" required></select>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold">Guru Pengampu</label>
+                  <select class="form-select" id="rb-p-guru" required></select>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label fw-semibold">JP / Minggu (Opsional)</label>
+                  <input type="number" min="0" max="20" class="form-control" id="rb-p-jp" placeholder="Contoh: 4">
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary fw-semibold"><i class="fas fa-save me-1"></i>Simpan Plotting</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL TAMBAH / EDIT EKSKUL & GURU WALI -->
+      <div class="modal fade rb-modal-pro" id="rbModalPembinaan" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalPembinaanTitle">Data Pembinaan</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="rbFormPembinaan">
+              <div class="modal-body">
+                <input type="hidden" id="rb-pb-jenis">
+                <input type="hidden" id="rb-pb-id">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold" id="rb-pb-label-nama">Nama</label>
+                  <input type="text" class="form-control" id="rb-pb-nama" required>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold" id="rb-pb-label-guru">Guru Pembina / Wali</label>
+                  <select class="form-select" id="rb-pb-guru" required></select>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary fw-semibold"><i class="fas fa-save me-1"></i>Simpan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL KELOLA ANGGOTA EKSKUL / GURU WALI -->
+      <div class="modal fade rb-modal-pro" id="rbModalKelolaAnggota" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalKelolaAnggotaTitle"><i class="fas fa-user-plus me-2"></i>Kelola Anggota</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="row g-2 mb-3 align-items-center">
+                <div class="col-md-4">
+                  <select class="form-select form-select-sm" id="rb-ka-filter-kelas"></select>
+                </div>
+                <div class="col-md-5">
+                  <input type="text" class="form-control form-control-sm" id="rb-ka-cari" placeholder="Cari nama / NISN siswa...">
+                </div>
+                <div class="col-md-3 text-end">
+                  <span class="rb-count-pill" id="rb-ka-counter"><i class="fas fa-users"></i> 0 dipilih</span>
+                </div>
+              </div>
+              <div class="table-responsive" style="max-height:55vh;">
+                <table class="table table-sm table-bordered rb-table mb-0">
+                  <thead>
+                    <tr>
+                      <th class="text-center" style="width:42px;"><input type="checkbox" id="rb-ka-check-all"></th>
+                      <th style="width:90px;">Kelas</th>
+                      <th>Nama Siswa</th>
+                      <th style="width:130px;">NISN</th>
+                      <th style="width:70px;" class="text-center">L/P</th>
+                      <th style="width:130px;" class="text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rb-ka-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+              <button type="button" class="btn btn-primary fw-semibold" id="rb-ka-btn-simpan"><i class="fas fa-save me-1"></i>Simpan Anggota</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL LIHAT ANGGOTA & JURNAL PEMBINAAN (EKSKUL / GURU WALI) -->
+      <div class="modal fade rb-modal-pro" id="rbModalLihatPembinaan" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalLihatPembinaanTitle"><i class="fas fa-users me-2"></i>Daftar Anggota & Catatan</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="rbModalLihatPembinaanBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL CATATAN SISWA (MULTI-KATEGORI + CUSTOM + CRUD) -->
+      <div class="modal fade rb-modal-pro" id="rbModalCatatanSiswa" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalCatatanTitle"><i class="fas fa-clipboard-list me-2"></i>Catatan Siswa</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div id="rb-cat-info-siswa" class="rb-meta-grid"></div>
+              <form id="rbFormCatatan" class="card border-0 shadow-sm p-3 mb-3">
+                <input type="hidden" id="rb-cat-edit-id">
+                <div class="row g-2 mb-2">
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold small">Tanggal</label>
+                    <input type="date" class="form-control form-control-sm" id="rb-cat-tanggal" required>
+                  </div>
+                  <div class="col-md-8">
+                    <label class="form-label fw-semibold small">Tambah Kategori Custom</label>
+                    <div class="input-group input-group-sm">
+                      <input type="text" class="form-control" id="rb-cat-custom-input" placeholder="Ketik kategori baru lalu klik Tambah...">
+                      <button type="button" class="btn btn-outline-primary" id="rb-cat-btn-add-kat"><i class="fas fa-plus"></i> Tambah</button>
+                      <button type="button" class="btn btn-outline-secondary" id="rb-cat-btn-kelola-kat"><i class="fas fa-sliders-h"></i> Kelola</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="mb-2">
+                  <label class="form-label fw-semibold small d-block mb-1">Pilih Kategori (boleh lebih dari 1)</label>
+                  <div id="rb-cat-chips" class="d-flex flex-wrap gap-2"></div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-md-7">
+                    <label class="form-label fw-semibold small">Isi Catatan / Perkembangan Siswa</label>
+                    <textarea class="form-control form-control-sm" id="rb-cat-isi" rows="3" required placeholder="Tuliskan catatan perkembangan, sikap, kehadiran, atau prestasi siswa..."></textarea>
+                  </div>
+                  <div class="col-md-5">
+                    <label class="form-label fw-semibold small">Tindak Lanjut / Rekomendasi</label>
+                    <textarea class="form-control form-control-sm" id="rb-cat-tindak" rows="3" placeholder="Opsional: rencana tindak lanjut..."></textarea>
+                  </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                  <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="rb-cat-btn-batal-edit">Batal Edit</button>
+                  <button type="submit" class="btn btn-primary btn-sm fw-semibold ms-auto" id="rb-cat-btn-submit"><i class="fas fa-save me-1"></i>Simpan Catatan</button>
+                </div>
+              </form>
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0"><i class="fas fa-history me-1"></i>Riwayat Catatan</h6>
+                <div class="btn-group btn-group-sm">
+                  <button type="button" class="btn btn-success" id="rb-cat-unduh-excel-siswa"><i class="fas fa-file-excel me-1"></i>Unduh Excel</button>
+                  <button type="button" class="btn btn-danger" id="rb-cat-unduh-pdf-siswa"><i class="fas fa-file-pdf me-1"></i>Unduh PDF</button>
+                </div>
+              </div>
+              <div id="rb-cat-riwayat-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL KELOLA KATEGORI CUSTOM -->
+      <div class="modal fade rb-modal-pro" id="rbModalKelolaKategori" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold"><i class="fas fa-tags me-2"></i>Kelola Kategori Catatan</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="rb-kelola-kat-body"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL FILTER & UNDUH JURNAL CATATAN (LANDSCAPE F4) -->
+      <div class="modal fade rb-modal-pro" id="rbModalUnduhJurnal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h5 class="modal-title fw-bold" id="rbModalUnduhJurnalTitle"><i class="fas fa-download me-2"></i>Unduh Jurnal Catatan (F4 Landscape)</h5>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label fw-semibold small">Cakupan Siswa</label>
+                <select class="form-select form-select-sm" id="rb-uj-cakupan"></select>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-semibold small">Periode Laporan</label>
+                <select class="form-select form-select-sm" id="rb-uj-periode">
+                  <option value="semua">Semua Tanggal</option>
+                  <option value="harian">Harian</option>
+                  <option value="mingguan">Mingguan</option>
+                  <option value="bulanan">Bulanan</option>
+                  <option value="semester">Semester</option>
+                  <option value="rentang">Rentang Tanggal Manual</option>
+                </select>
+              </div>
+              <div id="rb-uj-periode-extra" class="mb-3"></div>
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="form-label fw-semibold small">Kota Tanda Tangan</label>
+                  <input type="text" class="form-control form-control-sm" id="rb-uj-kota" placeholder="Contoh: Surabaya">
+                </div>
+                <div class="col-6">
+                  <label class="form-label fw-semibold small">Tanggal Tanda Tangan</label>
+                  <input type="date" class="form-control form-control-sm" id="rb-uj-tgl-ttd">
+                </div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+              <button type="button" class="btn btn-success btn-sm fw-semibold" id="rb-uj-btn-excel"><i class="fas fa-file-excel me-1"></i>Unduh Excel (F4 Landscape)</button>
+              <button type="button" class="btn btn-danger btn-sm fw-semibold" id="rb-uj-btn-pdf"><i class="fas fa-file-pdf me-1"></i>Unduh PDF (F4 Landscape)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+    ikatEventModals();
+    sinkronKelasTemaRombel();
+  }
+
+  function isiDropdownGuru(selectId, selectedVal) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const targetLow = low(selectedVal);
+    let html = '<option value="">-- Pilih Guru --</option>';
+    state.guruList.forEach(g => {
+      const nama = str(g.nama);
+      const nip = str(g.nip);
+      const selected = (targetLow && low(nama) === targetLow) ? 'selected' : '';
+      html += `<option value="${escHtml(nama)}" data-nip="${escHtml(nip)}" ${selected}>${escHtml(nama)}${nip ? ' (NIP: ' + escHtml(nip) + ')' : ''}</option>`;
+    });
+    if (selectedVal && !state.guruList.some(g => low(g.nama) === targetLow)) {
+      html += `<option value="${escHtml(selectedVal)}" selected>${escHtml(selectedVal)}</option>`;
+    }
+    sel.innerHTML = html;
+  }
+
+  // ==========================================================================
+  // 6. SUB-MENU 1: DATA KELAS (ADMIN CRUD, GURU READ-ONLY, EKSPOR 1 HALAMAN F4)
+  // ==========================================================================
+  function renderShellKelas() {
+    const page = document.getElementById('page-kelas');
+    if (!page) return;
+    const admin = isAdmin();
+    page.innerHTML = `
+      <div class="rb-hero">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rb-hero-icon"><i class="fas fa-chalkboard"></i></div>
+            <div>
+              <h4 class="mb-0 fw-bold">Data Kelas / Rombongan Belajar</h4>
+              <div class="rb-hero-sub">${admin ? 'Kelola daftar kelas (terurut VII A – IX Z), wali kelas, dan daftar anggota kelas 1 halaman F4' : 'Mode Lihat Saja — Daftar kelas & anggota siswa binaan Anda'}</div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            ${admin ? `<button type="button" class="btn btn-light btn-sm fw-bold rounded-pill px-3" onclick="rbBukaModalKelas()"><i class="fas fa-plus me-1"></i>Tambah Kelas</button>` : ''}
+            <button type="button" class="btn btn-outline-light btn-sm fw-semibold rounded-pill px-3" onclick="loadDataKelas()"><i class="fas fa-sync-alt me-1"></i>Muat Ulang</button>
+          </div>
+        </div>
+      </div>
+      ${!admin ? `<div class="rb-banner-readonly"><i class="fas fa-eye me-2"></i>Halaman Data Kelas pada akun Guru ditampilkan dalam <strong>mode hanya lihat (Read-Only)</strong>. Anda dapat melihat anggota kelas dan mengunduh daftar kelas (Excel/PDF).</div>` : ''}
+      <div class="rb-card">
+        <div class="rb-card-body">
+          <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-4">
+              <input type="text" class="form-control form-control-sm" id="rb-kelas-search" placeholder="Cari nama kelas atau wali kelas..." oninput="rbRenderTabelKelas()">
+            </div>
+            <div class="col-md-3">
+              <select class="form-select form-select-sm" id="rb-kelas-filter-tingkat" onchange="rbRenderTabelKelas()">
+                <option value="">Semua Tingkat</option>
+                <option value="7">Tingkat VII (7)</option>
+                <option value="8">Tingkat VIII (8)</option>
+                <option value="9">Tingkat IX (9)</option>
+              </select>
+            </div>
+            <div class="col-md-5 text-md-end">
+              <span class="rb-count-pill" id="rb-kelas-summary"><i class="fas fa-layer-group"></i> 0 Kelas</span>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered rb-table mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width:55px;">No</th>
+                  <th class="text-center" style="width:95px;">Tingkat</th>
+                  <th style="width:140px;">Nama Kelas</th>
+                  <th>Wali Kelas</th>
+                  <th class="text-center" style="width:140px;">Jumlah Siswa</th>
+                  <th class="text-center" style="width:220px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="rb-kelas-tbody">
+                <tr><td colspan="6" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat data kelas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    sinkronKelasTemaRombel();
+  }
+
+  async function loadDataKelas() {
+    renderShellKelas();
+    try {
+      await Promise.all([loadKelasCache(true), loadSiswaCache(true), loadGuruCache(false)]);
+      rbRenderTabelKelas();
+    } catch (err) {
+      const tb = document.getElementById('rb-kelas-tbody');
+      if (tb) tb.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">Gagal memuat data kelas: ${escHtml(err.message)}</td></tr>`;
+    }
+  }
+
+  function rbRenderTabelKelas() {
+    const tb = document.getElementById('rb-kelas-tbody');
+    if (!tb) return;
+    const admin = isAdmin();
+    const q = low((document.getElementById('rb-kelas-search') || {}).value);
+    const ft = str((document.getElementById('rb-kelas-filter-tingkat') || {}).value);
+
+    // Hitung siswa per kelas
+    const countMap = {};
+    state.siswaList.forEach(s => {
+      const k = str(s.kelas).toUpperCase();
+      if (k) countMap[k] = (countMap[k] || 0) + 1;
+    });
+
+    let rows = state.kelasList.slice();
+    // Jika Guru dan hanya ingin melihat kelas wali (atau semua kelas read-only)
+    if (!admin && isGuruRole()) {
+      const u = getCurrentUser();
+      const kelasWali = rows.filter(k => cocokIdentitasGuru(k.wali || k.waliKelas, k.nipWali, u));
+      if (kelasWali.length > 0) rows = kelasWali;
+    }
+
+    rows = rows.filter(k => {
+      const nama = str(k.nama || k.namaKelas);
+      const wali = str(k.wali || k.waliKelas);
+      const tNum = String(parseTingkatNum(k.tingkat || nama));
+      if (ft && tNum !== ft) return false;
+      if (q && !low(nama).includes(q) && !low(wali).includes(q)) return false;
+      return true;
+    });
+
+    const sumEl = document.getElementById('rb-kelas-summary');
+    if (sumEl) sumEl.innerHTML = `<i class="fas fa-layer-group"></i> ${rows.length} Kelas`;
+
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Belum ada data kelas yang sesuai.</td></tr>`;
+      return;
+    }
+
+    tb.innerHTML = rows.map((k, i) => {
+      const nama = str(k.nama || k.namaKelas);
+      const wali = str(k.wali || k.waliKelas) || '-';
+      const tingkat = parseTingkatNum(k.tingkat || nama);
+      const jml = countMap[nama.toUpperCase()] || 0;
+      return `
+        <tr>
+          <td class="text-center fw-semibold">${i + 1}</td>
+          <td class="text-center"><span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1">Tingkat ${tingkat}</span></td>
+          <td class="fw-bold">${escHtml(nama)}</td>
+          <td>${escHtml(wali)}</td>
+          <td class="text-center"><span class="rb-count-pill"><i class="fas fa-users"></i> ${jml} Siswa</span></td>
+          <td class="text-center">
+            <div class="d-inline-flex flex-wrap gap-1 justify-content-center">
+              <button type="button" class="btn btn-info btn-sm text-white fw-semibold" onclick="rbLihatAnggotaKelas('${escJs(k.id)}')" title="Lihat Anggota Kelas">
+                <i class="fas fa-users me-1"></i>Anggota
+              </button>
+              ${admin ? `
+                <button type="button" class="btn btn-warning btn-sm text-dark" onclick="rbBukaModalKelas('${escJs(k.id)}')" title="Edit Kelas"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="rbHapusKelas('${escJs(k.id)}')" title="Hapus Kelas"><i class="fas fa-trash"></i></button>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function rbBukaModalKelas(id) {
+    if (!isAdmin()) return;
+    await loadGuruCache(false);
+    const item = id ? state.kelasList.find(x => x.id === id) : null;
+    document.getElementById('rb-k-id').value = item ? item.id : '';
+    document.getElementById('rb-k-tingkat').value = item ? String(parseTingkatNum(item.tingkat || item.nama || item.namaKelas)) : '7';
+    document.getElementById('rb-k-nama').value = item ? str(item.nama || item.namaKelas) : '';
+    document.getElementById('rbModalKelasTitle').innerHTML = `<i class="fas fa-chalkboard me-2"></i>${item ? 'Edit' : 'Tambah'} Data Kelas`;
+    isiDropdownGuru('rb-k-wali', item ? str(item.wali || item.waliKelas) : '');
+    showModal('rbModalKelas');
+  }
+
+  async function rbHapusKelas(id) {
+    if (!isAdmin()) return;
+    const item = state.kelasList.find(x => x.id === id);
+    if (!item) return;
+    const ok = await konfirmasi('Hapus Kelas?', `Kelas "${str(item.nama || item.namaKelas)}" akan dihapus permanen.`);
+    if (!ok) return;
+    try {
+      await getCol('kelas').doc(id).delete();
+      await loadKelasCache(true);
+      rbRenderTabelKelas();
+      notif('Berhasil', 'Data kelas berhasil dihapus.', 'success');
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    }
+  }
+
+  function rbLihatAnggotaKelas(kelasId) {
+    const kls = state.kelasList.find(x => x.id === kelasId);
+    if (!kls) return;
+    const namaKelas = str(kls.nama || kls.namaKelas);
+    const waliKelas = str(kls.wali || kls.waliKelas) || '-';
+    const anggota = state.siswaList.filter(s => str(s.kelas).toUpperCase() === namaKelas.toUpperCase());
+    anggota.sort((a, b) => str(a.nama).localeCompare(str(b.nama), 'id', { sensitivity: 'base' }));
+
+    let jmlL = 0, jmlP = 0, jmlSmp = 0, jmlPondok = 0;
+    anggota.forEach(s => {
+      const jk = str(s.jk).charAt(0).toUpperCase();
+      if (jk === 'L') jmlL++;
+      else if (jk === 'P') jmlP++;
+      const stMeta = getStatusSiswaMeta(s.status);
+      if (stMeta.tipe === 'pondok') jmlPondok++;
+      else jmlSmp++;
+    });
+
+    document.getElementById('rbModalAnggotaKelasTitle').innerHTML = `<i class="fas fa-users me-2"></i>Daftar Anggota Kelas ${escHtml(namaKelas)}`;
+    document.getElementById('rbModalAnggotaKelasBody').innerHTML = `
+      <div class="rb-meta-grid">
+        <div class="rb-meta-row"><span class="rb-meta-label">Nama Kelas</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(namaKelas)}</span></div>
+        <div class="rb-meta-row"><span class="rb-meta-label">Wali Kelas</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(waliKelas)}</span></div>
+        <div class="rb-meta-row"><span class="rb-meta-label">Rekap Gender</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">L: ${jmlL} | P: ${jmlP} | Total: ${anggota.length} Siswa</span></div>
+        <div class="rb-meta-row"><span class="rb-meta-label">Rekap Status</span><span class="rb-meta-sep">:</span><span class="rb-meta-val"><span class="rb-status-smp me-1">SMP: ${jmlSmp}</span> <span class="rb-status-pondok">Pondok: ${jmlPondok}</span></span></div>
+      </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="small text-muted">
+          <span class="rb-status-smp me-1">Siswa SMP (Biru)</span>
+          <span class="rb-status-pondok">Siswa Pondok (Hijau)</span>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-success btn-sm fw-semibold" onclick="rbEksporKelas('${escJs(kelasId)}', 'excel')">
+            <i class="fas fa-file-excel me-1"></i>Unduh Excel (1 Hal F4)
+          </button>
+          <button type="button" class="btn btn-danger btn-sm fw-semibold" onclick="rbEksporKelas('${escJs(kelasId)}', 'pdf')">
+            <i class="fas fa-file-pdf me-1"></i>Unduh PDF (1 Hal F4)
+          </button>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover rb-table mb-0">
+          <thead>
+            <tr>
+              <th class="text-center" style="width:50px;">No</th>
+              <th class="text-center" style="width:170px;">NISN / NIS</th>
+              <th>Nama Siswa</th>
+              <th class="text-center" style="width:65px;">L/P</th>
+              <th class="text-center" style="width:140px;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${anggota.length ? anggota.map((s, idx) => {
+              const stMeta = getStatusSiswaMeta(s.status);
+              const nisnNis = (s.nisn && s.nis) ? `${s.nisn} / ${s.nis}` : (s.nisn || s.nis || '-');
+              return `
+                <tr>
+                  <td class="text-center">${idx + 1}</td>
+                  <td class="text-center">${escHtml(nisnNis)}</td>
+                  <td class="fw-semibold" style="color:${stMeta.hexText};">${escHtml(formatNamaSiswa(s.nama))}</td>
+                  <td class="text-center fw-bold">${escHtml(str(s.jk).charAt(0).toUpperCase() || '-')}</td>
+                  <td class="text-center"><span class="${stMeta.badgeClass}">${escHtml(stMeta.label)}</span></td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="5" class="text-center py-4 text-muted">Belum ada siswa di kelas ini.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+    showModal('rbModalAnggotaKelas');
+  }
+
+  // Ekspor Daftar Anggota Kelas: 1 Halaman F4 Portrait + Kop & Logo Tata Naskah + Status SMP Biru / Pondok Hijau
+  async function rbEksporKelas(kelasId, format) {
+    const kls = state.kelasList.find(x => x.id === kelasId);
+    if (!kls) return;
+    const namaKelas = str(kls.nama || kls.namaKelas);
+    const waliKelas = str(kls.wali || kls.waliKelas) || '-';
+    const nipWali = state.guruNipMap[low(waliKelas)] || str(kls.nipWali);
+    const anggota = state.siswaList
+      .filter(s => str(s.kelas).toUpperCase() === namaKelas.toUpperCase())
+      .sort((a, b) => str(a.nama).localeCompare(str(b.nama), 'id', { sensitivity: 'base' }));
+
+    if (!anggota.length) {
+      notif('Data Kosong', 'Tidak ada siswa di kelas ini untuk diunduh.', 'warning');
+      return;
+    }
+
+    const { profil, naskah } = await getProfilDanNaskah(false);
+    const logos = await siapkanKeduaLogo(naskah);
+    const tapel = profil.tahunPelajaran;
+
+    let jmlL = 0, jmlP = 0, jmlSmp = 0, jmlPondok = 0;
+    anggota.forEach(s => {
+      const jk = str(s.jk).charAt(0).toUpperCase();
+      if (jk === 'L') jmlL++;
+      else if (jk === 'P') jmlP++;
+      if (getStatusSiswaMeta(s.status).tipe === 'pondok') jmlPondok++;
+      else jmlSmp++;
+    });
+
+    if (format === 'pdf') {
+      if (!global.jspdf || !global.jspdf.jsPDF) {
+        notif('Library Belum Siap', 'Library jsPDF belum termuat.', 'error');
+        return;
+      }
+      const doc = new global.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: [215, 330] });
+      const marginL = 12, marginR = 12, marginT = 12;
+      const pageW = 215, pageH = 330, contentW = pageW - marginL - marginR;
+      const yAfterKop = gambarKopSuratPdf(doc, naskah, logos, { pageW, marginL, marginR, marginT });
+
+      // Judul & Info
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11);
+      doc.text(`DAFTAR ANGGOTA KELAS ${namaKelas.toUpperCase()}`, pageW / 2, yAfterKop + 5, { align: 'center' });
+
+      const yInfo = yAfterKop + 10.5;
+      doc.setFontSize(9.5);
+      doc.text(`KELAS : ${namaKelas.toUpperCase()}`, marginL, yInfo);
+      doc.text(`TAHUN PELAJARAN : ${tapel.toUpperCase()}`, pageW - marginR, yInfo, { align: 'right' });
+      doc.text(`WALI KELAS : ${waliKelas}`, marginL, yInfo + 4.5);
+
+      const startY = yInfo + 7;
+      const ruangBawah = 48; // Rekap + TTD tetap muat 1 halaman F4
+      const availH = pageH - startY - 9 - ruangBawah;
+      const rowH = Math.min(7.0, Math.max(4.4, Math.floor((availH / Math.max(anggota.length, 1)) * 100) / 100));
+      const padV = rowH >= 6.0 ? 0.9 : Math.max(0.25, rowH * 0.12);
+      const fsBody = Math.min(9.2, Math.max(5.8, Math.floor(((rowH - padV * 2) / 0.44) * 10) / 10));
+
+      const bodyRows = anggota.map((s, idx) => {
+        const nisnNis = (s.nisn && s.nis) ? `${s.nisn} / ${s.nis}` : (s.nisn || s.nis || '-');
+        const stMeta = getStatusSiswaMeta(s.status);
+        return [
+          idx + 1,
+          nisnNis,
+          formatNamaSiswa(s.nama),
+          str(s.jk).charAt(0).toUpperCase() || '-',
+          stMeta.label
+        ];
+      });
+
+      doc.autoTable({
+        startY,
+        margin: { left: marginL, right: marginR, top: marginT, bottom: 8 },
+        tableWidth: contentW,
+        theme: 'grid',
+        pageBreak: 'avoid',
+        head: [['No.', 'NISN / NIS', 'NAMA SISWA', 'L/P', 'STATUS']],
+        body: bodyRows,
+        styles: {
+          font: 'times',
+          fontSize: fsBody,
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.12,
+          cellPadding: { top: padV, right: 2, bottom: padV, left: 2 },
+          valign: 'middle',
+          minCellHeight: rowH
+        },
+        headStyles: {
+          fillColor: [238, 242, 247],
+          textColor: [0, 0, 0],
+          fontStyle: 'bold',
+          fontSize: 9,
+          halign: 'center',
+          minCellHeight: 7
+        },
+        columnStyles: {
+          0: { cellWidth: 11, halign: 'center' },
+          1: { cellWidth: 38, halign: 'center' },
+          2: { cellWidth: 96, halign: 'left' },
+          3: { cellWidth: 14, halign: 'center' },
+          4: { cellWidth: 32, halign: 'center' }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'body') {
+            const s = anggota[data.row.index];
+            const stMeta = getStatusSiswaMeta(s && s.status);
+            if (data.column.index === 2 || data.column.index === 4) {
+              data.cell.styles.textColor = stMeta.rgbPdf;
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
+        }
+      });
+
+      // Rekap & Tanda Tangan pada halaman yang sama
+      let yEnd = doc.lastAutoTable.finalY + 5;
+      doc.setFont('times', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(0, 0, 0);
+      doc.text(`Rekapitulasi :  L = ${jmlL}   |   P = ${jmlP}   |   Total = ${anggota.length}   |   Siswa SMP = ${jmlSmp}   |   Siswa Pondok = ${jmlPondok}`, marginL, yEnd);
+
+      const yTtd = Math.min(pageH - 36, yEnd + 7);
+      const kota = profil.kota || '................';
+      const tglStr = formatTanggalIndo(new Date());
+      doc.setFont('times', 'normal');
+      doc.setFontSize(9.5);
+      doc.text('Mengetahui,', marginL + 8, yTtd);
+      doc.text(profil.labelKepalaSekolah, marginL + 8, yTtd + 4.5);
+      doc.text(`${kota}, ${tglStr}`, pageW - marginR - 62, yTtd);
+      doc.text('Wali Kelas', pageW - marginR - 62, yTtd + 4.5);
+
+      doc.setFont('times', 'bold');
+      doc.text(profil.namaKepalaSekolah || '________________________', marginL + 8, yTtd + 22);
+      doc.text(waliKelas || '________________________', pageW - marginR - 62, yTtd + 22);
+      doc.setFont('times', 'normal');
+      doc.text(profil.nipKepalaSekolah ? `NIP. ${profil.nipKepalaSekolah}` : 'NIP. -', marginL + 8, yTtd + 26.5);
+      doc.text(nipWali ? `NIP. ${nipWali}` : 'NIP. -', pageW - marginR - 62, yTtd + 26.5);
+
+      doc.save(`Daftar_Kelas_${namaKelas.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`);
+      return;
+    }
+
+    // EXCELJS 1 HALAMAN F4 PORTRAIT
+    if (typeof global.ExcelJS === 'undefined') {
+      notif('Library Belum Siap', 'Library ExcelJS belum dimuat.', 'error');
+      return;
+    }
+    const wb = new global.ExcelJS.Workbook();
+    const ws = wb.addWorksheet(namaKelas.replace(/[\\/?*[\]:]/g, '').slice(0, 30) || 'Kelas', {
+      views: [{ showGridLines: true }],
+      pageSetup: {
+        paperSize: 14, // F4
+        orientation: 'portrait',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        horizontalCentered: true,
+        margins: { left: 0.4, right: 0.4, top: 0.45, bottom: 0.35, header: 0.2, footer: 0.2 }
+      }
+    });
+
+    ws.columns = [
+      { width: 6 },
+      { width: 22 },
+      { width: 38 },
+      { width: 7 },
+      { width: 18 }
+    ];
+
+    isiKopSuratExcelJS(wb, ws, naskah, logos, 5);
+
+    ws.getRow(8).height = 6;
+    ws.mergeCells('A9:E9');
+    ws.getCell('A9').value = `DAFTAR ANGGOTA KELAS ${namaKelas.toUpperCase()}`;
+    ws.getCell('A9').font = { name: 'Times New Roman', size: 12, bold: true };
+    ws.getCell('A9').alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(9).height = 18;
+
+    ws.mergeCells('A10:C10');
+    ws.getCell('A10').value = `WALI KELAS : ${waliKelas}`;
+    ws.getCell('A10').font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.mergeCells('D10:E10');
+    ws.getCell('D10').value = `TAHUN PELAJARAN : ${tapel}`;
+    ws.getCell('D10').font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.getCell('D10').alignment = { horizontal: 'right', vertical: 'middle' };
+    ws.getRow(10).height = 16;
+
+    const borderThin = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } }
+    };
+
+    const rHead = ws.getRow(11);
+    rHead.values = ['No.', 'NISN / NIS', 'NAMA SISWA', 'L/P', 'STATUS'];
+    rHead.height = 20;
+    for (let c = 1; c <= 5; c++) {
+      const cell = rHead.getCell(c);
+      cell.font = { name: 'Times New Roman', size: 10, bold: true };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F7' } };
+      cell.border = borderThin;
+    }
+
+    const rowHeightExcel = Math.min(19.5, Math.max(14, Math.floor((580 / Math.max(anggota.length, 1)) * 10) / 10));
+    anggota.forEach((s, idx) => {
+      const r = ws.getRow(12 + idx);
+      const nisnNis = (s.nisn && s.nis) ? `${s.nisn} / ${s.nis}` : (s.nisn || s.nis || '-');
+      const stMeta = getStatusSiswaMeta(s.status);
+      r.values = [idx + 1, nisnNis, formatNamaSiswa(s.nama), str(s.jk).charAt(0).toUpperCase() || '-', stMeta.label];
+      r.height = rowHeightExcel;
+      for (let c = 1; c <= 5; c++) {
+        const cell = r.getCell(c);
+        cell.border = borderThin;
+        cell.font = {
+          name: 'Times New Roman',
+          size: 9.5,
+          bold: (c === 3 || c === 5),
+          color: { argb: (c === 3 || c === 5) ? stMeta.argbExcel : 'FF000000' }
+        };
+        cell.alignment = {
+          horizontal: c === 3 ? 'left' : 'center',
+          vertical: 'middle',
+          shrinkToFit: c === 2 || c === 3
+        };
+        if (c === 5) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: stMeta.argbFill } };
+        }
+      }
+    });
+
+    const rRekap = 12 + anggota.length + 1;
+    ws.mergeCells(rRekap, 1, rRekap, 5);
+    ws.getCell(rRekap, 1).value = `Rekapitulasi :  L = ${jmlL}  |  P = ${jmlP}  |  Total = ${anggota.length}  |  Siswa SMP = ${jmlSmp}  |  Siswa Pondok = ${jmlPondok}`;
+    ws.getCell(rRekap, 1).font = { name: 'Times New Roman', size: 9.5, bold: true };
+
+    const rTtd = rRekap + 2;
+    const kota = profil.kota || '................';
+    ws.mergeCells(rTtd, 1, rTtd, 2);
+    ws.getCell(rTtd, 1).value = 'Mengetahui,';
+    ws.mergeCells(rTtd + 1, 1, rTtd + 1, 2);
+    ws.getCell(rTtd + 1, 1).value = profil.labelKepalaSekolah;
+    ws.mergeCells(rTtd + 5, 1, rTtd + 5, 2);
+    ws.getCell(rTtd + 5, 1).value = profil.namaKepalaSekolah || '________________________';
+    ws.getCell(rTtd + 5, 1).font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.mergeCells(rTtd + 6, 1, rTtd + 6, 2);
+    ws.getCell(rTtd + 6, 1).value = profil.nipKepalaSekolah ? `NIP. ${profil.nipKepalaSekolah}` : 'NIP. -';
+
+    ws.mergeCells(rTtd, 4, rTtd, 5);
+    ws.getCell(rTtd, 4).value = `${kota}, ${formatTanggalIndo(new Date())}`;
+    ws.mergeCells(rTtd + 1, 4, rTtd + 1, 5);
+    ws.getCell(rTtd + 1, 4).value = 'Wali Kelas';
+    ws.mergeCells(rTtd + 5, 4, rTtd + 5, 5);
+    ws.getCell(rTtd + 5, 4).value = waliKelas;
+    ws.getCell(rTtd + 5, 4).font = { name: 'Times New Roman', size: 10, bold: true };
+    ws.mergeCells(rTtd + 6, 4, rTtd + 6, 5);
+    ws.getCell(rTtd + 6, 4).value = nipWali ? `NIP. ${nipWali}` : 'NIP. -';
+
+    for (let rr = rTtd; rr <= rTtd + 6; rr++) {
+      [1, 4].forEach(cc => {
+        const cel = ws.getCell(rr, cc);
+        if (!cel.font) cel.font = { name: 'Times New Roman', size: 10 };
+        cel.alignment = { horizontal: 'left', vertical: 'middle' };
+      });
+    }
+
+    const buf = await wb.xlsx.writeBuffer();
+    downloadBlob(
+      new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+      `Daftar_Kelas_${namaKelas.replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`
+    );
+  }
+
+  // ==========================================================================
+  // 7. SUB-MENU 2: DATA MAPEL (+ KOLOM SINGKATAN MAPEL)
+  // ==========================================================================
+  function renderShellMapel() {
+    const page = document.getElementById('page-mapel');
+    if (!page) return;
+    const admin = isAdmin();
+    page.innerHTML = `
+      <div class="rb-hero">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rb-hero-icon"><i class="fas fa-book"></i></div>
+            <div>
+              <h4 class="mb-0 fw-bold">Data Mata Pelajaran</h4>
+              <div class="rb-hero-sub">Kelola daftar mata pelajaran lengkap beserta singkatan mapel resmi</div>
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            ${admin ? `<button type="button" class="btn btn-light btn-sm fw-bold rounded-pill px-3" onclick="rbBukaModalMapel()"><i class="fas fa-plus me-1"></i>Tambah Mapel</button>` : ''}
+            <button type="button" class="btn btn-outline-light btn-sm fw-semibold rounded-pill px-3" onclick="loadDataMapel()"><i class="fas fa-sync-alt me-1"></i>Muat Ulang</button>
+          </div>
+        </div>
+      </div>
+      <div class="rb-card">
+        <div class="rb-card-body">
+          <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-5">
+              <input type="text" class="form-control form-control-sm" id="rb-mapel-search" placeholder="Cari nama mapel atau singkatan..." oninput="rbRenderTabelMapel()">
+            </div>
+            <div class="col-md-7 text-md-end">
+              <span class="rb-count-pill" id="rb-mapel-summary"><i class="fas fa-book"></i> 0 Mapel</span>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered rb-table mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width:55px;">No</th>
+                  <th>Nama Mata Pelajaran</th>
+                  <th class="text-center" style="width:160px;">Singkatan Mapel</th>
+                  <th style="width:180px;">Kelompok</th>
+                  ${admin ? `<th class="text-center" style="width:130px;">Aksi</th>` : ''}
+                </tr>
+              </thead>
+              <tbody id="rb-mapel-tbody">
+                <tr><td colspan="${admin ? 5 : 4}" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat mata pelajaran...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    sinkronKelasTemaRombel();
+  }
+
+  async function loadDataMapel() {
+    renderShellMapel();
+    try {
+      await loadMapelCache(true);
+      rbRenderTabelMapel();
+    } catch (e) {
+      const tb = document.getElementById('rb-mapel-tbody');
+      if (tb) tb.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${escHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  function rbRenderTabelMapel() {
+    const tb = document.getElementById('rb-mapel-tbody');
+    if (!tb) return;
+    const admin = isAdmin();
+    const q = low((document.getElementById('rb-mapel-search') || {}).value);
+    const list = state.mapelList.filter(m => {
+      const nama = str(m.nama || m.namaMapel);
+      const singk = str(m.singkatan || m.kodeMapel || m.kode);
+      const kel = str(m.kelompok);
+      return !q || low(nama).includes(q) || low(singk).includes(q) || low(kel).includes(q);
+    });
+
+    const sum = document.getElementById('rb-mapel-summary');
+    if (sum) sum.innerHTML = `<i class="fas fa-book"></i> ${list.length} Mapel`;
+
+    if (!list.length) {
+      tb.innerHTML = `<tr><td colspan="${admin ? 5 : 4}" class="text-center py-4 text-muted">Belum ada data mata pelajaran.</td></tr>`;
+      return;
+    }
+
+    tb.innerHTML = list.map((m, idx) => {
+      const nama = str(m.nama || m.namaMapel);
+      const singk = str(m.singkatan || m.kodeMapel || m.kode) || '-';
+      const kel = str(m.kelompok) || '-';
+      return `
+        <tr>
+          <td class="text-center fw-semibold">${idx + 1}</td>
+          <td class="fw-bold">${escHtml(nama)}</td>
+          <td class="text-center"><span class="rb-singkatan-badge">${escHtml(singk)}</span></td>
+          <td>${escHtml(kel)}</td>
+          ${admin ? `
+            <td class="text-center">
+              <button type="button" class="btn btn-warning btn-sm text-dark me-1" onclick="rbBukaModalMapel('${escJs(m.id)}')" title="Edit"><i class="fas fa-edit"></i></button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="rbHapusMapel('${escJs(m.id)}')" title="Hapus"><i class="fas fa-trash"></i></button>
+            </td>
+          ` : ''}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function rbBukaModalMapel(id) {
+    if (!isAdmin()) return;
+    const m = id ? state.mapelList.find(x => x.id === id) : null;
+    document.getElementById('rb-m-id').value = m ? m.id : '';
+    document.getElementById('rb-m-nama').value = m ? str(m.nama || m.namaMapel) : '';
+    document.getElementById('rb-m-singkatan').value = m ? str(m.singkatan || m.kodeMapel || m.kode) : '';
+    document.getElementById('rb-m-kelompok').value = m ? str(m.kelompok) : '';
+    document.getElementById('rbModalMapelTitle').innerHTML = `<i class="fas fa-book me-2"></i>${m ? 'Edit' : 'Tambah'} Mata Pelajaran`;
+    showModal('rbModalMapel');
+  }
+
+  async function rbHapusMapel(id) {
+    if (!isAdmin()) return;
+    const m = state.mapelList.find(x => x.id === id);
+    if (!m) return;
+    if (!(await konfirmasi('Hapus Mapel?', `Mata pelajaran "${str(m.nama || m.namaMapel)}" akan dihapus.`))) return;
+    try {
+      await getCol('mapel').doc(id).delete();
+      await loadMapelCache(true);
+      rbRenderTabelMapel();
+      notif('Berhasil', 'Mata pelajaran dihapus.', 'success');
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    }
+  }
+
+  // ==========================================================================
+  // 8. SUB-MENU 3: DATA PEMBELAJARAN (+ TOMBOL TAMBAH PLOTTING + TAB KONTRAS)
+  // ==========================================================================
+  function renderShellPembelajaran() {
+    const page = document.getElementById('page-pembelajaran');
+    if (!page) return;
+    const admin = isAdmin();
+    page.innerHTML = `
+      <div class="rb-hero">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rb-hero-icon"><i class="fas fa-book-open"></i></div>
+            <div>
+              <h4 class="mb-0 fw-bold">Data Pembelajaran (Plotting Guru Mapel)</h4>
+              <div class="rb-hero-sub">Atur guru pengampu mata pelajaran untuk setiap kelas secara terstruktur</div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            ${admin ? `<button type="button" class="btn btn-light btn-sm fw-bold rounded-pill px-3" onclick="rbBukaModalPlotting()"><i class="fas fa-plus me-1"></i>Tambah Plotting</button>` : ''}
+            <button type="button" class="btn btn-outline-light btn-sm fw-semibold rounded-pill px-3" onclick="loadDataPembelajaran()"><i class="fas fa-sync-alt me-1"></i>Muat Ulang</button>
+          </div>
+        </div>
+      </div>
+      <div class="rb-card">
+        <div class="rb-card-body">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex flex-wrap rb-tabs-wrap w-100" id="rb-pemb-tabs"></div>
+          </div>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <span class="rb-count-pill" id="rb-pemb-summary"><i class="fas fa-chalkboard-teacher"></i> 0 Plotting</span>
+            ${admin ? `<button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="rbBukaModalPlotting()"><i class="fas fa-plus-circle me-1"></i>Tambah Plotting untuk Kelas Ini</button>` : ''}
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered rb-table mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width:55px;">No</th>
+                  <th style="width:110px;" class="text-center">Kelas</th>
+                  <th>Mata Pelajaran</th>
+                  <th style="width:130px;" class="text-center">Singkatan</th>
+                  <th>Guru Pengampu</th>
+                  <th style="width:85px;" class="text-center">JP</th>
+                  ${admin ? `<th class="text-center" style="width:125px;">Aksi</th>` : ''}
+                </tr>
+              </thead>
+              <tbody id="rb-pemb-tbody">
+                <tr><td colspan="${admin ? 7 : 6}" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat data pembelajaran...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    sinkronKelasTemaRombel();
+  }
+
+  async function loadDataPembelajaran() {
+    renderShellPembelajaran();
+    try {
+      const [,, , docs] = await Promise.all([
+        loadKelasCache(false),
+        loadMapelCache(false),
+        loadGuruCache(false),
+        getAllDocs('pembelajaran')
+      ]);
+      state.pembelajaranList = docs;
+      rbRenderPembelajaranTabs();
+      rbRenderPembelajaranTabel();
+    } catch (e) {
+      const tb = document.getElementById('rb-pemb-tbody');
+      if (tb) tb.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">${escHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  function rbRenderPembelajaranTabs() {
+    const wrap = document.getElementById('rb-pemb-tabs');
+    if (!wrap) return;
+    const kelasSet = new Set(state.kelasList.map(k => str(k.nama || k.namaKelas)).filter(Boolean));
+    state.pembelajaranList.forEach(p => {
+      const nk = str(p.kelas || p.namaKelas);
+      if (nk) kelasSet.add(nk);
+    });
+    const sortedKelas = Array.from(kelasSet).sort(bandingKelas);
+    if (!state.pembelajaranTabAktif || (state.pembelajaranTabAktif !== 'SEMUA' && !sortedKelas.includes(state.pembelajaranTabAktif))) {
+      state.pembelajaranTabAktif = sortedKelas[0] || 'SEMUA';
+    }
+
+    let html = `<button type="button" class="rb-tab-btn ${state.pembelajaranTabAktif === 'SEMUA' ? 'active' : ''}" onclick="rbPilihTabPembelajaran('SEMUA')">Semua Kelas</button>`;
+    sortedKelas.forEach(k => {
+      html += `<button type="button" class="rb-tab-btn ${state.pembelajaranTabAktif === k ? 'active' : ''}" onclick="rbPilihTabPembelajaran('${escJs(k)}')">${escHtml(k)}</button>`;
+    });
+    wrap.innerHTML = html;
+  }
+
+  function rbPilihTabPembelajaran(kelasName) {
+    state.pembelajaranTabAktif = kelasName;
+    rbRenderPembelajaranTabs();
+    rbRenderPembelajaranTabel();
+  }
+
+  function rbRenderPembelajaranTabel() {
+    const tb = document.getElementById('rb-pemb-tbody');
+    if (!tb) return;
+    const admin = isAdmin();
+    const tab = state.pembelajaranTabAktif;
+
+    const singkMap = {};
+    state.mapelList.forEach(m => {
+      singkMap[low(m.nama || m.namaMapel)] = str(m.singkatan || m.kodeMapel || m.kode);
+    });
+
+    const rows = state.pembelajaranList
+      .filter(p => tab === 'SEMUA' || str(p.kelas || p.namaKelas) === tab)
+      .sort((a, b) => {
+        const ck = bandingKelas(a.kelas || a.namaKelas, b.kelas || b.namaKelas);
+        if (ck !== 0) return ck;
+        return str(a.mapel || a.namaMapel).localeCompare(str(b.mapel || b.namaMapel), 'id');
+      });
+
+    const sum = document.getElementById('rb-pemb-summary');
+    if (sum) sum.innerHTML = `<i class="fas fa-chalkboard-teacher"></i> ${rows.length} Plotting (${escHtml(tab)})`;
+
+    if (!rows.length) {
+      tb.innerHTML = `<tr><td colspan="${admin ? 7 : 6}" class="text-center py-4 text-muted">Belum ada plotting pembelajaran pada tab ini. Klik <strong>Tambah Plotting</strong> untuk menambahkan.</td></tr>`;
+      return;
+    }
+
+    tb.innerHTML = rows.map((p, idx) => {
+      const kls = str(p.kelas || p.namaKelas);
+      const mpl = str(p.mapel || p.namaMapel);
+      const singk = str(p.singkatanMapel) || singkMap[low(mpl)] || '-';
+      const guru = str(p.guru || p.namaGuru || p.pengampu) || '-';
+      const jp = str(p.jp) || '-';
+      return `
+        <tr>
+          <td class="text-center fw-semibold">${idx + 1}</td>
+          <td class="text-center fw-bold">${escHtml(kls)}</td>
+          <td class="fw-semibold">${escHtml(mpl)}</td>
+          <td class="text-center"><span class="rb-singkatan-badge">${escHtml(singk)}</span></td>
+          <td>${escHtml(guru)}</td>
+          <td class="text-center">${escHtml(jp)}</td>
+          ${admin ? `
+            <td class="text-center">
+              <button type="button" class="btn btn-warning btn-sm text-dark me-1" onclick="rbBukaModalPlotting('${escJs(p.id)}')" title="Edit"><i class="fas fa-edit"></i></button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="rbHapusPlotting('${escJs(p.id)}')" title="Hapus"><i class="fas fa-trash"></i></button>
+            </td>
+          ` : ''}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function rbBukaModalPlotting(id) {
+    if (!isAdmin()) return;
+    await Promise.all([loadKelasCache(false), loadMapelCache(false), loadGuruCache(false)]);
+    const item = id ? state.pembelajaranList.find(x => x.id === id) : null;
+
+    document.getElementById('rb-p-id').value = item ? item.id : '';
+    document.getElementById('rbModalPlottingTitle').innerHTML = `<i class="fas fa-book-open me-2"></i>${item ? 'Edit' : 'Tambah'} Plotting Pembelajaran`;
+
+    const selK = document.getElementById('rb-p-kelas');
+    const defK = item ? str(item.kelas || item.namaKelas) : (state.pembelajaranTabAktif !== 'SEMUA' ? state.pembelajaranTabAktif : '');
+    selK.innerHTML = '<option value="">-- Pilih Kelas --</option>' +
+      state.kelasList.map(k => {
+        const nk = str(k.nama || k.namaKelas);
+        return `<option value="${escHtml(nk)}" ${nk === defK ? 'selected' : ''}>${escHtml(nk)}</option>`;
+      }).join('');
+
+    const selM = document.getElementById('rb-p-mapel');
+    const defM = item ? str(item.mapel || item.namaMapel) : '';
+    selM.innerHTML = '<option value="">-- Pilih Mata Pelajaran --</option>' +
+      state.mapelList.map(m => {
+        const nm = str(m.nama || m.namaMapel);
+        const sg = str(m.singkatan || m.kodeMapel || m.kode);
+        return `<option value="${escHtml(nm)}" data-singkatan="${escHtml(sg)}" ${low(nm) === low(defM) ? 'selected' : ''}>${escHtml(nm)}${sg ? ' (' + escHtml(sg) + ')' : ''}</option>`;
+      }).join('');
+
+    isiDropdownGuru('rb-p-guru', item ? str(item.guru || item.namaGuru || item.pengampu) : '');
+    document.getElementById('rb-p-jp').value = item ? str(item.jp) : '';
+    showModal('rbModalPlotting');
+  }
+
+  async function rbHapusPlotting(id) {
+    if (!isAdmin()) return;
+    if (!(await konfirmasi('Hapus Plotting?', 'Data plotting pembelajaran ini akan dihapus.'))) return;
+    try {
+      await getCol('pembelajaran').doc(id).delete();
+      state.pembelajaranList = state.pembelajaranList.filter(x => x.id !== id);
+      rbRenderPembelajaranTabel();
+      notif('Berhasil', 'Plotting pembelajaran dihapus.', 'success');
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    }
+  }
+
+  // ==========================================================================
+  // 9. SUB-MENU 4 & 5: ENGINE TERPADU DATA EKSKUL & DATA GURU WALI
+  // ==========================================================================
+  function getPembinaanMeta(jenis) {
+    if (jenis === 'ekskul') {
+      return {
+        jenis: 'ekskul',
+        pageId: 'page-ekskul',
+        colParent: 'ekskul',
+        colAnggota: 'anggota_ekskul',
+        colCatatan: 'catatan_ekskul',
+        judulHalaman: 'Data Ekstrakurikuler',
+        subHalaman: 'Kelola ekstrakurikuler, pembina, anggota, dan jurnal catatan perkembangan siswa',
+        icon: 'fas fa-running',
+        labelNama: 'Nama Ekstrakurikuler',
+        labelGuru: 'Pembina Ekstrakurikuler',
+        labelTtdGuru: 'Pembina Ekstrakurikuler',
+        judulJurnal: 'JURNAL CATATAN EKSTRAKURIKULER',
+        fieldNamaParent: 'nama',
+        fieldAnggotaLink: 'namaEkskul'
+      };
+    }
+    return {
+      jenis: 'wali',
+      pageId: 'page-guru-wali',
+      colParent: 'guru_wali',
+      colAnggota: 'anggota_guru_wali',
+      colCatatan: 'catatan_guru_wali',
+      judulHalaman: 'Data Guru Wali',
+      subHalaman: 'Kelola kelompok bimbingan Guru Wali, anggota binaan, dan jurnal catatan pembinaan',
+      icon: 'fas fa-user-tie',
+      labelNama: 'Nama Kelompok / Kelas Wali',
+      labelGuru: 'Guru Wali',
+      labelTtdGuru: 'Guru Wali',
+      judulJurnal: 'JURNAL CATATAN GURU WALI',
+      fieldNamaParent: 'kelas',
+      fieldAnggotaLink: 'namaKelas'
+    };
+  }
+
+  function getParentName(jenis, item) {
+    if (!item) return '';
+    return jenis === 'ekskul'
+      ? str(item.nama || item.namaEkskul)
+      : str(item.kelas || item.namaKelas || item.nama);
+  }
+
+  function getParentGuru(item) {
+    return str(item && (item.guru || item.namaGuru || item.pembina || item.wali));
+  }
+
+  function renderShellPembinaan(jenis) {
+    const meta = getPembinaanMeta(jenis);
+    const page = document.getElementById(meta.pageId);
+    if (!page) return;
+    const admin = isAdmin();
+
+    page.innerHTML = `
+      <div class="rb-hero">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rb-hero-icon"><i class="${meta.icon}"></i></div>
+            <div>
+              <h4 class="mb-0 fw-bold">${meta.judulHalaman}</h4>
+              <div class="rb-hero-sub">${meta.subHalaman}</div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            ${admin ? `<button type="button" class="btn btn-light btn-sm fw-bold rounded-pill px-3" onclick="rbBukaModalPembinaan('${jenis}')"><i class="fas fa-plus me-1"></i>Tambah ${jenis === 'ekskul' ? 'Ekskul' : 'Guru Wali'}</button>` : ''}
+            <button type="button" class="btn btn-outline-light btn-sm fw-semibold rounded-pill px-3" onclick="rbMuatDataPembinaan('${jenis}')"><i class="fas fa-sync-alt me-1"></i>Muat Ulang</button>
+          </div>
+        </div>
+      </div>
+      <div class="rb-card">
+        <div class="rb-card-body">
+          <div class="row g-2 mb-3 align-items-center">
+            <div class="col-md-5">
+              <input type="text" class="form-control form-control-sm" id="rb-pb-search-${jenis}" placeholder="Cari nama atau guru..." oninput="rbRenderTabelPembinaan('${jenis}')">
+            </div>
+            <div class="col-md-7 text-md-end">
+              <span class="rb-count-pill" id="rb-pb-sum-${jenis}"><i class="${meta.icon}"></i> 0 Data</span>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover table-bordered rb-table mb-0">
+              <thead>
+                <tr>
+                  <th class="text-center" style="width:55px;">No</th>
+                  <th>${meta.labelNama}</th>
+                  <th>${meta.labelGuru}</th>
+                  <th class="text-center" style="width:155px;">Jumlah Anggota</th>
+                  <th class="text-center" style="width:270px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="rb-pb-tbody-${jenis}">
+                <tr><td colspan="5" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+    sinkronKelasTemaRombel();
+  }
+
+  async function rbMuatDataPembinaan(jenis) {
+    renderShellPembinaan(jenis);
+    const meta = getPembinaanMeta(jenis);
+    try {
+      const [parents, anggota] = await Promise.all([
+        getAllDocs(meta.colParent),
+        getAllDocs(meta.colAnggota),
+        loadGuruCache(false),
+        loadSiswaCache(false),
+        loadKelasCache(false)
+      ]);
+      parents.sort((a, b) => getParentName(jenis, a).localeCompare(getParentName(jenis, b), 'id', { numeric: true }));
+      if (jenis === 'ekskul') {
+        state.ekskulList = parents;
+        state.anggotaEkskulList = anggota;
+      } else {
+        state.guruWaliList = parents;
+        state.anggotaGuruWaliList = anggota;
+      }
+      rbRenderTabelPembinaan(jenis);
+    } catch (e) {
+      const tb = document.getElementById(`rb-pb-tbody-${jenis}`);
+      if (tb) tb.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">${escHtml(e.message)}</td></tr>`;
+    }
+  }
+
+  function rbRenderTabelPembinaan(jenis) {
+    const meta = getPembinaanMeta(jenis);
+    const tb = document.getElementById(`rb-pb-tbody-${jenis}`);
+    if (!tb) return;
+
+    const admin = isAdmin();
+    const u = getCurrentUser();
+    const q = low((document.getElementById(`rb-pb-search-${jenis}`) || {}).value);
+    const allParents = jenis === 'ekskul' ? state.ekskulList : state.guruWaliList;
+    const allAnggota = jenis === 'ekskul' ? state.anggotaEkskulList : state.anggotaGuruWaliList;
+
+    // Guru non-admin hanya melihat Ekskul / Guru Wali yang benar-benar diampunya
+    let list = allParents.filter(item => {
+      if (!admin && isGuruRole()) {
+        if (!cocokIdentitasGuru(getParentGuru(item), item.nipGuru || item.nip, u)) return false;
+      }
+      const nm = getParentName(jenis, item);
+      const gr = getParentGuru(item);
+      if (q && !low(nm).includes(q) && !low(gr).includes(q)) return false;
+      return true;
+    });
+
+    const sum = document.getElementById(`rb-pb-sum-${jenis}`);
+    if (sum) sum.innerHTML = `<i class="${meta.icon}"></i> ${list.length} Data`;
+
+    if (!list.length) {
+      tb.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">${!admin ? `Anda tidak terdaftar sebagai ${meta.labelGuru}.` : 'Belum ada data.'}</td></tr>`;
+      return;
+    }
+
+    tb.innerHTML = list.map((item, idx) => {
+      const nama = getParentName(jenis, item);
+      const guru = getParentGuru(item) || '-';
+      const jml = allAnggota.filter(a => {
+        const linkVal = jenis === 'ekskul' ? str(a.namaEkskul || a.ekskul) : str(a.namaKelas || a.kelasWali || a.kelas);
+        return (a.parentId && a.parentId === item.id) || (linkVal && low(linkVal) === low(nama));
+      }).length;
+
+      return `
+        <tr>
+          <td class="text-center fw-semibold">${idx + 1}</td>
+          <td class="fw-bold">${escHtml(nama)}</td>
+          <td>${escHtml(guru)}</td>
+          <td class="text-center">
+            <span class="rb-count-pill"><i class="fas fa-users"></i> ${jml} Siswa</span>
+          </td>
+          <td class="text-center">
+            <div class="d-inline-flex flex-wrap gap-1 justify-content-center">
+              <button type="button" class="btn btn-info btn-sm text-white fw-semibold" onclick="rbLihatPembinaan('${jenis}', '${escJs(item.id)}')" title="Lihat Anggota & Catatan">
+                <i class="fas fa-clipboard-list me-1"></i>Anggota & Catatan
+              </button>
+              ${admin ? `
+                <button type="button" class="btn btn-success btn-sm" onclick="rbBukaKelolaAnggota('${jenis}', '${escJs(item.id)}')" title="Kelola Anggota"><i class="fas fa-user-plus"></i></button>
+                <button type="button" class="btn btn-warning btn-sm text-dark" onclick="rbBukaModalPembinaan('${jenis}', '${escJs(item.id)}')" title="Edit"><i class="fas fa-edit"></i></button>
+                <button type="button" class="btn btn-danger btn-sm" onclick="rbHapusPembinaan('${jenis}', '${escJs(item.id)}')" title="Hapus"><i class="fas fa-trash"></i></button>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  async function rbBukaModalPembinaan(jenis, id) {
+    if (!isAdmin()) return;
+    await loadGuruCache(false);
+    const meta = getPembinaanMeta(jenis);
+    const list = jenis === 'ekskul' ? state.ekskulList : state.guruWaliList;
+    const item = id ? list.find(x => x.id === id) : null;
+
+    document.getElementById('rb-pb-jenis').value = jenis;
+    document.getElementById('rb-pb-id').value = item ? item.id : '';
+    document.getElementById('rb-pb-label-nama').innerText = meta.labelNama;
+    document.getElementById('rb-pb-label-guru').innerText = meta.labelGuru;
+    document.getElementById('rb-pb-nama').value = item ? getParentName(jenis, item) : '';
+    document.getElementById('rbModalPembinaanTitle').innerHTML = `<i class="${meta.icon} me-2"></i>${item ? 'Edit' : 'Tambah'} ${meta.judulHalaman}`;
+    isiDropdownGuru('rb-pb-guru', item ? getParentGuru(item) : '');
+    showModal('rbModalPembinaan');
+  }
+
+  async function rbHapusPembinaan(jenis, id) {
+    if (!isAdmin()) return;
+    const meta = getPembinaanMeta(jenis);
+    const list = jenis === 'ekskul' ? state.ekskulList : state.guruWaliList;
+    const item = list.find(x => x.id === id);
+    if (!item) return;
+    if (!(await konfirmasi('Hapus Data?', `"${getParentName(jenis, item)}" akan dihapus.`))) return;
+    try {
+      await getCol(meta.colParent).doc(id).delete();
+      await rbMuatDataPembinaan(jenis);
+      notif('Berhasil', 'Data berhasil dihapus.', 'success');
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    }
+  }
+
+  // Kelola Anggota Ekskul / Guru Wali
+  async function rbBukaKelolaAnggota(jenis, parentId) {
+    if (!isAdmin()) return;
+    await Promise.all([loadSiswaCache(false), loadKelasCache(false)]);
+    const meta = getPembinaanMeta(jenis);
+    const parents = jenis === 'ekskul' ? state.ekskulList : state.guruWaliList;
+    const allAnggota = jenis === 'ekskul' ? state.anggotaEkskulList : state.anggotaGuruWaliList;
+    const parent = parents.find(x => x.id === parentId);
+    if (!parent) return;
+
+    const namaParent = getParentName(jenis, parent);
+    const existing = allAnggota.filter(a => {
+      const lv = jenis === 'ekskul' ? str(a.namaEkskul || a.ekskul) : str(a.namaKelas || a.kelasWali || a.kelas);
+      return (a.parentId && a.parentId === parentId) || (lv && low(lv) === low(namaParent));
+    });
+
+    const selectedKeys = new Set();
+    existing.forEach(a => {
+      if (str(a.nisn)) selectedKeys.add('nisn:' + str(a.nisn));
+      if (str(a.nama || a.namaSiswa)) selectedKeys.add('nama:' + low(a.nama || a.namaSiswa));
+    });
+
+    state.kelolaAnggotaCtx = { jenis, parent, namaParent, existing, selectedSet: new Set() };
+    state.siswaList.forEach(s => {
+      if ((str(s.nisn) && selectedKeys.has('nisn:' + str(s.nisn))) || selectedKeys.has('nama:' + low(s.nama))) {
+        state.kelolaAnggotaCtx.selectedSet.add(s.id);
+      }
+    });
+
+    document.getElementById('rbModalKelolaAnggotaTitle').innerHTML = `<i class="fas fa-user-plus me-2"></i>Kelola Anggota: ${escHtml(namaParent)}`;
+    const selK = document.getElementById('rb-ka-filter-kelas');
+    selK.innerHTML = '<option value="">Semua Kelas (VII A – IX Z)</option>' +
+      state.kelasList.map(k => `<option value="${escHtml(str(k.nama || k.namaKelas))}">${escHtml(str(k.nama || k.namaKelas))}</option>`).join('');
+    document.getElementById('rb-ka-cari').value = '';
+
+    rbRenderTabelKelolaAnggota();
+    showModal('rbModalKelolaAnggota');
+  }
+
+  function rbRenderTabelKelolaAnggota() {
+    const ctx = state.kelolaAnggotaCtx;
+    if (!ctx) return;
+    const fk = str((document.getElementById('rb-ka-filter-kelas') || {}).value);
+    const q = low((document.getElementById('rb-ka-cari') || {}).value);
+
+    const list = state.siswaList.filter(s => {
+      if (fk && str(s.kelas).toUpperCase() !== fk.toUpperCase()) return false;
+      if (q && !low(s.nama).includes(q) && !low(s.nisn).includes(q)) return false;
+      return true;
+    });
+
+    const tb = document.getElementById('rb-ka-tbody');
+    tb.innerHTML = list.map(s => {
+      const checked = ctx.selectedSet.has(s.id) ? 'checked' : '';
+      const stMeta = getStatusSiswaMeta(s.status);
+      return `
+        <tr>
+          <td class="text-center"><input type="checkbox" class="rb-ka-chk" data-id="${escHtml(s.id)}" ${checked}></td>
+          <td class="fw-semibold">${escHtml(str(s.kelas))}</td>
+          <td class="fw-semibold">${escHtml(formatNamaSiswa(s.nama))}</td>
+          <td>${escHtml(str(s.nisn || s.nis || '-'))}</td>
+          <td class="text-center">${escHtml(str(s.jk).charAt(0).toUpperCase() || '-')}</td>
+          <td class="text-center"><span class="${stMeta.badgeClass}">${escHtml(stMeta.label)}</span></td>
+        </tr>
+      `;
+    }).join('') || `<tr><td colspan="6" class="text-center py-3 text-muted">Tidak ada siswa yang sesuai filter.</td></tr>`;
+
+    tb.querySelectorAll('.rb-ka-chk').forEach(chk => {
+      chk.addEventListener('change', function () {
+        const sid = this.getAttribute('data-id');
+        if (this.checked) ctx.selectedSet.add(sid);
+        else ctx.selectedSet.delete(sid);
+        rbUpdateCounterKelola();
+      });
+    });
+    rbUpdateCounterKelola();
+  }
+
+  function rbUpdateCounterKelola() {
+    const ctx = state.kelolaAnggotaCtx;
+    const el = document.getElementById('rb-ka-counter');
+    if (ctx && el) el.innerHTML = `<i class="fas fa-users"></i> ${ctx.selectedSet.size} dipilih`;
+  }
+
+  async function rbSimpanKelolaAnggota() {
+    const ctx = state.kelolaAnggotaCtx;
+    if (!ctx) return;
+    const meta = getPembinaanMeta(ctx.jenis);
+    const col = getCol(meta.colAnggota);
+    const btn = document.getElementById('rb-ka-btn-simpan');
+    if (btn) btn.disabled = true;
+    try {
+      const ops = [];
+      ctx.existing.forEach(oldDoc => {
+        ops.push({ type: 'delete', ref: col.doc(oldDoc.id) });
+      });
+      const guruNama = getParentGuru(ctx.parent);
+      state.siswaList.forEach(s => {
+        if (!ctx.selectedSet.has(s.id)) return;
+        const payload = {
+          parentId: ctx.parent.id,
+          siswaId: s.id,
+          nisn: str(s.nisn),
+          nis: str(s.nis),
+          nama: str(s.nama),
+          kelas: str(s.kelas),
+          jk: str(s.jk),
+          status: str(s.status),
+          guru: guruNama
+        };
+        if (ctx.jenis === 'ekskul') payload.namaEkskul = ctx.namaParent;
+        else payload.namaKelas = ctx.namaParent;
+        ops.push({ type: 'set', ref: col.doc(makeId('ang')), data: payload });
+      });
+      await commitOpsInChunks(ops);
+      hideModal('rbModalKelolaAnggota');
+      await rbMuatDataPembinaan(ctx.jenis);
+      notif('Berhasil', `Anggota "${ctx.namaParent}" berhasil diperbarui.`, 'success');
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // Lihat Anggota & Jurnal Catatan Ekskul / Guru Wali
+  async function rbLihatPembinaan(jenis, parentId) {
+    const meta = getPembinaanMeta(jenis);
+    const parents = jenis === 'ekskul' ? state.ekskulList : state.guruWaliList;
+    const allAnggota = jenis === 'ekskul' ? state.anggotaEkskulList : state.anggotaGuruWaliList;
+    const parent = parents.find(x => x.id === parentId);
+    if (!parent) return;
+
+    const namaParent = getParentName(jenis, parent);
+    const guru = getParentGuru(parent) || '-';
+    const nipGuru = state.guruNipMap[low(guru)] || str(parent.nipGuru || parent.nip);
+
+    const anggota = urutkanSiswaByKelasNama(allAnggota.filter(a => {
+      const lv = jenis === 'ekskul' ? str(a.namaEkskul || a.ekskul) : str(a.namaKelas || a.kelasWali || a.kelas);
+      return (a.parentId && a.parentId === parentId) || (lv && low(lv) === low(namaParent));
+    }));
+
+    document.getElementById('rbModalLihatPembinaanTitle').innerHTML = `<i class="${meta.icon} me-2"></i>${escHtml(namaParent)}`;
+    document.getElementById('rbModalLihatPembinaanBody').innerHTML = `<div class="text-center py-4"><i class="fas fa-spinner fa-spin me-2"></i>Memuat catatan siswa...</div>`;
+    showModal('rbModalLihatPembinaan');
+
+    let catatanAll = [];
+    try {
+      const docs = await getAllDocs(meta.colCatatan);
+      catatanAll = docs.filter(c => {
+        const pn = jenis === 'ekskul' ? str(c.namaEkskul || c.namaKelompok) : str(c.namaKelas || c.namaKelompok);
+        return (c.parentId && c.parentId === parentId) || (pn && low(pn) === low(namaParent));
+      });
+    } catch (_) {}
+
+    state.lihatPembinaanCtx = { jenis, meta, parent, namaParent, guru, nipGuru, anggota, catatanAll };
+    rbRenderBodyLihatPembinaan();
+  }
+
+  function rbRenderBodyLihatPembinaan() {
+    const ctx = state.lihatPembinaanCtx;
+    if (!ctx) return;
+    const { jenis, meta, namaParent, guru, nipGuru, anggota, catatanAll } = ctx;
+
+    const hitungCat = (s) => catatanAll.filter(c => cocokIdentitasSiswa(c, s)).length;
+
+    // Grid meta rapi sehingga label "Nama Kelompok / Kelas Wali :" TIDAK bertabrakan dengan isian
+    document.getElementById('rbModalLihatPembinaanBody').innerHTML = `
+      <div class="rb-meta-grid">
+        <div class="rb-meta-row">
+          <span class="rb-meta-label">${escHtml(meta.labelNama)}</span>
+          <span class="rb-meta-sep">:</span>
+          <span class="rb-meta-val">${escHtml(namaParent)}</span>
+        </div>
+        <div class="rb-meta-row">
+          <span class="rb-meta-label">${escHtml(meta.labelGuru)}</span>
+          <span class="rb-meta-sep">:</span>
+          <span class="rb-meta-val">${escHtml(guru)}${nipGuru ? ' (NIP: ' + escHtml(nipGuru) + ')' : ''}</span>
+        </div>
+        <div class="rb-meta-row">
+          <span class="rb-meta-label">Jumlah Anggota</span>
+          <span class="rb-meta-sep">:</span>
+          <span class="rb-meta-val"><span class="rb-count-pill"><i class="fas fa-users"></i> ${anggota.length} Siswa</span></span>
+        </div>
+        <div class="rb-meta-row">
+          <span class="rb-meta-label">Total Catatan</span>
+          <span class="rb-meta-sep">:</span>
+          <span class="rb-meta-val"><span class="rb-count-pill"><i class="fas fa-sticky-note"></i> ${catatanAll.length} Catatan</span></span>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="small text-muted">Klik <strong>Catatan</strong> pada siswa untuk menambah/melihat catatan multi-kategori.</div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="rbBukaModalUnduhJurnal('ALL')">
+            <i class="fas fa-download me-1"></i>Unduh Jurnal Catatan (Excel / PDF Landscape)
+          </button>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered table-hover rb-table mb-0">
+          <thead>
+            <tr>
+              <th class="text-center" style="width:50px;">No</th>
+              <th class="text-center" style="width:95px;">Kelas</th>
+              <th>Nama Siswa</th>
+              <th class="text-center" style="width:130px;">NISN</th>
+              <th class="text-center" style="width:125px;">Status</th>
+              <th class="text-center" style="width:120px;">Catatan</th>
+              <th class="text-center" style="width:140px;">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${anggota.length ? anggota.map((s, idx) => {
+              const stMeta = getStatusSiswaMeta(s.status);
+              const jmlCat = hitungCat(s);
+              return `
+                <tr>
+                  <td class="text-center">${idx + 1}</td>
+                  <td class="text-center fw-bold">${escHtml(str(s.kelas || '-'))}</td>
+                  <td class="fw-semibold">${escHtml(formatNamaSiswa(s.nama))}</td>
+                  <td class="text-center">${escHtml(str(s.nisn || s.nis || '-'))}</td>
+                  <td class="text-center"><span class="${stMeta.badgeClass}">${escHtml(stMeta.label)}</span></td>
+                  <td class="text-center"><span class="rb-count-pill">${jmlCat} Catatan</span></td>
+                  <td class="text-center">
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="rbBukaModalCatatanSiswa(${idx})">
+                      <i class="fas fa-edit me-1"></i>Catatan
+                    </button>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `<tr><td colspan="7" class="text-center py-4 text-muted">Belum ada anggota terdaftar.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ==========================================================================
+  // 10. MODAL CATATAN SISWA (MULTI-KATEGORI, CUSTOM, CRUD)
+  // ==========================================================================
+  async function rbBukaModalCatatanSiswa(idxAnggota) {
+    const ctx = state.lihatPembinaanCtx;
+    if (!ctx || !ctx.anggota[idxAnggota]) return;
+    await loadKategoriStore(false);
+    const siswa = ctx.anggota[idxAnggota];
+    const katKey = ctx.jenis === 'ekskul' ? 'ekskul' : 'wali';
+
+    state.catatanModalCtx = {
+      siswa,
+      idxAnggota,
+      katKey,
+      selectedKategori: new Set()
+    };
+
+    document.getElementById('rbModalCatatanTitle').innerHTML = `<i class="fas fa-clipboard-list me-2"></i>Catatan ${ctx.jenis === 'ekskul' ? 'Ekstrakurikuler' : 'Guru Wali'} — ${escHtml(formatNamaSiswa(siswa.nama))}`;
+    document.getElementById('rb-cat-info-siswa').innerHTML = `
+      <div class="rb-meta-row"><span class="rb-meta-label">Nama Siswa</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(formatNamaSiswa(siswa.nama))}</span></div>
+      <div class="rb-meta-row"><span class="rb-meta-label">Kelas / NISN</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(str(siswa.kelas || '-'))} / ${escHtml(str(siswa.nisn || siswa.nis || '-'))}</span></div>
+      <div class="rb-meta-row"><span class="rb-meta-label">${escHtml(ctx.meta.labelNama)}</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(ctx.namaParent)}</span></div>
+      <div class="rb-meta-row"><span class="rb-meta-label">${escHtml(ctx.meta.labelGuru)}</span><span class="rb-meta-sep">:</span><span class="rb-meta-val">${escHtml(ctx.guru)}</span></div>
+    `;
+
+    rbResetFormCatatan();
+    rbRenderKategoriChips();
+    rbRenderRiwayatCatatanSiswa();
+    showModal('rbModalCatatanSiswa');
+  }
+
+  function rbResetFormCatatan() {
+    document.getElementById('rb-cat-edit-id').value = '';
+    document.getElementById('rb-cat-tanggal').value = getTodayISO();
+    document.getElementById('rb-cat-isi').value = '';
+    document.getElementById('rb-cat-tindak').value = '';
+    document.getElementById('rb-cat-btn-batal-edit').classList.add('d-none');
+    document.getElementById('rb-cat-btn-submit').innerHTML = '<i class="fas fa-save me-1"></i>Simpan Catatan';
+    if (state.catatanModalCtx) state.catatanModalCtx.selectedKategori.clear();
+    rbRenderKategoriChips();
+  }
+
+  function rbRenderKategoriChips() {
+    const cctx = state.catatanModalCtx;
+    const wrap = document.getElementById('rb-cat-chips');
+    if (!cctx || !wrap) return;
+    const daftar = state.kategoriStore[cctx.katKey] || [];
+    wrap.innerHTML = daftar.map(k => {
+      const sel = cctx.selectedKategori.has(k) ? 'selected' : '';
+      return `<span class="rb-kat-chip ${sel}" onclick="rbToggleKategoriChip('${escJs(k)}')"><i class="fas ${sel ? 'fa-check-circle' : 'fa-tag'}"></i>${escHtml(k)}</span>`;
+    }).join('');
+  }
+
+  function rbToggleKategoriChip(kat) {
+    const cctx = state.catatanModalCtx;
+    if (!cctx) return;
+    if (cctx.selectedKategori.has(kat)) cctx.selectedKategori.delete(kat);
+    else cctx.selectedKategori.add(kat);
+    rbRenderKategoriChips();
+  }
+
+  function rbRenderRiwayatCatatanSiswa() {
+    const ctx = state.lihatPembinaanCtx;
+    const cctx = state.catatanModalCtx;
+    const wrap = document.getElementById('rb-cat-riwayat-list');
+    if (!ctx || !cctx || !wrap) return;
+
+    const list = ctx.catatanAll
+      .filter(c => cocokIdentitasSiswa(c, cctx.siswa))
+      .sort((a, b) => str(b.tanggal).localeCompare(str(a.tanggal)));
+
+    if (!list.length) {
+      wrap.innerHTML = `<div class="text-center text-muted py-4 border rounded-3">Belum ada catatan untuk siswa ini.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = list.map(c => {
+      const kats = parseKategoriList(c);
+      return `
+        <div class="rb-note-card">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <span class="fw-bold text-primary small"><i class="fas fa-calendar-day me-1"></i>${escHtml(formatTanggalIndo(c.tanggal))}</span>
+              <div class="mt-1">${kats.map(k => `<span class="rb-kat-badge">${escHtml(k)}</span>`).join('')}</div>
+            </div>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-warning" onclick="rbEditCatatan('${escJs(c.id)}')" title="Edit"><i class="fas fa-edit"></i></button>
+              <button type="button" class="btn btn-outline-danger" onclick="rbHapusCatatan('${escJs(c.id)}')" title="Hapus"><i class="fas fa-trash"></i></button>
+            </div>
+          </div>
+          <div class="small mb-1" style="white-space:pre-line;">${escHtml(str(c.catatan || c.isi))}</div>
+          ${str(c.tindakLanjut) ? `<div class="small text-muted mt-1"><strong>Tindak Lanjut:</strong> ${escHtml(str(c.tindakLanjut))}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function rbEditCatatan(id) {
+    const ctx = state.lihatPembinaanCtx;
+    const cctx = state.catatanModalCtx;
+    if (!ctx || !cctx) return;
+    const c = ctx.catatanAll.find(x => x.id === id);
+    if (!c) return;
+    document.getElementById('rb-cat-edit-id').value = c.id;
+    document.getElementById('rb-cat-tanggal').value = str(c.tanggal).slice(0, 10) || getTodayISO();
+    document.getElementById('rb-cat-isi').value = str(c.catatan || c.isi);
+    document.getElementById('rb-cat-tindak').value = str(c.tindakLanjut);
+    cctx.selectedKategori = new Set(parseKategoriList(c));
+    cctx.selectedKategori.forEach(k => {
+      if (!state.kategoriStore[cctx.katKey].includes(k)) state.kategoriStore[cctx.katKey].push(k);
+    });
+    rbRenderKategoriChips();
+    document.getElementById('rb-cat-btn-batal-edit').classList.remove('d-none');
+    document.getElementById('rb-cat-btn-submit').innerHTML = '<i class="fas fa-save me-1"></i>Perbarui Catatan';
+  }
+
+  async function rbHapusCatatan(id) {
+    const ctx = state.lihatPembinaanCtx;
+    if (!ctx) return;
+    if (!(await konfirmasi('Hapus Catatan?', 'Catatan ini akan dihapus permanen.'))) return;
+    try {
+      await getCol(ctx.meta.colCatatan).doc(id).delete();
+      ctx.catatanAll = ctx.catatanAll.filter(x => x.id !== id);
+      rbRenderRiwayatCatatanSiswa();
+      rbRenderBodyLihatPembinaan();
+    } catch (e) {
+      notif('Gagal', e.message, 'error');
+    }
+  }
+
+  // ==========================================================================
+  // 11. MODAL FILTER & EKSPOR JURNAL CATATAN (LANDSCAPE F4, KOP HAL 1,
+  //     HEADER KOLOM BERULANG HAL 2+, TTD HANYA AKHIR + STATUS KEPSEK)
+  // ==========================================================================
+  async function rbBukaModalUnduhJurnal(targetSiswaNisnOrAll) {
+    const ctx = state.lihatPembinaanCtx;
+    if (!ctx) return;
+    const { profil } = await getProfilDanNaskah(false);
+
+    document.getElementById('rbModalUnduhJurnalTitle').innerHTML =
+      `<i class="fas fa-download me-2"></i>Unduh ${escHtml(ctx.meta.judulJurnal)} (Landscape F4)`;
+
+    const selCak = document.getElementById('rb-uj-cakupan');
+    selCak.innerHTML = `<option value="ALL">Semua Siswa (${ctx.anggota.length} siswa)</option>` +
+      ctx.anggota.map((s, i) => `<option value="${i}" ${targetSiswaNisnOrAll === String(i) ? 'selected' : ''}>${escHtml(formatNamaSiswa(s.nama))} (${escHtml(str(s.kelas))})</option>`).join('');
+
+    document.getElementById('rb-uj-periode').value = 'semua';
+    rbRenderExtraPeriodeUnduh();
+    document.getElementById('rb-uj-kota').value = profil.kota || '';
+    document.getElementById('rb-uj-tgl-ttd').value = getTodayISO();
+    showModal('rbModalUnduhJurnal');
+  }
+
+  function rbRenderExtraPeriodeUnduh() {
+    const mode = (document.getElementById('rb-uj-periode') || {}).value || 'semua';
+    const box = document.getElementById('rb-uj-periode-extra');
+    if (!box) return;
+    const today = getTodayISO();
+    const yr = new Date().getFullYear();
+    const mo = new Date().getMonth() + 1;
+
+    if (mode === 'harian' || mode === 'mingguan') {
+      box.innerHTML = `
+        <label class="form-label fw-semibold small">${mode === 'harian' ? 'Pilih Tanggal' : 'Pilih Salah Satu Tanggal pada Minggu Tersebut'}</label>
+        <input type="date" class="form-control form-control-sm" id="rb-uj-tgl1" value="${today}">
+      `;
+    } else if (mode === 'bulanan') {
+      box.innerHTML = `
+        <div class="row g-2">
+          <div class="col-7">
+            <label class="form-label fw-semibold small">Bulan</label>
+            <select class="form-select form-select-sm" id="rb-uj-bulan">
+              ${BULAN_INDO.map((b, i) => `<option value="${i + 1}" ${i + 1 === mo ? 'selected' : ''}>${b}</option>`).join('')}
+            </select>
+          </div>
+          <div class="col-5">
+            <label class="form-label fw-semibold small">Tahun</label>
+            <input type="number" class="form-control form-control-sm" id="rb-uj-tahun" value="${yr}">
+          </div>
+        </div>
+      `;
+    } else if (mode === 'semester') {
+      box.innerHTML = `
+        <div class="row g-2">
+          <div class="col-7">
+            <label class="form-label fw-semibold small">Semester</label>
+            <select class="form-select form-select-sm" id="rb-uj-smt">
+              <option value="ganjil" ${mo >= 7 ? 'selected' : ''}>Ganjil (Juli – Desember)</option>
+              <option value="genap" ${mo < 7 ? 'selected' : ''}>Genap (Januari – Juni)</option>
+            </select>
+          </div>
+          <div class="col-5">
+            <label class="form-label fw-semibold small">Tahun</label>
+            <input type="number" class="form-control form-control-sm" id="rb-uj-tahun" value="${yr}">
+          </div>
+        </div>
+      `;
+    } else if (mode === 'rentang') {
+      box.innerHTML = `
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label fw-semibold small">Dari Tanggal</label>
+            <input type="date" class="form-control form-control-sm" id="rb-uj-tgl1" value="${today}">
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-semibold small">Sampai Tanggal</label>
+            <input type="date" class="form-control form-control-sm" id="rb-uj-tgl2" value="${today}">
+          </div>
+        </div>
+      `;
+    } else {
+      box.innerHTML = '';
+    }
+  }
+
+  function ambilFilterPeriode() {
+    const mode = (document.getElementById('rb-uj-periode') || {}).value || 'semua';
+    if (mode === 'semua') return { start: null, end: null, label: 'Semua Periode' };
+    if (mode === 'harian') {
+      const t = (document.getElementById('rb-uj-tgl1') || {}).value || getTodayISO();
+      return { start: t, end: t, label: `Harian (${formatTanggalIndo(t)})` };
+    }
+    if (mode === 'mingguan') {
+      const t = (document.getElementById('rb-uj-tgl1') || {}).value || getTodayISO();
+      const d = new Date(t + 'T00:00:00');
+      const day = d.getDay() || 7;
+      const mon = new Date(d); mon.setDate(d.getDate() - (day - 1));
+      const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+      const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+      return { start: iso(mon), end: iso(sun), label: `Mingguan (${formatTanggalIndo(mon)} s.d. ${formatTanggalIndo(sun)})` };
+    }
+    if (mode === 'bulanan') {
+      const b = parseInt((document.getElementById('rb-uj-bulan') || {}).value, 10) || 1;
+      const y = parseInt((document.getElementById('rb-uj-tahun') || {}).value, 10) || new Date().getFullYear();
+      const last = new Date(y, b, 0).getDate();
+      return {
+        start: `${y}-${String(b).padStart(2, '0')}-01`,
+        end: `${y}-${String(b).padStart(2, '0')}-${String(last).padStart(2, '0')}`,
+        label: `Bulan ${BULAN_INDO[b - 1]} ${y}`
+      };
+    }
+    if (mode === 'semester') {
+      const smt = (document.getElementById('rb-uj-smt') || {}).value || 'ganjil';
+      const y = parseInt((document.getElementById('rb-uj-tahun') || {}).value, 10) || new Date().getFullYear();
+      if (smt === 'ganjil') return { start: `${y}-07-01`, end: `${y}-12-31`, label: `Semester Ganjil ${y}` };
+      return { start: `${y}-01-01`, end: `${y}-06-30`, label: `Semester Genap ${y}` };
+    }
+    const t1 = (document.getElementById('rb-uj-tgl1') || {}).value || getTodayISO();
+    const t2 = (document.getElementById('rb-uj-tgl2') || {}).value || t1;
+    const s = t1 <= t2 ? t1 : t2;
+    const e = t1 <= t2 ? t2 : t1;
+    return { start: s, end: e, label: `${formatTanggalIndo(s)} s.d. ${formatTanggalIndo(e)}` };
+  }
+
+  async function prosesEksporJurnal(format, forcedIdxSiswa) {
+    const ctx = state.lihatPembinaanCtx;
+    if (!ctx) return;
+
+    const { profil, naskah } = await getProfilDanNaskah(false);
+    const logos = await siapkanKeduaLogo(naskah);
+
+    let siswaTarget = null;
+    let periode = { start: null, end: null, label: 'Semua Periode' };
+    let kotaTtd = profil.kota || '................';
+    let tglTtd = getTodayISO();
+
+    if (forcedIdxSiswa !== undefined && forcedIdxSiswa !== null) {
+      siswaTarget = ctx.anggota[forcedIdxSiswa] || null;
+    } else {
+      const cak = (document.getElementById('rb-uj-cakupan') || {}).value || 'ALL';
+      if (cak !== 'ALL') siswaTarget = ctx.anggota[parseInt(cak, 10)] || null;
+      periode = ambilFilterPeriode();
+      kotaTtd = str((document.getElementById('rb-uj-kota') || {}).value) || kotaTtd;
+      tglTtd = str((document.getElementById('rb-uj-tgl-ttd') || {}).value) || tglTtd;
+    }
+
+    let rows = ctx.catatanAll.slice();
+    if (siswaTarget) rows = rows.filter(c => cocokIdentitasSiswa(c, siswaTarget));
+    if (periode.start && periode.end) {
+      rows = rows.filter(c => {
+        const t = str(c.tanggal).slice(0, 10);
+        return t >= periode.start && t <= periode.end;
+      });
+    }
+    rows.sort((a, b) => str(a.tanggal).localeCompare(str(b.tanggal)));
+
+    if (!rows.length) {
+      notif('Catatan Kosong', 'Tidak ada data catatan pada cakupan dan periode yang dipilih.', 'warning');
+      return;
+    }
+
+    const fileSlug = `${ctx.jenis === 'ekskul' ? 'Jurnal_Ekskul' : 'Jurnal_Guru_Wali'}_${ctx.namaParent}`
+      .replace(/[^a-zA-Z0-9_-]/g, '_');
+
+    if (format === 'pdf') {
+      eksporJurnalPdfLandscapeF4({ ctx, profil, naskah, logos, rows, periode, siswaTarget, kotaTtd, tglTtd, fileSlug });
+    } else {
+      await eksporJurnalExcelLandscapeF4({ ctx, profil, naskah, logos, rows, periode, siswaTarget, kotaTtd, tglTtd, fileSlug });
+    }
+    hideModal('rbModalUnduhJurnal');
+  }
+
+  // ==========================================================================
+  // 12. GENERATOR KOP SURAT RESMI, PDF LANDSCAPE F4 & EXCELJS LANDSCAPE F4
+  // ==========================================================================
+  function gambarKopSuratPdf(doc, naskah, logos, opt) {
+    const n = naskah || {};
+    const pageW = opt.pageW;
+    const marginL = opt.marginL;
+    const marginR = opt.marginR;
+    const yKop = opt.marginT;
+    const tengahX = pageW / 2;
+    const maxTextW = pageW - marginL - marginR - 54;
+
+    if (logos && logos.pemda) {
+      let hP = 20, wP = hP * logos.pemda.ratio;
+      if (wP > 22) { wP = 22; hP = wP / logos.pemda.ratio; }
+      doc.addImage(logos.pemda.dataUrl, 'PNG', marginL + 2 + (22 - wP) / 2, yKop + (22 - hP) / 2, wP, hP);
+    }
+    if (logos && logos.sekolah) {
+      let hS = 20, wS = hS * logos.sekolah.ratio;
+      if (wS > 22) { wS = 22; hS = wS / logos.sekolah.ratio; }
+      doc.addImage(logos.sekolah.dataUrl, 'PNG', (pageW - marginR - 24) + (22 - wS) / 2, yKop + (22 - hS) / 2, wS, hS);
+    }
+
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(11);
+    doc.text(str(n.baris1), tengahX, yKop + 3.5, { align: 'center', maxWidth: maxTextW });
+    doc.text(str(n.baris2), tengahX, yKop + 7.8, { align: 'center', maxWidth: maxTextW });
+    doc.setFontSize(14);
+    doc.text(str(n.baris3), tengahX, yKop + 13.0, { align: 'center', maxWidth: maxTextW });
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(8.5);
+    doc.text(str(n.baris4), tengahX, yKop + 17.0, { align: 'center', maxWidth: maxTextW });
+    doc.text(str(n.baris5), tengahX, yKop + 20.2, { align: 'center', maxWidth: maxTextW });
+    doc.text(str(n.baris6), tengahX, yKop + 23.4, { align: 'center', maxWidth: maxTextW });
+
+    const yGaris = yKop + 25.5;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.75);
+    doc.line(marginL, yGaris, pageW - marginR, yGaris);
+    doc.setLineWidth(0.2);
+    doc.line(marginL, yGaris + 1.0, pageW - marginR, yGaris + 1.0);
+    return yGaris + 1.5;
+  }
+
+  function isiKopSuratExcelJS(wb, ws, naskah, logos, totalCols) {
+    const n = naskah || {};
+    const kopRows = [
+      { text: str(n.baris1), size: 11, bold: true, h: 15 },
+      { text: str(n.baris2), size: 11, bold: true, h: 15 },
+      { text: str(n.baris3), size: 14, bold: true, h: 19 },
+      { text: str(n.baris4), size: 8.5, bold: false, h: 12 },
+      { text: str(n.baris5), size: 8.5, bold: false, h: 12 },
+      { text: str(n.baris6), size: 8.5, bold: false, h: 13 }
+    ];
+
+    kopRows.forEach((k, i) => {
+      const r = i + 1;
+      ws.mergeCells(r, 1, r, totalCols);
+      const cell = ws.getCell(r, 1);
+      cell.value = k.text;
+      cell.font = { name: 'Times New Roman', size: k.size, bold: k.bold, color: { argb: 'FF000000' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      ws.getRow(r).height = k.h;
+    });
+
+    // Baris 7 sebagai garis ganda pemisah Kop Surat
+    ws.mergeCells(7, 1, 7, totalCols);
+    ws.getRow(7).height = 5;
+    for (let c = 1; c <= totalCols; c++) {
+      ws.getCell(7, c).border = {
+        top: { style: 'medium', color: { argb: 'FF000000' } },
+        bottom: { style: 'thin', color: { argb: 'FF000000' } }
+      };
+    }
+
+    // Pasang Logo Pemda (Kiri) & Logo Sekolah (Kanan) proporsional
+    try {
+      if (logos && logos.pemda && logos.pemda.base64) {
+        const imgIdP = wb.addImage({ base64: logos.pemda.base64, extension: 'png' });
+        const hPx = 74;
+        const wPx = Math.min(78, Math.round(hPx * (logos.pemda.ratio || 1)));
+        ws.addImage(imgIdP, {
+          tl: { col: 0.15, row: 0.15 },
+          ext: { width: wPx, height: hPx }
+        });
+      }
+      if (logos && logos.sekolah && logos.sekolah.base64) {
+        const imgIdS = wb.addImage({ base64: logos.sekolah.base64, extension: 'png' });
+        const hPx = 74;
+        const wPx = Math.min(78, Math.round(hPx * (logos.sekolah.ratio || 1)));
+        ws.addImage(imgIdS, {
+          tl: { col: Math.max(totalCols - 0.95, 0.5), row: 0.15 },
+          ext: { width: wPx, height: hPx }
+        });
+      }
+    } catch (_) {}
+  }
+
+  function eksporJurnalPdfLandscapeF4({ ctx, profil, naskah, logos, rows, periode, siswaTarget, kotaTtd, tglTtd, fileSlug }) {
+    if (!global.jspdf || !global.jspdf.jsPDF) {
+      notif('Library Belum Siap', 'Library jsPDF belum termuat.', 'error');
+      return;
+    }
+
+    // F4 Landscape: 330mm x 215mm
+    const doc = new global.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: [330, 215] });
+    const pageW = 330, pageH = 215;
+    const marginL = 12, marginR = 12, marginT = 10, marginB = 12;
+    const contentW = pageW - marginL - marginR; // 306 mm
+
+    // Kop Surat & Logo HANYA di halaman 1
+    const yAfterKop = gambarKopSuratPdf(doc, naskah, logos, { pageW, marginL, marginR, marginT });
+
+    // Judul Dokumen
+    doc.setFont('times', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
+    doc.text(ctx.meta.judulJurnal, pageW / 2, yAfterKop + 5.5, { align: 'center' });
+
+    // Blok Informasi 2 Kolom (Label tidak menabrak isian)
+    const yMeta = yAfterKop + 11;
+    const colKiriLabelX = marginL;
+    const colKiriSepX = marginL + 48;
+    const colKiriValX = marginL + 51;
+    const colKananLabelX = pageW / 2 + 10;
+    const colKananSepX = colKananLabelX + 36;
+    const colKananValX = colKananLabelX + 39;
+
+    doc.setFontSize(9.5);
+    const tulisMeta = (lx, sx, vx, y, label, val, maxW) => {
+      doc.setFont('times', 'bold');
+      doc.text(label, lx, y);
+      doc.text(':', sx, y);
+      doc.setFont('times', 'normal');
+      doc.text(str(val) || '-', vx, y, { maxWidth: maxW || 105 });
+    };
+
+    tulisMeta(colKiriLabelX, colKiriSepX, colKiriValX, yMeta, ctx.meta.labelNama, ctx.namaParent, 108);
+    tulisMeta(colKiriLabelX, colKiriSepX, colKiriValX, yMeta + 4.8, ctx.meta.labelGuru, ctx.guru, 108);
+    tulisMeta(
+      colKiriLabelX, colKiriSepX, colKiriValX, yMeta + 9.6,
+      'Cakupan Siswa',
+      siswaTarget ? `${formatNamaSiswa(siswaTarget.nama)} (${str(siswaTarget.kelas)})` : `Semua Anggota (${ctx.anggota.length} Siswa)`,
+      108
+    );
+
+    tulisMeta(colKananLabelX, colKananSepX, colKananValX, yMeta, 'Tahun Pelajaran', profil.tahunPelajaran, 100);
+    tulisMeta(colKananLabelX, colKananSepX, colKananValX, yMeta + 4.8, 'Periode Laporan', periode.label, 100);
+    tulisMeta(colKananLabelX, colKananSepX, colKananValX, yMeta + 9.6, 'Jumlah Catatan', `${rows.length} Catatan`, 100);
+
+    const bodyRows = rows.map((c, idx) => [
+      idx + 1,
+      formatTanggalIndo(c.tanggal),
+      formatNamaSiswa(c.nama || c.namaSiswa || '-'),
+      str(c.kelas || '-'),
+      parseKategoriList(c).join(', '),
+      str(c.catatan || c.isi || '-'),
+      str(c.tindakLanjut || '-')
+    ]);
+
+    // Halaman 2+ HANYA mengulang header kolom tabel (tanpa Kop Surat)
+    doc.autoTable({
+      startY: yMeta + 13.5,
+      margin: { left: marginL, right: marginR, top: 14, bottom: marginB },
+      tableWidth: contentW,
+      theme: 'grid',
+      showHead: 'everyPage',
+      head: [['No.', 'Tanggal', 'Nama Siswa', 'Kelas', 'Kategori', 'Isi Catatan / Perkembangan', 'Tindak Lanjut']],
+      body: bodyRows,
+      styles: {
+        font: 'times',
+        fontSize: 9,
+        textColor: [0, 0, 0],
+        lineColor: [0, 0, 0],
+        lineWidth: 0.15,
+        cellPadding: { top: 2, right: 2.2, bottom: 2, left: 2.2 },
+        valign: 'top',
+        overflow: 'linebreak'
+      },
+      headStyles: {
+        fillColor: [232, 238, 245],
+        textColor: [0, 0, 0],
+        fontStyle: 'bold',
+        fontSize: 9.2,
+        halign: 'center',
+        valign: 'middle',
+        minCellHeight: 8
+      },
+      columnStyles: {
+        0: { cellWidth: 11, halign: 'center' },
+        1: { cellWidth: 30, halign: 'center' },
+        2: { cellWidth: 48, halign: 'left' },
+        3: { cellWidth: 16, halign: 'center' },
+        4: { cellWidth: 45, halign: 'left' },
+        5: { cellWidth: 94, halign: 'left' },
+        6: { cellWidth: 62, halign: 'left' }
+      }
+    });
+
+    // Blok Tanda Tangan HANYA di akhir dokumen
+    let yTtd = (doc.lastAutoTable ? doc.lastAutoTable.finalY : yMeta + 20) + 10;
+    if (yTtd + 36 > pageH - marginB) {
+      doc.addPage();
+      yTtd = 20;
+    }
+
+    const xKiri = marginL + 18;
+    const xKanan = pageW - marginR - 86;
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+
+    doc.text('Mengetahui,', xKiri, yTtd);
+    doc.text(profil.labelKepalaSekolah, xKiri, yTtd + 5);
+    doc.text(`${kotaTtd}, ${formatTanggalIndo(tglTtd)}`, xKanan, yTtd);
+    doc.text(ctx.meta.labelTtdGuru, xKanan, yTtd + 5);
+
+    doc.setFont('times', 'bold');
+    doc.text(profil.namaKepalaSekolah || '__________________________', xKiri, yTtd + 24);
+    doc.text(ctx.guru || '__________________________', xKanan, yTtd + 24);
+
+    doc.setFont('times', 'normal');
+    doc.text(profil.nipKepalaSekolah ? `NIP. ${profil.nipKepalaSekolah}` : 'NIP. -', xKiri, yTtd + 29);
+    doc.text(ctx.nipGuru ? `NIP. ${ctx.nipGuru}` : 'NIP. -', xKanan, yTtd + 29);
+
+    doc.save(`${fileSlug}.pdf`);
+  }
+
+  async function eksporJurnalExcelLandscapeF4({ ctx, profil, naskah, logos, rows, periode, siswaTarget, kotaTtd, tglTtd, fileSlug }) {
+    if (typeof global.ExcelJS === 'undefined') {
+      notif('Library Belum Siap', 'Library ExcelJS belum dimuat.', 'error');
+      return;
+    }
+
+    const wb = new global.ExcelJS.Workbook();
+    const sheetName = (ctx.namaParent || 'Jurnal').replace(/[\\/?*[\]:]/g, '').slice(0, 30) || 'Jurnal';
+    const ws = wb.addWorksheet(sheetName, {
+      views: [{ showGridLines: true }],
+      pageSetup: {
+        paperSize: 14, // F4
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0, // Multi halaman vertikal diperbolehkan
+        horizontalCentered: true,
+        printTitlesRow: '14:14', // Halaman 2+ HANYA mengulang header tabel
+        margins: { left: 0.35, right: 0.35, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+      }
+    });
+
+    // Lebar kolom proporsional (No, Tanggal, Nama Siswa, Kelas, Kategori, Isi Catatan, Tindak Lanjut)
+    ws.columns = [
+      { width: 6 },   // A: No
+      { width: 17 },  // B: Tanggal
+      { width: 27 },  // C: Nama Siswa
+      { width: 10 },  // D: Kelas
+      { width: 24 },  // E: Kategori
+      { width: 44 },  // F: Isi Catatan
+      { width: 30 }   // G: Tindak Lanjut
+    ];
+
+    // Kop Surat & Logo HANYA di baris 1-7 (halaman 1)
+    isiKopSuratExcelJS(wb, ws, naskah, logos, 7);
+
+    ws.getRow(8).height = 6;
+    ws.mergeCells('A9:G9');
+    const cJudul = ws.getCell('A9');
+    cJudul.value = ctx.meta.judulJurnal;
+    cJudul.font = { name: 'Times New Roman', size: 12, bold: true };
+    cJudul.alignment = { horizontal: 'center', vertical: 'middle' };
+    ws.getRow(9).height = 20;
+
+    // Metadata Info (Baris 10-12)
+    const setMetaRow = (rowNum, leftLabel, leftVal, rightLabel, rightVal) => {
+      ws.mergeCells(rowNum, 1, rowNum, 4);
+      const cL = ws.getCell(rowNum, 1);
+      cL.value = `${leftLabel} : ${str(leftVal) || '-'}`;
+      cL.font = { name: 'Times New Roman', size: 10, bold: true };
+      cL.alignment = { horizontal: 'left', vertical: 'middle' };
+
+      ws.mergeCells(rowNum, 5, rowNum, 7);
+      const cR = ws.getCell(rowNum, 5);
+      cR.value = `${rightLabel} : ${str(rightVal) || '-'}`;
+      cR.font = { name: 'Times New Roman', size: 10, bold: true };
+      cR.alignment = { horizontal: 'right', vertical: 'middle' };
+      ws.getRow(rowNum).height = 16;
+    };
+
+    setMetaRow(10, ctx.meta.labelNama, ctx.namaParent, 'Tahun Pelajaran', profil.tahunPelajaran);
+    setMetaRow(11, ctx.meta.labelGuru, ctx.guru, 'Periode Laporan', periode.label);
+    setMetaRow(
+      12,
+      'Cakupan Siswa',
+      siswaTarget ? `${formatNamaSiswa(siswaTarget.nama)} (${str(siswaTarget.kelas)})` : `Semua Anggota (${ctx.anggota.length} Siswa)`,
+      'Total Catatan',
+      `${rows.length} Catatan`
+    );
+    ws.getRow(13).height = 6;
+
+    const borderThin = {
+      top: { style: 'thin', color: { argb: 'FF000000' } },
+      left: { style: 'thin', color: { argb: 'FF000000' } },
+      bottom: { style: 'thin', color: { argb: 'FF000000' } },
+      right: { style: 'thin', color: { argb: 'FF000000' } }
+    };
+
+    // Header Tabel pada Baris 14 (diulang otomatis di halaman 2+ lewat printTitlesRow)
+    const rHead = ws.getRow(14);
+    rHead.values = ['No.', 'Tanggal', 'Nama Siswa', 'Kelas', 'Kategori', 'Isi Catatan / Perkembangan', 'Tindak Lanjut'];
+    rHead.height = 24;
+    for (let c = 1; c <= 7; c++) {
+      const cell = rHead.getCell(c);
+      cell.font = { name: 'Times New Roman', size: 10, bold: true, color: { argb: 'FF000000' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EEF5' } };
+      cell.border = borderThin;
+    }
+
+    // Baris Data Catatan
+    rows.forEach((rec, idx) => {
+      const rNum = 15 + idx;
+      const r = ws.getRow(rNum);
+      const katText = parseKategoriList(rec).join(', ');
+      const isiText = str(rec.catatan || rec.isi || '-');
+      const tindakText = str(rec.tindakLanjut || '-');
+
+      r.values = [
+        idx + 1,
+        formatTanggalIndo(rec.tanggal),
+        formatNamaSiswa(rec.nama || rec.namaSiswa || '-'),
+        str(rec.kelas || '-'),
+        katText,
+        isiText,
+        tindakText
+      ];
+
+      // Hitung estimasi tinggi baris agar teks panjang tidak terpotong
+      const maxLines = Math.max(
+        1,
+        Math.ceil(katText.length / 22),
+        Math.ceil(isiText.length / 42),
+        Math.ceil(tindakText.length / 28),
+        (isiText.match(/\n/g) || []).length + 1
+      );
+      r.height = Math.max(20, Math.min(130, maxLines * 14.5));
+
+      for (let c = 1; c <= 7; c++) {
+        const cell = r.getCell(c);
+        cell.font = { name: 'Times New Roman', size: 9.5, color: { argb: 'FF000000' } };
+        cell.border = borderThin;
+        cell.alignment = {
+          horizontal: (c === 1 || c === 2 || c === 4) ? 'center' : 'left',
+          vertical: 'top',
+          wrapText: true
+        };
+      }
+    });
+
+    // Blok Tanda Tangan HANYA di akhir dokumen
+    const rTtd = 15 + rows.length + 2;
+    const setTtd = (rowNum, c1, c2, text, bold) => {
+      ws.mergeCells(rowNum, c1, rowNum, c2);
+      const cel = ws.getCell(rowNum, c1);
+      cel.value = text;
+      cel.font = { name: 'Times New Roman', size: 10, bold: !!bold };
+      cel.alignment = { horizontal: 'left', vertical: 'middle' };
+      ws.getRow(rowNum).height = 16;
+    };
+
+    setTtd(rTtd, 1, 3, 'Mengetahui,', false);
+    setTtd(rTtd + 1, 1, 3, profil.labelKepalaSekolah, false);
+    setTtd(rTtd + 5, 1, 3, profil.namaKepalaSekolah || '__________________________', true);
+    setTtd(rTtd + 6, 1, 3, profil.nipKepalaSekolah ? `NIP. ${profil.nipKepalaSekolah}` : 'NIP. -', false);
+
+    setTtd(rTtd, 6, 7, `${kotaTtd}, ${formatTanggalIndo(tglTtd)}`, false);
+    setTtd(rTtd + 1, 6, 7, ctx.meta.labelTtdGuru, false);
+    setTtd(rTtd + 5, 6, 7, ctx.guru || '__________________________', true);
+    setTtd(rTtd + 6, 6, 7, ctx.nipGuru ? `NIP. ${ctx.nipGuru}` : 'NIP. -', false);
+
+    const buf = await wb.xlsx.writeBuffer();
+    downloadBlob(
+      new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+      `${fileSlug}.xlsx`
+    );
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 300);
+  }
+
+  // ==========================================================================
+  // 13. EVENT HANDLER MODAL & KELOLA KATEGORI CUSTOM
+  // ==========================================================================
+  function bukaModalKelolaKategori() {
+    const cctx = state.catatanModalCtx;
+    if (!cctx) return;
+    renderIsiKelolaKategori();
+    showModal('rbModalKelolaKategori');
+  }
+
+  function renderIsiKelolaKategori() {
+    const cctx = state.catatanModalCtx;
+    const body = document.getElementById('rb-kelola-kat-body');
+    if (!cctx || !body) return;
+    const daftar = state.kategoriStore[cctx.katKey] || [];
+
+    body.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small text-muted">Daftar kategori aktif untuk ${cctx.katKey === 'ekskul' ? 'Ekstrakurikuler' : 'Guru Wali'}:</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rbResetKategoriDefault()"><i class="fas fa-undo me-1"></i>Reset Default</button>
+      </div>
+      <div class="list-group">
+        ${daftar.map((k, idx) => `
+          <div class="list-group-item d-flex justify-content-between align-items-center py-2">
+            <span class="fw-semibold small">${escHtml(k)}</span>
+            <button type="button" class="btn btn-outline-danger btn-sm" onclick="rbHapusKategoriItem(${idx})" title="Hapus Kategori"><i class="fas fa-trash"></i></button>
+          </div>
+        `).join('') || '<div class="text-center text-muted py-3">Belum ada kategori.</div>'}
+      </div>
+    `;
+  }
+
+  async function rbHapusKategoriItem(idx) {
+    const cctx = state.catatanModalCtx;
+    if (!cctx) return;
+    const daftar = state.kategoriStore[cctx.katKey] || [];
+    const removed = daftar.splice(idx, 1)[0];
+    if (removed) cctx.selectedKategori.delete(removed);
+    await saveKategoriStore();
+    renderIsiKelolaKategori();
+    rbRenderKategoriChips();
+  }
+
+  async function rbResetKategoriDefault() {
+    const cctx = state.catatanModalCtx;
+    if (!cctx) return;
+    state.kategoriStore[cctx.katKey] = DEFAULT_KATEGORI[cctx.katKey].slice();
+    await saveKategoriStore();
+    renderIsiKelolaKategori();
+    rbRenderKategoriChips();
+  }
+
+  function ikatEventModals() {
+    // 1. Form Simpan Kelas
+    const fKelas = document.getElementById('rbFormKelas');
+    if (fKelas) {
+      fKelas.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin()) return;
+        const id = str(document.getElementById('rb-k-id').value);
+        const tingkat = str(document.getElementById('rb-k-tingkat').value);
+        const nama = str(document.getElementById('rb-k-nama').value);
+        const selWali = document.getElementById('rb-k-wali');
+        const wali = str(selWali.value);
+        const opt = selWali.options[selWali.selectedIndex];
+        const nipWali = opt ? str(opt.getAttribute('data-nip')) : (state.guruNipMap[low(wali)] || '');
+
+        if (!nama) return;
+        try {
+          const payload = {
+            tingkat,
+            nama,
+            namaKelas: nama,
+            wali,
+            waliKelas: wali,
+            nipWali,
+            updatedAt: new Date().toISOString()
+          };
+          const docId = id || makeId('kls');
+          await getCol('kelas').doc(docId).set(payload, { merge: true });
+          hideModal('rbModalKelas');
+          await loadKelasCache(true);
+          rbRenderTabelKelas();
+          notif('Berhasil', `Data kelas "${nama}" berhasil disimpan.`, 'success');
+        } catch (err) {
+          notif('Gagal', err.message, 'error');
+        }
+      });
+    }
+
+    // 2. Form Simpan Mapel (+ Singkatan Mapel)
+    const fMapel = document.getElementById('rbFormMapel');
+    if (fMapel) {
+      fMapel.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin()) return;
+        const id = str(document.getElementById('rb-m-id').value);
+        const nama = str(document.getElementById('rb-m-nama').value);
+        const singkatan = str(document.getElementById('rb-m-singkatan').value).toUpperCase();
+        const kelompok = str(document.getElementById('rb-m-kelompok').value);
+        if (!nama || !singkatan) return;
+
+        try {
+          const payload = {
+            nama,
+            namaMapel: nama,
+            singkatan,
+            kodeMapel: singkatan,
+            kelompok,
+            updatedAt: new Date().toISOString()
+          };
+          const docId = id || makeId('mpl');
+          await getCol('mapel').doc(docId).set(payload, { merge: true });
+          hideModal('rbModalMapel');
+          await loadMapelCache(true);
+          rbRenderTabelMapel();
+          notif('Berhasil', `Mata pelajaran "${nama}" (${singkatan}) berhasil disimpan.`, 'success');
+        } catch (err) {
+          notif('Gagal', err.message, 'error');
+        }
+      });
+    }
+
+    // 3. Form Simpan Plotting Pembelajaran
+    const fPlot = document.getElementById('rbFormPlotting');
+    if (fPlot) {
+      fPlot.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin()) return;
+        const id = str(document.getElementById('rb-p-id').value);
+        const kelas = str(document.getElementById('rb-p-kelas').value);
+        const selM = document.getElementById('rb-p-mapel');
+        const mapel = str(selM.value);
+        const optM = selM.options[selM.selectedIndex];
+        const singkatanMapel = optM ? str(optM.getAttribute('data-singkatan')) : '';
+        const selG = document.getElementById('rb-p-guru');
+        const guru = str(selG.value);
+        const optG = selG.options[selG.selectedIndex];
+        const nipGuru = optG ? str(optG.getAttribute('data-nip')) : (state.guruNipMap[low(guru)] || '');
+        const jp = str(document.getElementById('rb-p-jp').value);
+
+        if (!kelas || !mapel || !guru) return;
+        try {
+          const payload = {
+            kelas,
+            namaKelas: kelas,
+            mapel,
+            namaMapel: mapel,
+            singkatanMapel,
+            guru,
+            namaGuru: guru,
+            nipGuru,
+            jp,
+            updatedAt: new Date().toISOString()
+          };
+          const docId = id || makeId('pl');
+          await getCol('pembelajaran').doc(docId).set(payload, { merge: true });
+          hideModal('rbModalPlotting');
+          state.pembelajaranTabAktif = kelas;
+          state.pembelajaranList = await getAllDocs('pembelajaran');
+          rbRenderPembelajaranTabs();
+          rbRenderPembelajaranTabel();
+          notif('Berhasil', `Plotting ${mapel} kelas ${kelas} berhasil disimpan.`, 'success');
+        } catch (err) {
+          notif('Gagal', err.message, 'error');
+        }
+      });
+    }
+
+    // 4. Form Simpan Ekskul / Guru Wali
+    const fPb = document.getElementById('rbFormPembinaan');
+    if (fPb) {
+      fPb.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!isAdmin()) return;
+        const jenis = str(document.getElementById('rb-pb-jenis').value);
+        const id = str(document.getElementById('rb-pb-id').value);
+        const namaVal = str(document.getElementById('rb-pb-nama').value);
+        const selG = document.getElementById('rb-pb-guru');
+        const guru = str(selG.value);
+        const optG = selG.options[selG.selectedIndex];
+        const nipGuru = optG ? str(optG.getAttribute('data-nip')) : (state.guruNipMap[low(guru)] || '');
+        const meta = getPembinaanMeta(jenis);
+
+        if (!namaVal || !guru) return;
+        try {
+          const payload = {
+            guru,
+            namaGuru: guru,
+            nipGuru,
+            updatedAt: new Date().toISOString()
+          };
+          if (jenis === 'ekskul') {
+            payload.nama = namaVal;
+            payload.namaEkskul = namaVal;
+            payload.pembina = guru;
+          } else {
+            payload.kelas = namaVal;
+            payload.namaKelas = namaVal;
+            payload.nama = namaVal;
+            payload.wali = guru;
+          }
+          const docId = id || makeId(jenis === 'ekskul' ? 'eks' : 'gw');
+          await getCol(meta.colParent).doc(docId).set(payload, { merge: true });
+          hideModal('rbModalPembinaan');
+          await rbMuatDataPembinaan(jenis);
+          notif('Berhasil', `Data "${namaVal}" berhasil disimpan.`, 'success');
+        } catch (err) {
+          notif('Gagal', err.message, 'error');
+        }
+      });
+    }
+
+    // 5. Filter & Simpan Kelola Anggota
+    const kaFilterK = document.getElementById('rb-ka-filter-kelas');
+    const kaCari = document.getElementById('rb-ka-cari');
+    const kaCheckAll = document.getElementById('rb-ka-check-all');
+    const kaBtnSimpan = document.getElementById('rb-ka-btn-simpan');
+
+    if (kaFilterK) kaFilterK.addEventListener('change', rbRenderTabelKelolaAnggota);
+    if (kaCari) kaCari.addEventListener('input', rbRenderTabelKelolaAnggota);
+    if (kaCheckAll) {
+      kaCheckAll.addEventListener('change', function () {
+        const ctx = state.kelolaAnggotaCtx;
+        if (!ctx) return;
+        document.querySelectorAll('#rb-ka-tbody .rb-ka-chk').forEach(chk => {
+          chk.checked = this.checked;
+          const sid = chk.getAttribute('data-id');
+          if (this.checked) ctx.selectedSet.add(sid);
+          else ctx.selectedSet.delete(sid);
+        });
+        rbUpdateCounterKelola();
+      });
+    }
+    if (kaBtnSimpan) kaBtnSimpan.addEventListener('click', rbSimpanKelolaAnggota);
+
+    // 6. Form Catatan Siswa (Multi-Kategori + Custom + Edit)
+    const fCat = document.getElementById('rbFormCatatan');
+    if (fCat) {
+      fCat.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const ctx = state.lihatPembinaanCtx;
+        const cctx = state.catatanModalCtx;
+        if (!ctx || !cctx) return;
+
+        const editId = str(document.getElementById('rb-cat-edit-id').value);
+        const tanggal = str(document.getElementById('rb-cat-tanggal').value) || getTodayISO();
+        const isi = str(document.getElementById('rb-cat-isi').value);
+        const tindakLanjut = str(document.getElementById('rb-cat-tindak').value);
+        const kategoriList = Array.from(cctx.selectedKategori);
+        if (!kategoriList.length) kategoriList.push('Umum');
+        if (!isi) return;
+
+        const payload = {
+          parentId: ctx.parent.id,
+          namaKelompok: ctx.namaParent,
+          siswaId: str(cctx.siswa.siswaId || cctx.siswa.id),
+          nisn: str(cctx.siswa.nisn),
+          nis: str(cctx.siswa.nis),
+          nama: str(cctx.siswa.nama),
+          namaSiswa: str(cctx.siswa.nama),
+          kelas: str(cctx.siswa.kelas),
+          guru: ctx.guru,
+          nipGuru: ctx.nipGuru,
+          tanggal,
+          kategoriList,
+          kategori: kategoriList.join(', '),
+          catatan: isi,
+          isi,
+          tindakLanjut,
+          updatedAt: new Date().toISOString()
+        };
+        if (ctx.jenis === 'ekskul') payload.namaEkskul = ctx.namaParent;
+        else payload.namaKelas = ctx.namaParent;
+
+        try {
+          const docId = editId || makeId('cat');
+          await getCol(ctx.meta.colCatatan).doc(docId).set(payload, { merge: true });
+          const savedRec = Object.assign({ id: docId }, payload);
+          const idxOld = ctx.catatanAll.findIndex(x => x.id === docId);
+          if (idxOld >= 0) ctx.catatanAll[idxOld] = savedRec;
+          else ctx.catatanAll.push(savedRec);
+
+          rbResetFormCatatan();
+          rbRenderRiwayatCatatanSiswa();
+          rbRenderBodyLihatPembinaan();
+          notif('Tersimpan', 'Catatan siswa berhasil disimpan.', 'success');
+        } catch (err) {
+          notif('Gagal', err.message, 'error');
+        }
+      });
+    }
+
+    const btnBatalEdit = document.getElementById('rb-cat-btn-batal-edit');
+    if (btnBatalEdit) btnBatalEdit.addEventListener('click', rbResetFormCatatan);
+
+    const btnAddKat = document.getElementById('rb-cat-btn-add-kat');
+    if (btnAddKat) {
+      btnAddKat.addEventListener('click', async () => {
+        const cctx = state.catatanModalCtx;
+        const inp = document.getElementById('rb-cat-custom-input');
+        if (!cctx || !inp) return;
+        const baru = str(inp.value);
+        if (!baru) return;
+        const daftar = state.kategoriStore[cctx.katKey];
+        if (!daftar.some(k => low(k) === low(baru))) {
+          daftar.push(baru);
+          await saveKategoriStore();
+        }
+        cctx.selectedKategori.add(baru);
+        inp.value = '';
+        rbRenderKategoriChips();
+      });
+    }
+
+    const btnKelolaKat = document.getElementById('rb-cat-btn-kelola-kat');
+    if (btnKelolaKat) btnKelolaKat.addEventListener('click', bukaModalKelolaKategori);
+
+    const btnUnduhExcelSiswa = document.getElementById('rb-cat-unduh-excel-siswa');
+    if (btnUnduhExcelSiswa) {
+      btnUnduhExcelSiswa.addEventListener('click', () => {
+        if (state.catatanModalCtx) prosesEksporJurnal('excel', state.catatanModalCtx.idxAnggota);
+      });
+    }
+
+    const btnUnduhPdfSiswa = document.getElementById('rb-cat-unduh-pdf-siswa');
+    if (btnUnduhPdfSiswa) {
+      btnUnduhPdfSiswa.addEventListener('click', () => {
+        if (state.catatanModalCtx) prosesEksporJurnal('pdf', state.catatanModalCtx.idxAnggota);
+      });
+    }
+
+    // 7. Modal Unduh Jurnal (Periode + Ekspor)
+    const selPeriode = document.getElementById('rb-uj-periode');
+    if (selPeriode) selPeriode.addEventListener('change', rbRenderExtraPeriodeUnduh);
+
+    const btnUjExcel = document.getElementById('rb-uj-btn-excel');
+    if (btnUjExcel) btnUjExcel.addEventListener('click', () => prosesEksporJurnal('excel'));
+
+    const btnUjPdf = document.getElementById('rb-uj-btn-pdf');
+    if (btnUjPdf) btnUjPdf.addEventListener('click', () => prosesEksporJurnal('pdf'));
+  }
+
+  // ==========================================================================
+  // 14. HAK AKSES DINAMIS HALAMAN GURU (GURU WALI & PEMBINA EKSKUL)
+  // ==========================================================================
+  function aturVisibilitasMenuByTarget(targets, visible) {
+    const selectors = targets.map(t =>
+      `[onclick*="'${t}'"], [onclick*='"${t}"'], [data-page="${t}"], [href="#${t}"], #nav-${t}, #menu-item-${t}`
+    ).join(', ');
+    if (!selectors) return;
+
+    const containers = [
+      document.getElementById('menu-guru'),
+      document.getElementById('menu-wali'),
+      document.getElementById('mobile-menu-container')
+    ].filter(Boolean);
+
+    containers.forEach(box => {
+      box.querySelectorAll(selectors).forEach(el => {
+        const wrapper = el.closest('li, .nav-item, .mobile-menu-item, .col, .col-4, .col-6') || el;
+        wrapper.style.display = visible ? '' : 'none';
+      });
+    });
+  }
+
+  async function sinkronMenuGuru() {
+    if (!isGuruRole() || isAdmin()) return;
+    const u = getCurrentUser();
+    if (!u || !getDB()) return;
+
+    try {
+      const [ekskulDocs, waliDocs] = await Promise.all([
+        getAllDocs('ekskul'),
+        getAllDocs('guru_wali')
+      ]);
+      state.ekskulList = ekskulDocs;
+      state.guruWaliList = waliDocs;
+
+      const isPembinaEkskul = ekskulDocs.some(item =>
+        cocokIdentitasGuru(getParentGuru(item), item.nipGuru || item.nip, u)
+      );
+      const isGuruWali = waliDocs.some(item =>
+        cocokIdentitasGuru(getParentGuru(item), item.nipGuru || item.nip, u)
+      );
+
+      state.guruTugasVerified = { isPembinaEkskul, isGuruWali };
+
+      // Data Ekskul hanya tampil bagi Pembina Ekskul; Data Guru Wali hanya tampil bagi Guru Wali
+      aturVisibilitasMenuByTarget(['ekskul', 'page-ekskul', 'loadDataEkskul'], isPembinaEkskul);
+      aturVisibilitasMenuByTarget(['guru-wali', 'page-guru-wali', 'loadDataGuruWali'], isGuruWali);
+    } catch (_) {}
+  }
+
+  // ==========================================================================
+  // 15. HALAMAN SISWA: MENU DINAMIS & TAMPILAN CATATAN WALI & EKSTRAKURIKULER
+  // ==========================================================================
+  function pastikanContainerHalamanSiswa(pageId) {
+    let page = document.getElementById(pageId);
+    if (page) return page;
+    const refPage = document.getElementById('page-kelas') ||
+      document.querySelector('.page-section, .content-section, [id^="page-"]');
+    const parent = (refPage && refPage.parentElement) || document.querySelector('main, .main-content') || document.body;
+
+    page = document.createElement('div');
+    page.id = pageId;
+    page.className = refPage ? refPage.className : 'page-section';
+    page.style.display = 'none';
+    parent.appendChild(page);
+    return page;
+  }
+
+  function rbBukaHalamanSiswaCatatan(jenis) {
+    const targetId = jenis === 'ekskul' ? 'page-catatan-ekskul-siswa' : 'page-catatan-wali-siswa';
+    pastikanContainerHalamanSiswa(targetId);
+
+    // Sembunyikan halaman lain agar sinkron dengan navigasi SPA SI IPIN
+    document.querySelectorAll('[id^="page-"]').forEach(el => {
+      if (el.id !== targetId) {
+        el.style.display = 'none';
+        el.classList.remove('active');
+      }
+    });
+
+    const target = document.getElementById(targetId);
+    if (target) {
+      target.style.display = 'block';
+      target.classList.add('active');
+    }
+
+    // Highlight sidebar aktif
+    document.querySelectorAll('#menu-siswa .nav-link, #menu-siswa a').forEach(a => a.classList.remove('active'));
+    const activeLink = document.getElementById(jenis === 'ekskul' ? 'rb-nav-siswa-ekskul' : 'rb-nav-siswa-wali');
+    if (activeLink) activeLink.classList.add('active');
+
+    if (jenis === 'ekskul') loadCatatanEkskulSiswa();
+    else loadCatatanWaliSiswa();
+  }
+
+  async function sinkronMenuSiswa() {
+    if (!isSiswaRole()) return;
+    const u = getCurrentUser();
+    if (!u || !getDB()) return;
+
+    try {
+      const [angWali, angEkskul] = await Promise.all([
+        getAllDocs('anggota_guru_wali'),
+        getAllDocs('anggota_ekskul')
+      ]);
+
+      const waliKu = angWali.filter(a => cocokIdentitasSiswa(a, u));
+      const ekskulKu = angEkskul.filter(a => cocokIdentitasSiswa(a, u));
+      state.siswaMembership = { waliKu, ekskulKu };
+
+      const menuDesktop = document.getElementById('menu-siswa');
+      const menuMobile = document.getElementById('mobile-menu-container');
+
+      // Bersihkan menu dinamis lama agar tidak duplikat
+      ['rb-nav-siswa-wali-wrap', 'rb-nav-siswa-ekskul-wrap', 'rb-mob-siswa-wali', 'rb-mob-siswa-ekskul'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+      });
+
+      const itemsToInject = [];
+      if (waliKu.length > 0) {
+        itemsToInject.push({
+          jenis: 'wali',
+          deskWrapId: 'rb-nav-siswa-wali-wrap',
+          deskLinkId: 'rb-nav-siswa-wali',
+          mobId: 'rb-mob-siswa-wali',
+          label: 'Catatan Wali',
+          icon: 'fas fa-user-tie',
+          color: '#0284c7'
+        });
+      }
+      if (ekskulKu.length > 0) {
+        itemsToInject.push({
+          jenis: 'ekskul',
+          deskWrapId: 'rb-nav-siswa-ekskul-wrap',
+          deskLinkId: 'rb-nav-siswa-ekskul',
+          mobId: 'rb-mob-siswa-ekskul',
+          label: 'Catatan Ekstrakurikuler',
+          icon: 'fas fa-running',
+          color: '#16a34a'
+        });
+      }
+
+      // Injeksi ke Sidebar Desktop (#menu-siswa)
+      if (menuDesktop && itemsToInject.length) {
+        itemsToInject.forEach(it => {
+          const isUl = menuDesktop.tagName === 'UL' || !!menuDesktop.querySelector('li');
+          const el = document.createElement(isUl ? 'li' : 'div');
+          el.id = it.deskWrapId;
+          el.className = isUl ? 'nav-item' : '';
+          el.innerHTML = `
+            <a href="javascript:void(0)" id="${it.deskLinkId}" class="nav-link d-flex align-items-center gap-2" onclick="rbBukaHalamanSiswaCatatan('${it.jenis}')">
+              <i class="${it.icon}" style="width:20px;text-align:center;"></i>
+              <span>${it.label}</span>
+            </a>
+          `;
+          menuDesktop.appendChild(el);
+        });
+      }
+
+      // Injeksi ke Grid Mobile (#mobile-menu-container)
+      if (menuMobile && itemsToInject.length) {
+        itemsToInject.forEach(it => {
+          const card = document.createElement('div');
+          card.id = it.mobId;
+          card.className = 'col-4 col-sm-3 mb-2';
+          card.innerHTML = `
+            <a href="javascript:void(0)" class="d-flex flex-column align-items-center justify-content-center text-decoration-none p-2 rounded-3 border bg-white shadow-sm h-100 text-center" onclick="rbBukaHalamanSiswaCatatan('${it.jenis}')">
+              <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-1" style="width:42px;height:42px;background:${it.color}1a;color:${it.color};font-size:1.1rem;">
+                <i class="${it.icon}"></i>
+              </div>
+              <span class="small fw-semibold text-dark" style="font-size:0.74rem;line-height:1.15;">${it.label}</span>
+            </a>
+          `;
+          menuMobile.appendChild(card);
+        });
+      }
+    } catch (_) {}
+  }
+
+  async function renderHalamanCatatanSiswa(jenis) {
+    const isEkskul = jenis === 'ekskul';
+    const pageId = isEkskul ? 'page-catatan-ekskul-siswa' : 'page-catatan-wali-siswa';
+    const page = pastikanContainerHalamanSiswa(pageId);
+    const u = getCurrentUser();
+
+    page.innerHTML = `
+      <div class="rb-hero">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <div class="rb-hero-icon"><i class="${isEkskul ? 'fas fa-running' : 'fas fa-user-tie'}"></i></div>
+            <div>
+              <h4 class="mb-0 fw-bold">${isEkskul ? 'Catatan Ekstrakurikuler Saya' : 'Catatan Guru Wali Saya'}</h4>
+              <div class="rb-hero-sub">Riwayat bimbingan, apresiasi, dan tindak lanjut untuk ${escHtml(formatNamaSiswa((u && u.nama) || 'Siswa'))}</div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-outline-light btn-sm fw-semibold rounded-pill px-3" onclick="${isEkskul ? 'loadCatatanEkskulSiswa()' : 'loadCatatanWaliSiswa()'}">
+            <i class="fas fa-sync-alt me-1"></i>Muat Ulang
+          </button>
+        </div>
+      </div>
+      <div class="rb-card">
+        <div class="rb-card-body" id="${pageId}-body">
+          <div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>Memuat catatan...</div>
+        </div>
+      </div>
+    `;
+    sinkronKelasTemaRombel();
+
+    try {
+      const colAnggota = isEkskul ? 'anggota_ekskul' : 'anggota_guru_wali';
+      const colCatatan = isEkskul ? 'catatan_ekskul' : 'catatan_guru_wali';
+      const [allAnggota, allCatatan] = await Promise.all([
+        getAllDocs(colAnggota),
+        getAllDocs(colCatatan)
+      ]);
+
+      const membership = allAnggota.filter(a => cocokIdentitasSiswa(a, u));
+      const catatanKu = allCatatan
+        .filter(c => cocokIdentitasSiswa(c, u))
+        .sort((a, b) => str(b.tanggal).localeCompare(str(a.tanggal)));
+
+      const kelompokList = [];
+      const seen = new Set();
+      membership.forEach(m => {
+        const namaK = isEkskul ? str(m.namaEkskul || m.ekskul) : str(m.namaKelas || m.kelasWali || m.kelas);
+        if (namaK && !seen.has(low(namaK))) {
+          seen.add(low(namaK));
+          kelompokList.push({ nama: namaK, guru: str(m.guru || '-') });
+        }
+      });
+      catatanKu.forEach(c => {
+        const namaK = isEkskul ? str(c.namaEkskul || c.namaKelompok) : str(c.namaKelas || c.namaKelompok);
+        if (namaK && !seen.has(low(namaK))) {
+          seen.add(low(namaK));
+          kelompokList.push({ nama: namaK, guru: str(c.guru || '-') });
+        }
+      });
+
+      state[`siswaCatatanCache_${jenis}`] = { kelompokList, catatanKu, tabAktif: 'SEMUA' };
+      rbRenderKontenCatatanSiswa(jenis);
+    } catch (e) {
+      const body = document.getElementById(`${pageId}-body`);
+      if (body) body.innerHTML = `<div class="alert alert-danger mb-0">Gagal memuat catatan: ${escHtml(e.message)}</div>`;
+    }
+  }
+
+  function rbPilihTabCatatanSiswa(jenis, tabVal) {
+    const cache = state[`siswaCatatanCache_${jenis}`];
+    if (!cache) return;
+    cache.tabAktif = tabVal;
+    rbRenderKontenCatatanSiswa(jenis);
+  }
+
+  function rbRenderKontenCatatanSiswa(jenis) {
+    const isEkskul = jenis === 'ekskul';
+    const pageId = isEkskul ? 'page-catatan-ekskul-siswa' : 'page-catatan-wali-siswa';
+    const body = document.getElementById(`${pageId}-body`);
+    const cache = state[`siswaCatatanCache_${jenis}`];
+    if (!body || !cache) return;
+
+    const { kelompokList, catatanKu, tabAktif } = cache;
+    const filtered = catatanKu.filter(c => {
+      if (tabAktif === 'SEMUA') return true;
+      const nk = isEkskul ? str(c.namaEkskul || c.namaKelompok) : str(c.namaKelas || c.namaKelompok);
+      return low(nk) === low(tabAktif);
+    });
+
+    let tabsHtml = '';
+    if (kelompokList.length > 1) {
+      tabsHtml = `
+        <div class="d-flex flex-wrap rb-tabs-wrap mb-3">
+          <button type="button" class="rb-tab-btn ${tabAktif === 'SEMUA' ? 'active' : ''}" onclick="rbPilihTabCatatanSiswa('${jenis}', 'SEMUA')">Semua (${catatanKu.length})</button>
+          ${kelompokList.map(k => `
+            <button type="button" class="rb-tab-btn ${low(tabAktif) === low(k.nama) ? 'active' : ''}" onclick="rbPilihTabCatatanSiswa('${jenis}', '${escJs(k.nama)}')">${escHtml(k.nama)}</button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    const infoHtml = kelompokList.length ? `
+      <div class="rb-meta-grid">
+        ${kelompokList.map(k => `
+          <div class="rb-meta-row">
+            <span class="rb-meta-label">${isEkskul ? 'Ekstrakurikuler' : 'Kelompok / Kelas Wali'}</span>
+            <span class="rb-meta-sep">:</span>
+            <span class="rb-meta-val">${escHtml(k.nama)} <span class="text-muted fw-normal">(${isEkskul ? 'Pembina' : 'Guru Wali'}: ${escHtml(k.guru)})</span></span>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    const cardsHtml = filtered.length ? filtered.map(c => {
+      const kats = parseKategoriList(c);
+      const nk = isEkskul ? str(c.namaEkskul || c.namaKelompok) : str(c.namaKelas || c.namaKelompok);
+      return `
+        <div class="rb-note-card">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="fw-bold text-primary small">
+              <i class="fas fa-calendar-alt me-1"></i>${escHtml(formatTanggalIndo(c.tanggal))}
+              ${nk ? `<span class="ms-2 badge bg-secondary-subtle text-dark border">${escHtml(nk)}</span>` : ''}
+            </div>
+            <div class="small text-muted"><i class="fas fa-user-check me-1"></i>${escHtml(str(c.guru || '-'))}</div>
+          </div>
+          <div class="mb-2">${kats.map(k => `<span class="rb-kat-badge">${escHtml(k)}</span>`).join('')}</div>
+          <div class="small mb-1" style="white-space:pre-line;">${escHtml(str(c.catatan || c.isi || '-'))}</div>
+          ${str(c.tindakLanjut) ? `<div class="small text-muted mt-2 pt-2 border-top"><strong>Tindak Lanjut:</strong> ${escHtml(str(c.tindakLanjut))}</div>` : ''}
+        </div>
+      `;
+    }).join('') : `
+      <div class="text-center text-muted py-5 border rounded-3">
+        <i class="fas fa-clipboard-check fa-2x mb-2 opacity-50"></i>
+        <div class="fw-semibold">Belum ada catatan ${isEkskul ? 'ekstrakurikuler' : 'guru wali'} untuk Anda.</div>
+      </div>
+    `;
+
+    body.innerHTML = `${infoHtml}${tabsHtml}${cardsHtml}`;
+  }
+
+  function loadCatatanWaliSiswa() {
+    return renderHalamanCatatanSiswa('wali');
+  }
+
+  function loadCatatanEkskulSiswa() {
+    return renderHalamanCatatanSiswa('ekskul');
+  }
+
+  function loadDataEkskul() {
+    return rbMuatDataPembinaan('ekskul');
+  }
+
+  function loadDataGuruWali() {
+    return rbMuatDataPembinaan('wali');
+  }
+
+  // ==========================================================================
+  // 16. INISIALISASI, SINKRON AKSES, HOOK NAVIGASI & EKSPOS GLOBAL
+  // ==========================================================================
+  async function rbSinkronAksesRombel() {
+    sinkronKelasTemaRombel();
+    if (isGuruRole() && !isAdmin()) await sinkronMenuGuru();
+    if (isSiswaRole()) await sinkronMenuSiswa();
+  }
+
+  function pasangHookNavigasi() {
+    ['showPage', 'pindahHalaman', 'bukaHalaman', 'navigateTo'].forEach(fnName => {
+      if (typeof global[fnName] === 'function' && !global[fnName].__rbHooked) {
+        const orig = global[fnName];
+        const wrapped = function (pageName) {
+          const res = orig.apply(this, arguments);
+          const p = low(pageName);
+          if (p === 'kelas' || p === 'page-kelas') loadDataKelas();
+          else if (p === 'mapel' || p === 'page-mapel') loadDataMapel();
+          else if (p === 'pembelajaran' || p === 'page-pembelajaran') loadDataPembelajaran();
+          else if (p === 'ekskul' || p === 'page-ekskul') loadDataEkskul();
+          else if (p === 'guru-wali' || p === 'page-guru-wali' || p === 'guru_wali') loadDataGuruWali();
+          else if (p === 'catatan-wali-siswa' || p === 'page-catatan-wali-siswa') loadCatatanWaliSiswa();
+          else if (p === 'catatan-ekskul-siswa' || p === 'page-catatan-ekskul-siswa') loadCatatanEkskulSiswa();
+          sinkronKelasTemaRombel();
+          return res;
+        };
+        wrapped.__rbHooked = true;
+        global[fnName] = wrapped;
+      }
+    });
+  }
+
+  function initRombelPro() {
+    if (state.initialized) return;
+    state.initialized = true;
+    injectRombelStyles();
+    injectRombelModals();
+    pasangObserverTemaGlobal();
+    pasangHookNavigasi();
+
+    // Pantau kesiapan login / Firestore untuk sinkronisasi menu dinamis Guru & Siswa
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts++;
+      const dbReady = !!getDB();
+      const userReady = !!getCurrentUser();
+      if (dbReady && userReady) {
+        clearInterval(timer);
+        rbSinkronAksesRombel();
+      } else if (attempts >= 30) {
+        clearInterval(timer);
+      }
+    }, 600);
+  }
+
+  // Ekspos seluruh fungsi publik ke global (window)
+  Object.assign(global, {
+    // Sub-menu utama
+    loadDataKelas,
+    loadDataMapel,
+    loadDataPembelajaran,
+    loadDataEkskul,
+    loadDataGuruWali,
+    // Kelas
+    rbRenderTabelKelas,
+    rbBukaModalKelas,
+    rbHapusKelas,
+    rbLihatAnggotaKelas,
+    rbEksporKelas,
+    // Mapel
+    rbRenderTabelMapel,
+    rbBukaModalMapel,
+    rbHapusMapel,
+    // Pembelajaran
+    rbPilihTabPembelajaran,
+    rbBukaModalPlotting,
+    rbHapusPlotting,
+    // Ekskul & Guru Wali
+    rbMuatDataPembinaan,
+    rbRenderTabelPembinaan,
+    rbBukaModalPembinaan,
+    rbHapusPembinaan,
+    rbBukaKelolaAnggota,
+    rbLihatPembinaan,
+    // Catatan & Kategori & Jurnal
+    rbBukaModalCatatanSiswa,
+    rbToggleKategoriChip,
+    rbEditCatatan,
+    rbHapusCatatan,
+    rbBukaModalUnduhJurnal,
+    rbHapusKategoriItem,
+    rbResetKategoriDefault,
+    // Halaman Siswa & Sinkron Akses
+    loadCatatanWaliSiswa,
+    loadCatatanEkskulSiswa,
+    rbBukaHalamanSiswaCatatan,
+    rbPilihTabCatatanSiswa,
+    rbSinkronAksesRombel,
+    sinkronKelasTemaRombel
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initRombelPro);
+  } else {
+    initRombelPro();
+  }
+})(window);
