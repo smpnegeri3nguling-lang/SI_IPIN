@@ -1577,29 +1577,193 @@
       .filter(a => a.nama)
       .sort((a, b) => compareKelasNatural(a.kelas, b.kelas) || a.nama.localeCompare(b.nama, 'id'));
 
+    // ========================================================================
+    // HELPER PENGURUTAN DUK TENAGA KEPENDIDIKAN (SINKRON MODUL TENDIK PRO)
+    // Prioritas: Status (PNS > CPNS > PPPK > THL) -> Golongan Tertinggi ->
+    //            TMT Pangkat Terlama -> MK Golongan Terbanyak -> Usia Tertua -> Nama
+    // ========================================================================
+    const SKOR_GOL_PNS_PU = {
+      'I/A': 1, 'I/B': 2, 'I/C': 3, 'I/D': 4,
+      'II/A': 5, 'II/B': 6, 'II/C': 7, 'II/D': 8,
+      'III/A': 9, 'III/B': 10, 'III/C': 11, 'III/D': 12,
+      'IV/A': 13, 'IV/B': 14, 'IV/C': 15, 'IV/D': 16, 'IV/E': 17
+    };
+    const SKOR_GOL_PPPK_PU = {
+      'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8,
+      'IX': 9, 'X': 10, 'XI': 11, 'XII': 12, 'XIII': 13, 'XIV': 14, 'XV': 15,
+      'XVI': 16, 'XVII': 17
+    };
+
+    const numIntDUK = (v) => {
+      const n = parseInt(str(v).replace(/[^\d-]/g, ''), 10);
+      return Number.isNaN(n) ? 0 : n;
+    };
+
+    const getPrioritasStatusDUK_PU = (statusRaw) => {
+      const up = str(statusRaw).toUpperCase();
+      if (!up) return 5;
+      if (up.includes('CPNS')) return 2;
+      if (up.includes('PNS')) return 1;
+      if (up.includes('PPPK') || up.includes('P3K')) return 3;
+      if (up.includes('THL') || up.includes('HONOR') || up.includes('PTT') || up.includes('KONTRAK') || up.includes('NON ASN') || up.includes('NON-ASN')) {
+        return 4;
+      }
+      return 5;
+    };
+
+    const getSkorGolonganDUK_PU = (item) => {
+      let raw = str(item.golru);
+      if (!raw && Array.isArray(item.riwayatPekerjaan) && item.riwayatPekerjaan.length) {
+        raw = str(item.riwayatPekerjaan[item.riwayatPekerjaan.length - 1].golongan);
+      }
+      if (!raw) return 0;
+
+      const upRaw = raw.toUpperCase();
+      const mapArabKeRomawi = { '1': 'I', '2': 'II', '3': 'III', '4': 'IV' };
+
+      // 1. Cek pola golongan PNS (misal IV/a, III/d, 4/a, atau "Penata Muda, III/a")
+      const mPns = upRaw.match(/(?:^|[\s,(])([1-4]|IV|I{1,3})\s*[/.]\s*([A-E])(?:$|[\s,)])/);
+      if (mPns) {
+        const rom = mapArabKeRomawi[mPns[1]] || mPns[1];
+        const keyPns = `${rom}/${mPns[2]}`;
+        if (SKOR_GOL_PNS_PU[keyPns]) return SKOR_GOL_PNS_PU[keyPns];
+      }
+
+      // 2. Cek pola golongan PPPK (Romawi I s.d. XVII atau angka biasa)
+      const norm = upRaw
+        .replace(/^GOLONGAN\s*/i, '')
+        .replace(/^GOL\.?\s*/i, '')
+        .replace(/\s+/g, '');
+
+      if (SKOR_GOL_PPPK_PU[norm]) return SKOR_GOL_PPPK_PU[norm];
+      const mPppkRom = upRaw.match(/\b(XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/);
+      if (mPppkRom && SKOR_GOL_PPPK_PU[mPppkRom[1]]) return SKOR_GOL_PPPK_PU[mPppkRom[1]];
+      if (/^\d+$/.test(norm)) return parseInt(norm, 10);
+
+      return 0;
+    };
+
+    const parseTanggalKeAngkaDUK_PU = (raw) => {
+      if (!raw) return Infinity;
+      if (typeof raw === 'object') {
+        const dt = typeof raw.toDate === 'function' ? raw.toDate() : (raw instanceof Date ? raw : null);
+        if (dt && !isNaN(dt.getTime())) {
+          return (dt.getFullYear() * 10000) + ((dt.getMonth() + 1) * 100) + dt.getDate();
+        }
+        return Infinity;
+      }
+
+      const s = str(raw);
+      if (!s || s === '-') return Infinity;
+
+      // Format ISO: YYYY-MM-DD
+      const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (mIso) {
+        return (parseInt(mIso[1], 10) * 10000) + (parseInt(mIso[2], 10) * 100) + parseInt(mIso[3], 10);
+      }
+
+      // Format DD/MM/YYYY atau DD-MM-YYYY
+      const mDmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (mDmy) {
+        return (parseInt(mDmy[3], 10) * 10000) + (parseInt(mDmy[2], 10) * 100) + parseInt(mDmy[1], 10);
+      }
+
+      // Format teks bulan Indonesia (misal "01 April 2021")
+      const mTxt = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
+      if (mTxt) {
+        const idxBln = BULAN_INDO.findIndex(b => b.toLowerCase() === mTxt[2].toLowerCase());
+        if (idxBln >= 0) {
+          return (parseInt(mTxt[3], 10) * 10000) + ((idxBln + 1) * 100) + parseInt(mTxt[1], 10);
+        }
+      }
+
+      return Infinity;
+    };
+
+    const getTmtDUK_PU = (item) => {
+      const tmtUtama = parseTanggalKeAngkaDUK_PU(item.tmtPangkat);
+      if (tmtUtama !== Infinity) return tmtUtama;
+      return parseTanggalKeAngkaDUK_PU(item.tmtCapeg);
+    };
+
+    const getTotalBulanMkDUK_PU = (item) => {
+      const hasMkGol = str(item.mkGolonganTahun) !== '' || str(item.mkGolonganBulan) !== '';
+      if (hasMkGol) {
+        return (Math.max(0, numIntDUK(item.mkGolonganTahun)) * 12) + Math.max(0, numIntDUK(item.mkGolonganBulan));
+      }
+      return (Math.max(0, numIntDUK(item.mkKeseluruhanTahun)) * 12) + Math.max(0, numIntDUK(item.mkKeseluruhanBulan));
+    };
+
+    const bandingkanDUKTendikPU = (a, b) => {
+      // 1. Status Kepegawaian: PNS -> CPNS -> PPPK -> THL -> Lainnya
+      const stA = getPrioritasStatusDUK_PU(a.status);
+      const stB = getPrioritasStatusDUK_PU(b.status);
+      if (stA !== stB) return stA - stB;
+
+      // 2. Golongan Tertinggi Lebih Dulu
+      const golA = getSkorGolonganDUK_PU(a);
+      const golB = getSkorGolonganDUK_PU(b);
+      if (golA !== golB) return golB - golA;
+
+      // 3. TMT Pangkat Terlama Lebih Dulu (fallback TMT Capeg)
+      const tmtA = getTmtDUK_PU(a);
+      const tmtB = getTmtDUK_PU(b);
+      if (tmtA !== tmtB) return tmtA < tmtB ? -1 : 1;
+
+      // 4. Masa Kerja Golongan Terbanyak Lebih Dulu (fallback MK Keseluruhan)
+      const mkA = getTotalBulanMkDUK_PU(a);
+      const mkB = getTotalBulanMkDUK_PU(b);
+      if (mkA !== mkB) return mkB - mkA;
+
+      // 5. Usia Paling Tua Lebih Dulu
+      const lahirA = parseTanggalKeAngkaDUK_PU(a.tanggalLahir);
+      const lahirB = parseTanggalKeAngkaDUK_PU(b.tanggalLahir);
+      if (lahirA !== lahirB) return lahirA < lahirB ? -1 : 1;
+
+      // 6. Pemecah Terakhir: Abjad Nama (A-Z)
+      return a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
+    };
+
     // Normalisasi Data Guru & Tendik (sinkron modul-guru-pro-v3.5.js & modul-tendik-pro-v3.4.js)
-    const normalisasiPegawaiPU = (list, jenisPegawai) => (Array.isArray(list) ? list : [])
-      .map(p => ({
-        id: str(p._id || p.id),
-        jenis: jenisPegawai, // 'guru' | 'tendik'
-        kode: str(p.kodeGuru || p.kodeTendik || p.kode || p['Kode Guru'] || p['Kode Tendik']),
-        nama: str(p.nama || p.namaLengkap),
-        nip: str(p.nip || p.NIP || p.nipGuru || p.nipPegawai),
-        status: str(p.status || p.statusKepegawaian || p.kepegawaian),
-        jabatan: str(p.jabatan || p.namaJabatan),
-        tugasSebagai: str(
-          p.tugasSebagai || p.tugas_sebagai || p['Tugas Sebagai'] ||
-          p.jenisTendik || p.tugas || p.tugasPokok || p.jenisTugas ||
-          p.jabatanTugas || p.tugasTambahan || p.keteranganTugas || p.jabatan
-        )
-      }))
-      .filter(p => p.nama)
-      .sort((a, b) => {
+    const normalisasiPegawaiPU = (list, jenisPegawai) => {
+      const normalized = (Array.isArray(list) ? list : [])
+        .map(p => ({
+          id: str(p._id || p.id),
+          jenis: jenisPegawai, // 'guru' | 'tendik'
+          kode: str(p.kodeGuru || p.kodeTendik || p.kode || p['Kode Guru'] || p['Kode Tendik']),
+          nama: str(p.nama || p.namaLengkap),
+          nip: str(p.nip || p.NIP || p.nipGuru || p.nipPegawai),
+          status: str(p.status || p.statusKepegawaian || p.kepegawaian),
+          jabatan: str(p.jabatan || p.namaJabatan),
+          tugasSebagai: str(
+            p.tugasSebagai || p.tugas_sebagai || p['Tugas Sebagai'] ||
+            p.jenisTendik || p.tugas || p.tugasPokok || p.jenisTugas ||
+            p.jabatanTugas || p.tugasTambahan || p.keteranganTugas || p.jabatan
+          ),
+          // Field DUK (untuk pengurutan Tenaga Kependidikan)
+          golru: str(p.golru || p.golongan || p.golonganRuang || p.pangkatGolongan),
+          tmtPangkat: p.tmtPangkat || p.tmtPangkatTerakhir || p.tmt_pangkat || '',
+          tmtCapeg: p.tmtCapeg || p.tmtCpns || p.tmt_capeg || '',
+          mkGolonganTahun: p.mkGolonganTahun ?? p.mkGolTahun ?? '',
+          mkGolonganBulan: p.mkGolonganBulan ?? p.mkGolBulan ?? '',
+          mkKeseluruhanTahun: p.mkKeseluruhanTahun ?? p.mkTotalTahun ?? '',
+          mkKeseluruhanBulan: p.mkKeseluruhanBulan ?? p.mkTotalBulan ?? '',
+          tanggalLahir: p.tanggalLahir || p.tglLahir || p.tgl_lahir || '',
+          riwayatPekerjaan: Array.isArray(p.riwayatPekerjaan) ? p.riwayatPekerjaan : []
+        }))
+        .filter(p => p.nama);
+
+      if (jenisPegawai === 'tendik') {
+        return normalized.sort(bandingkanDUKTendikPU);
+      }
+
+      return normalized.sort((a, b) => {
         if (a.kode && b.kode) return a.kode.localeCompare(b.kode, 'id', { numeric: true });
         if (a.kode) return -1;
         if (b.kode) return 1;
         return a.nama.localeCompare(b.nama, 'id');
       });
+    };
 
     const dataGuru = normalisasiPegawaiPU(guruList, 'guru');
     const dataTendik = normalisasiPegawaiPU(tendikList, 'tendik');
@@ -5460,4 +5624,388 @@
     getWarnaConfig: () => PU.warnaConfig,
     getCaseMode: () => getCaseModeSiswa()
   };
+
+// ==========================================================================
+  // SINKRONISASI TEMA GLOBAL (TERANG ORIGINAL & RAMADHAN ELEGAN)
+  // Mengikuti Pengaturan Beranda Admin (localStorage, Event & Firestore)
+  // ==========================================================================
+  const PU_STORAGE_KEY_TEMA = 'siipin_global_theme_v1';
+  const PU_THEME_STYLE_ID = 'style-pu-tema-global-sync';
+  let puTemaAktif = null;
+  let puTemaFirestoreStarted = false;
+  let puTemaObserver = null;
+
+  function injectStylesTemaPusatUnduhan() {
+    if (document.getElementById(PU_THEME_STYLE_ID)) return;
+
+    const svgPatternLight = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23b48e3a' stroke-width='0.75' opacity='0.14'%3E%3Cpath d='M32 4 L40 24 L60 32 L40 40 L32 60 L24 40 L4 32 L24 24 Z'/%3E%3Crect x='20' y='20' width='24' height='24' transform='rotate(45 32 32)'/%3E%3Ccircle cx='32' cy='32' r='4'/%3E%3C/g%3E%3C/svg%3E\")";
+    const svgPatternGoldDark = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg fill='none' stroke='%23fde68a' stroke-width='0.8' opacity='0.16'%3E%3Cpath d='M36 6 L44 28 L66 36 L44 44 L36 66 L28 44 L6 36 L28 28 Z'/%3E%3Crect x='22' y='22' width='28' height='28' transform='rotate(45 36 36)'/%3E%3Ccircle cx='36' cy='36' r='3.5'/%3E%3C/g%3E%3C/svg%3E\")";
+    const svgLanternCrescent = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='120' viewBox='0 0 180 120'%3E%3Cg fill='none' stroke='%23fde68a' stroke-width='1.3' opacity='0.34'%3E%3Cline x1='46' y1='0' x2='46' y2='28'/%3E%3Cpath d='M38 34 L46 26 L54 34 L52 54 L46 60 L40 54 Z' fill='%23fbbf24' fill-opacity='0.16'/%3E%3Ccircle cx='46' cy='43' r='3' fill='%23fef3c7' fill-opacity='0.45'/%3E%3Cline x1='92' y1='0' x2='92' y2='18'/%3E%3Cpath d='M86 23 L92 17 L98 23 L96 38 L92 43 L88 38 Z' fill='%23fbbf24' fill-opacity='0.14'/%3E%3Cpath d='M145 22 A24 24 0 1 0 165 56 A18 18 0 1 1 145 22 Z' fill='%23fde68a' fill-opacity='0.28' stroke='%23fde68a'/%3E%3Cpolygon points='124,24 126,29 131,29 127,32 128,37 124,34 120,37 121,32 117,29 122,29' fill='%23fef3c7' fill-opacity='0.42' stroke='none'/%3E%3Cpolygon points='156,14 157.5,18 161.5,18 158.2,20.3 159.3,24 156,21.8 152.7,24 153.8,20.3 150.5,18 154.5,18' fill='%23fef3c7' fill-opacity='0.38' stroke='none'/%3E%3C/g%3E%3C/svg%3E\")";
+
+    const st = document.createElement('style');
+    st.id = PU_THEME_STYLE_ID;
+    st.textContent = `
+      /* ===== LENCANA RAMADHAN DI HERO (TERSEMBUNYI SAAT TEMA TERANG) ===== */
+      .pu-ramadhan-chip {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+      }
+
+      /* ===== 1. TEMA TERANG ORIGINAL ===== */
+      #halamanPusatUnduhan[data-pu-theme="terang"] {
+        --pu-surface: #ffffff;
+        --pu-surface-soft: #f8fafc;
+        --pu-border: #e6ecf5;
+        --pu-text: #1e293b;
+        --pu-muted: #64748b;
+        --pu-hero-bg: linear-gradient(135deg, #3b5bdb 0%, #1d4ed8 100%);
+        --pu-accent-abs: #10b981;
+        --pu-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+        --pu-shadow-hover: 0 14px 28px rgba(15, 23, 42, 0.11);
+      }
+
+      /* ===== 2. TEMA RAMADHAN ELEGAN (ROYAL EMERALD & CHAMPAGNE GOLD) =====
+         Selaras dengan modul-beranda-pro (body.siipin-theme-ramadhan) */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan,
+      html[data-siipin-theme="ramadhan"] #halamanPusatUnduhan,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] {
+        --pu-surface: #ffffff;
+        --pu-surface-soft: #faf9f4;
+        --pu-border: rgba(180, 142, 58, 0.28);
+        --pu-text: #064e3b;
+        --pu-muted: #475569;
+        --pu-accent-abs: #047857;
+        --pu-shadow: 0 8px 22px rgba(6, 78, 59, 0.07);
+        --pu-shadow-hover: 0 14px 30px rgba(6, 78, 59, 0.14);
+      }
+
+      /* Hero Banner Ramadhan dengan Ornamen Lentera, Bulan Sabit & Pola Geometris */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-hero-banner,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-hero-banner,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-hero-banner {
+        background-color: #044e3b !important;
+        background-image:
+          ${svgLanternCrescent},
+          ${svgPatternGoldDark},
+          linear-gradient(128deg, #022c22 0%, #065f46 52%, #0f766e 100%) !important;
+        background-position: right 14px top 0, center, center !important;
+        background-repeat: no-repeat, repeat, no-repeat !important;
+        border: 1px solid rgba(212, 175, 55, 0.48) !important;
+        box-shadow: 0 14px 32px rgba(2, 44, 34, 0.22) !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-ramadhan-chip,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-ramadhan-chip,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-ramadhan-chip {
+        display: inline-flex !important;
+        background: linear-gradient(135deg, rgba(250, 204, 21, 0.24), rgba(217, 119, 6, 0.30)) !important;
+        border: 1px solid rgba(253, 224, 71, 0.58) !important;
+        color: #fef08a !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-warna-pill,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-warna-pill,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-warna-pill {
+        background: rgba(255, 255, 255, 0.13) !important;
+        border: 1px solid rgba(253, 224, 71, 0.34) !important;
+        color: #fef9c3 !important;
+      }
+
+      /* Section Card & Header */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-section-card,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-section-card,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-section-card {
+        background-color: #ffffff !important;
+        border: 1px solid rgba(180, 142, 58, 0.28) !important;
+        box-shadow: 0 8px 22px rgba(6, 78, 59, 0.06) !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-section-header,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-section-header,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-section-header {
+        background: linear-gradient(180deg, #ffffff 0%, #f8faf7 100%) !important;
+        border-bottom: 1px solid rgba(180, 142, 58, 0.25) !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-section-header h5,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-section-header h5,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-section-header h5 {
+        color: #064e3b !important;
+      }
+
+      /* Kartu Tile Dokumen */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-card,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-tile-card,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-card {
+        background-color: #fffdf8 !important;
+        background-image: ${svgPatternLight};
+        border: 1px solid rgba(180, 142, 58, 0.28) !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-card:hover,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-tile-card:hover,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-card:hover {
+        border-color: #d4af37 !important;
+        box-shadow: 0 14px 28px rgba(6, 78, 59, 0.14), 0 0 0 1px rgba(212, 175, 55, 0.35) !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-card h6,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-tile-card h6,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-card h6 {
+        color: #064e3b !important;
+      }
+
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-card p,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-tile-card p,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-card p {
+        color: #475569 !important;
+      }
+
+      /* Ikon Tile Jewel-Tone Ramadhan */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-tile-icon,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon {
+        border: 1px solid rgba(253, 224, 71, 0.42);
+        box-shadow: 0 8px 18px rgba(2, 44, 34, 0.18) !important;
+      }
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-green,
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-emerald,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-green,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-emerald {
+        background: linear-gradient(135deg, #065f46 0%, #047857 55%, #10b981 100%) !important;
+      }
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-teal,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-teal {
+        background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%) !important;
+      }
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-amber,
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-orange,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-amber,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-orange {
+        background: linear-gradient(135deg, #92400e 0%, #b45309 55%, #d97706 100%) !important;
+      }
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-tile-icon.bg-grad-indigo,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-tile-icon.bg-grad-indigo {
+        background: linear-gradient(135deg, #022c22 0%, #065f46 65%, #b45309 100%) !important;
+      }
+
+      /* Badge Chip Ramadhan */
+      body.siipin-theme-ramadhan #halamanPusatUnduhan .pu-chip-badge,
+      body[data-siipin-theme="ramadhan"] #halamanPusatUnduhan .pu-chip-badge,
+      #halamanPusatUnduhan[data-pu-theme="ramadhan"] .pu-chip-badge {
+        background: #fef3c7 !important;
+        color: #92400e !important;
+        border: 1px solid rgba(212, 175, 55, 0.5) !important;
+      }
+
+      /* Modal Pusat Unduhan (Tema Ramadhan Elegan - Terang Bersih, Header Emerald & Aksen Emas) */
+      body.siipin-theme-ramadhan .pu-modal .modal-content,
+      body[data-siipin-theme="ramadhan"] .pu-modal .modal-content,
+      .pu-modal[data-pu-theme="ramadhan"] .modal-content {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid rgba(180, 142, 58, 0.42) !important;
+        box-shadow: 0 20px 45px rgba(2, 44, 34, 0.28) !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .modal-header,
+      body[data-siipin-theme="ramadhan"] .pu-modal .modal-header,
+      .pu-modal[data-pu-theme="ramadhan"] .modal-header {
+        background: linear-gradient(125deg, #022c22 0%, #065f46 65%, #047857 100%) !important;
+        color: #fef9c3 !important;
+        border-bottom: 2px solid rgba(212, 175, 55, 0.55) !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .modal-header .modal-title,
+      body[data-siipin-theme="ramadhan"] .pu-modal .modal-header .modal-title,
+      .pu-modal[data-pu-theme="ramadhan"] .modal-header .modal-title {
+        color: #fef9c3 !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .modal-header .btn-close,
+      body[data-siipin-theme="ramadhan"] .pu-modal .modal-header .btn-close,
+      .pu-modal[data-pu-theme="ramadhan"] .modal-header .btn-close {
+        filter: invert(1) grayscale(100%) brightness(200%) !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .modal-footer,
+      body[data-siipin-theme="ramadhan"] .pu-modal .modal-footer,
+      .pu-modal[data-pu-theme="ramadhan"] .modal-footer {
+        background-color: #faf9f4 !important;
+        border-top: 1px solid rgba(180, 142, 58, 0.24) !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .pu-option-box,
+      body[data-siipin-theme="ramadhan"] .pu-modal .pu-option-box,
+      .pu-modal[data-pu-theme="ramadhan"] .pu-option-box {
+        background: #faf9f4 !important;
+        border: 1px dashed rgba(180, 142, 58, 0.48) !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .pu-preview-strip,
+      body[data-siipin-theme="ramadhan"] .pu-modal .pu-preview-strip,
+      .pu-modal[data-pu-theme="ramadhan"] .pu-preview-strip {
+        background: #ecfdf5 !important;
+        border: 1px solid rgba(4, 120, 87, 0.28) !important;
+        color: #065f46 !important;
+      }
+
+      body.siipin-theme-ramadhan .pu-modal .form-control:focus,
+      body.siipin-theme-ramadhan .pu-modal .form-select:focus,
+      .pu-modal[data-pu-theme="ramadhan"] .form-control:focus,
+      .pu-modal[data-pu-theme="ramadhan"] .form-select:focus {
+        border-color: #059669 !important;
+        box-shadow: 0 0 0 0.2rem rgba(16, 185, 129, 0.18) !important;
+      }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function deteksiTemaAktifPusatUnduhan() {
+    if (document.body && document.body.classList.contains('siipin-theme-ramadhan')) return 'ramadhan';
+    const attrDoc = str(document.documentElement.getAttribute('data-siipin-theme')).toLowerCase();
+    if (attrDoc === 'ramadhan' || attrDoc === 'terang') return attrDoc;
+    const attrBody = document.body ? str(document.body.getAttribute('data-siipin-theme')).toLowerCase() : '';
+    if (attrBody === 'ramadhan' || attrBody === 'terang') return attrBody;
+    try {
+      const saved = str(localStorage.getItem(PU_STORAGE_KEY_TEMA)).toLowerCase();
+      if (saved === 'ramadhan' || saved === 'terang') return saved;
+    } catch (_) {}
+    return 'terang';
+  }
+
+  function pasangBadgeRamadhanHeroPU() {
+    const badgeWrap = document.getElementById('pu-badge-warna-aktif');
+    if (!badgeWrap) return;
+    if (!document.getElementById('pu-ramadhan-chip-badge')) {
+      const chip = document.createElement('span');
+      chip.id = 'pu-ramadhan-chip-badge';
+      chip.className = 'pu-ramadhan-chip';
+      chip.innerHTML = '<i class="fas fa-moon"></i> Ramadhan Kareem';
+      badgeWrap.prepend(chip);
+    }
+  }
+
+  function terapkanTemaPusatUnduhan(mode) {
+    injectStylesTemaPusatUnduhan();
+    const temaFinal = (str(mode).toLowerCase() === 'ramadhan') ? 'ramadhan' : 'terang';
+    const isRmd = temaFinal === 'ramadhan';
+    puTemaAktif = temaFinal;
+
+    const halaman = document.getElementById('halamanPusatUnduhan');
+    if (halaman) {
+      halaman.setAttribute('data-pu-theme', temaFinal);
+    }
+    document.querySelectorAll('.pu-modal').forEach(m => {
+      m.setAttribute('data-pu-theme', temaFinal);
+    });
+
+    // Pastikan body/html juga selaras jika user langsung membuka Pusat Unduhan sebelum Beranda
+    if (document.documentElement.getAttribute('data-siipin-theme') !== temaFinal) {
+      document.documentElement.setAttribute('data-siipin-theme', temaFinal);
+    }
+    if (document.body) {
+      if (document.body.classList.contains('siipin-theme-ramadhan') !== isRmd) {
+        document.body.classList.toggle('siipin-theme-ramadhan', isRmd);
+      }
+      if (document.body.getAttribute('data-siipin-theme') !== temaFinal) {
+        document.body.setAttribute('data-siipin-theme', temaFinal);
+      }
+    }
+
+    pasangBadgeRamadhanHeroPU();
+  }
+
+  function mulaiSinkronTemaFirestorePU(sisaCoba) {
+    if (puTemaFirestoreStarted) return;
+    const db = global.SIIPIN_DB || (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length ? firebase.firestore() : null);
+    if (!db) {
+      if (sisaCoba > 0) setTimeout(() => mulaiSinkronTemaFirestorePU(sisaCoba - 1), 500);
+      return;
+    }
+
+    puTemaFirestoreStarted = true;
+    const docRef = db.collection('pengaturan').doc('tampilan');
+    try {
+      docRef.onSnapshot(
+        snap => {
+          if (snap && snap.exists) {
+            const d = snap.data() || {};
+            const t = d.tema === 'ramadhan' ? 'ramadhan' : 'terang';
+            try { localStorage.setItem(PU_STORAGE_KEY_TEMA, t); } catch (_) {}
+            terapkanTemaPusatUnduhan(t);
+          }
+        },
+        () => {
+          docRef.get().then(snap => {
+            if (snap && snap.exists) {
+              const d = snap.data() || {};
+              terapkanTemaPusatUnduhan(d.tema === 'ramadhan' ? 'ramadhan' : 'terang');
+            }
+          }).catch(() => {});
+        }
+      );
+    } catch (_) {
+      puTemaFirestoreStarted = false;
+    }
+  }
+
+  function initTemaPusatUnduhan() {
+    terapkanTemaPusatUnduhan(deteksiTemaAktifPusatUnduhan());
+
+    // 1. Dengarkan perubahan real-time saat Admin klik tombol Terang / Ramadhan di Beranda
+    window.addEventListener('siipin:theme-changed', function (ev) {
+      const t = ev && ev.detail && ev.detail.tema ? ev.detail.tema : deteksiTemaAktifPusatUnduhan();
+      terapkanTemaPusatUnduhan(t);
+    });
+
+    // 2. Dengarkan perubahan lintas tab browser
+    window.addEventListener('storage', function (ev) {
+      if (ev && ev.key === PU_STORAGE_KEY_TEMA) {
+        terapkanTemaPusatUnduhan(ev.newValue || 'terang');
+      }
+    });
+
+    // 3. Pantau perubahan class/atribut body jika diubah modul lain
+    if (!puTemaObserver && typeof MutationObserver !== 'undefined' && document.body) {
+      puTemaObserver = new MutationObserver(() => {
+        const terbaru = deteksiTemaAktifPusatUnduhan();
+        if (terbaru !== puTemaAktif) {
+          terapkanTemaPusatUnduhan(terbaru);
+        }
+      });
+      puTemaObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'data-siipin-theme']
+      });
+    }
+
+    // 4. Sinkron langsung ke Firestore (pengaturan/tampilan) agar tetap akurat meski belum buka Beranda
+    mulaiSinkronTemaFirestorePU(15);
+  }
+
+  // Bungkus bukaHalamanPusatUnduhan & updateBadgeWarnaUI agar tema + badge selalu terpasang saat halaman dirender ulang
+  if (typeof global.bukaHalamanPusatUnduhan === 'function' && !global.bukaHalamanPusatUnduhan._puTemaWrapped) {
+    const _origBukaHalamanPU = global.bukaHalamanPusatUnduhan;
+    const wrappedBukaHalamanPU = async function () {
+      const hasil = await _origBukaHalamanPU.apply(this, arguments);
+      terapkanTemaPusatUnduhan(deteksiTemaAktifPusatUnduhan());
+      return hasil;
+    };
+    wrappedBukaHalamanPU._puTemaWrapped = true;
+    global.bukaHalamanPusatUnduhan = wrappedBukaHalamanPU;
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTemaPusatUnduhan);
+  } else {
+    initTemaPusatUnduhan();
+  }
+
 })(window);
